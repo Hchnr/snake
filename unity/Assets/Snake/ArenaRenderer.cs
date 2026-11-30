@@ -102,6 +102,8 @@ namespace SnakeClub
         private LineRenderer strengthAttackRing, strengthDamageRing, strengthPickupPendingRing, strengthLevelRing;
         private LineRenderer strengthFruitRing;
         private LineRenderer firstBiteRing;
+        private LineRenderer biteGuardMarker;
+        public bool BiteGuardVisual { get; set; }
         public bool GuideFirstBite { get; set; }
         private ArenaState firstBiteWorld;
         private string firstBiteId = "";
@@ -435,6 +437,8 @@ namespace SnakeClub
             strengthAttackRing = MakeEffectRing("Strength attack impact", new Color(1f, .86f, .30f, 1f));
             strengthFruitRing = MakeEffectRing("Strength fruit pickup", new Color(.72f, 1f, .69f, 1f));
             firstBiteRing = MakeEffectRing("Nearby first bite", new Color(1f, .88f, .42f, 1f));
+            biteGuardMarker = MakeEffectRing("Bite guard tail diamond", new Color(.36f, .90f, 1f, .95f));
+            biteGuardMarker.positionCount = 4; biteGuardMarker.widthMultiplier = .12f;
             strengthDamageRing = MakeEffectRing("Strength damage impact", new Color(1f, .32f, .25f, 1f));
             if (damageImpactMaterial != null) strengthDamageRing.sharedMaterial = damageImpactMaterial;
             strengthPickupPendingRing = MakeEffectRing("Strength pickup warning", new Color(1f, .78f, .30f, 1f));
@@ -483,6 +487,7 @@ namespace SnakeClub
             foreach (var list in fruits) list.Clear();
             eyes.Clear(); pupils.Clear(); scales.Clear(); weakPoints.Clear(); threatMarks.Clear(); trail.Clear(); sparks.Clear(); trailPulses.Clear();
             if (fallbackOpeningBoostLine != null) fallbackOpeningBoostLine.enabled = false;
+            biteGuardMarker.enabled = false;
             foreach (var character in characters.Values) if (character != null) character.enabled = false;
             foreach (var referenceHead in referenceHeads.Values) if (referenceHead != null) referenceHead.enabled = false;
             foreach (var pair in characterTrails.Values) foreach (var line in pair) if (line != null) line.enabled = false;
@@ -669,6 +674,22 @@ namespace SnakeClub
                         float scale = SelectedSkin == 2 ? .45f : .35f;
                         scales.Add(Matrix4x4.TRS(positions[i] + Vector3.up * .53f, Quaternion.identity, new Vector3(scale, .17f, scale)));
                     }
+                }
+                if (StrengthBodyVisual && BiteGuardVisual && snake.id == playerId && state.phase == "running" && positions.Count >= 2)
+                {
+                    // A cyan diamond follows the visible tail; it is a status cue,
+                    // not a collision outline or an indication of invulnerability.
+                    Vector3 tail = positions[positions.Count - 1];
+                    Vector3 axis = positions[positions.Count - 2] - tail; axis.y = 0f;
+                    if (axis.sqrMagnitude < .0001f) axis = Vector3.right; else axis.Normalize();
+                    Vector3 guardSide = new Vector3(-axis.z, 0f, axis.x);
+                    tail.y = .55f;
+                    float pulse = ReducedEffects ? 1f : 1f + .08f * Mathf.Sin(visualClock.Time * 5f);
+                    biteGuardMarker.enabled = true;
+                    biteGuardMarker.SetPosition(0, tail + axis * (.95f * pulse));
+                    biteGuardMarker.SetPosition(1, tail + guardSide * (.68f * pulse));
+                    biteGuardMarker.SetPosition(2, tail - axis * (.95f * pulse));
+                    biteGuardMarker.SetPosition(3, tail - guardSide * (.68f * pulse));
                 }
                 if (characterSprite == null && StrengthBodyVisual && snake.id == playerId && OpeningBoostVisual)
                     DrawFallbackOpeningBoost(positions, appearance);

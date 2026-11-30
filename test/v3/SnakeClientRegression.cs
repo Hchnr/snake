@@ -70,6 +70,7 @@ namespace SnakeClub.Tests.Editor
                 TestBackgroundSimulation();
                 TestStrengthBodyCombat();
                 TestProtectionWarningVisual();
+                TestBiteGuardVisual();
                 TestStrengthImpactVisual();
                 TestStrengthStreakImpactVisual();
                 TestStrengthStreakSound();
@@ -474,6 +475,35 @@ namespace SnakeClub.Tests.Editor
                 apiType.GetField("reachable", flags).SetValue(api, true);
                 Require(!Ready(), "offline practice or another account unlocked a fresh account");
                 Debug.Log("PASS Unity practice completion unlocks only its account challenge entry");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestBiteGuardVisual()
+        {
+            var root = new GameObject("Bite guard marker regression");
+            try
+            {
+                var renderer = root.AddComponent<ArenaRenderer>();
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                var state = new ArenaState { phase = "running" };
+                var me = new SnakeState { id = "you", segments = new System.Collections.Generic.List<Point> { new Point(0, 0), new Point(-1, 0), new Point(-2, 0) } };
+                var other = new SnakeState { id = "other", segments = new System.Collections.Generic.List<Point> { new Point(10, 0), new Point(9, 0) } };
+                state.snakes.Add(me); state.snakes.Add(other);
+                var diamond = (LineRenderer)typeof(ArenaRenderer).GetField("biteGuardMarker", flags).GetValue(renderer);
+                renderer.StrengthBodyVisual = true; renderer.ReducedEffects = true; renderer.BiteGuardVisual = true;
+                renderer.Draw(state, "you");
+                Require(diamond.enabled && diamond.positionCount == 4 && diamond.loop, "active guard diamond not visible in reduced effects");
+                var center = (diamond.GetPosition(0) + diamond.GetPosition(2)) * .5f;
+                Require(Mathf.Abs(center.x + 2f) < .01f && Mathf.Abs(center.z) < .01f, "guard diamond does not follow player's tail");
+                renderer.MotionPaused = true; renderer.Draw(state, "you");
+                Require(diamond.enabled && diamond.GetPosition(0) == center + Vector3.right * .95f, "paused or reduced guard marker moved");
+                renderer.BiteGuardVisual = false; renderer.Draw(state, "you"); Require(!diamond.enabled, "expired guard marker remained visible");
+                renderer.BiteGuardVisual = true; me.alive = false; renderer.Draw(state, "you"); Require(!diamond.enabled, "dead player retained guard marker");
+                me.alive = true; state.phase = "ended"; renderer.Draw(state, "you"); Require(!diamond.enabled, "finished round retained guard marker");
+                state.phase = "running"; renderer.StrengthBodyVisual = false; renderer.Draw(state, "you"); Require(!diamond.enabled, "legacy mode showed guard marker");
+                Debug.Log("PASS Unity bite guard diamond follows the live player and respects reduced effects");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
