@@ -216,6 +216,11 @@ namespace SnakeClub.Tests.Editor
                     "arena floor must be repeatable and imported as a power-of-two texture");
                 Require(floor != null && floor.width == 1024 && floor.height == 1024, "arena floor did not import at its bounded size");
                 Debug.Log("PASS Unity imports the repeatable arena floor texture");
+                var caveWebGl = importer.GetPlatformTextureSettings("WebGL");
+                var floorWebGl = floorImporter.GetPlatformTextureSettings("WebGL");
+                Require(caveWebGl.overridden && caveWebGl.maxTextureSize == 512 && floorWebGl.overridden && floorWebGl.maxTextureSize == 512,
+                    "fallback textures lost their WebGL size limits");
+                Debug.Log("PASS Unity fallback WebGL import limits preserve desktop textures");
 
                 foreach (string characterPath in new[] { "Assets/Resources/Characters/lanlight.png", "Assets/Resources/Characters/ember.png", "Assets/Resources/Characters/tidal.png" })
                 {
@@ -227,6 +232,23 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity preserves character sprite proportions and transparent edges");
 
                 int selected = -1, equipped = -1, started = 0, retried = 0, backed = 0;
+                var homeStatic = BindingFlags.Static | BindingFlags.NonPublic;
+                var resolveBackground = typeof(HomeScreen).GetMethod("ResolveHomeBackground", homeStatic);
+                var backgroundColor = typeof(HomeScreen).GetMethod("HomeBackgroundColor", homeStatic);
+                int fallbackLoads = 0;
+                Func<string, Texture2D> loadPrimary = name => { if (name == "MysticCave") fallbackLoads++; return name == "HomeGarden" ? garden : background; };
+                Require((Texture2D)resolveBackground.Invoke(null, new object[] { loadPrimary }) == garden && fallbackLoads == 0,
+                    "home background did not prefer its primary texture");
+                Func<string, Texture2D> loadFallback = name => name == "MysticCave" ? background : null;
+                Require((Texture2D)resolveBackground.Invoke(null, new object[] { loadFallback }) == background,
+                    "home background did not use the existing fallback");
+                Func<string, Texture2D> loadMissing = name => null;
+                Require(resolveBackground.Invoke(null, new object[] { loadMissing }) == null &&
+                    (Color)backgroundColor.Invoke(null, new object[] { null }) != Color.white &&
+                    (Color)backgroundColor.Invoke(null, new object[] { garden }) == Color.white,
+                    "missing home backgrounds must use a readable dark fill");
+                Debug.Log("PASS Unity home background prefers primary and degrades safely");
+
                 var screen = owner.AddComponent<HomeScreen>();
                 var font = Resources.Load<Font>("NotoSansSC");
                 Require(font != null, "UI font is missing");
