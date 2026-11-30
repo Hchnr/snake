@@ -1406,6 +1406,13 @@ namespace SnakeClub.Core
             // A head tie can resolve on the same step as a body bite or
             // blocked body contact. Mention both only for the actual tie tick.
             string headTie = tie == latest ? " · 正面弹开" : "";
+            if (world.LocalBiteGuard && damage == latest && world.LastBiteGuardConsumedTick == latest)
+            {
+                warning = true;
+                string result = attack == latest ? "互吃 +" + world.LastPlayerAttackCount + "/-" + world.LastPlayerDamageCount
+                    : "失 " + world.LastPlayerDamageCount + " 节";
+                return "护尾生效 · " + result + (blocked == latest ? " · 遇强弹开" : "") + headTie;
+            }
             if (world.LocalStableBlocked && attack == latest && blocked == latest)
             {
                 warning = true;

@@ -22,6 +22,7 @@ practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
 the actual two-bite cue; this is not a human touch or phone test. Set
 SNAKE_TOUCH_BITE_GUARD=1 alongside it to exercise the offline v17 guard.
+Set SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT for a controlled two-attacker hit.
 Set SNAKE_TOUCH_STYLE_AUDIT=1 to check label style reuse during IMGUI drawing.
 """
 from functools import partial
@@ -70,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
-    if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1':
+    if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1' or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
         config['experimentalBiteGuard'] = True
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
@@ -123,6 +124,17 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1':
         before = '                Panel(new Rect(275, 390, 490, 70), new Color(.08f, .25f, .38f, .92f));'
         code = inject_once(code, before, '                if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_GUARD " + fixedPve.BiteGuardRemaining);\n' + before)
+    if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private float diagnosticGuardFreezeUntil;\n' + before)
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // Controlled fixture only.\n' + before)
+        before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
+        code = inject_once(code, before, '            fixedPve = new PveFixedWorld(run != null ? run.seed : 1, firstRun, profile,')
+        before = '            while (stepTimer >= .05f && !fixedPve.Finished)\n            {\n'
+        code = inject_once(code, before, before + '                if (diagnosticGuardFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n')
+        before = '            bool showContactNotice = !string.IsNullOrEmpty(strengthNotice);'
+        code = inject_once(code, before, '            if (Event.current.type == EventType.Repaint && fixedPve != null && fixedPve.LastBiteGuardConsumedTick == state.tick) Debug.Log("SNAKE_TOUCH_GUARD_CONSUME " + strengthNotice);\n' + before)
     if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private bool diagnosticStreakLogged;\n        private float diagnosticStreakFreezeUntil;\n' + before)
@@ -235,7 +247,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
+        shield_override += '''            var diagnosticGuardFighters = (PveFixedFighter[])fixedPve.Fighters;
+            diagnosticGuardFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+            diagnosticGuardFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(12000, 0, 0, 16));
+            for (int i = 2; i < diagnosticGuardFighters.Length; i++) diagnosticGuardFighters[i].alive = false;
+'''
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
         shield_override += '''            var diagnosticFighters = (PveFixedFighter[])fixedPve.Fighters;
             diagnosticFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
@@ -251,6 +269,16 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
     after = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));\n                runInputs.Add(heading);'
+    if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 1)
+                {
+                    var actors = (PveFixedFighter[])fixedPve.Fighters;
+                    actors[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+                    actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(-4500, 400, 16384, 80));
+                    actors[2] = new PveFixedFighter("bot-2", new PveFixedMotion(-11700, -400, 49152, 80));
+                }
+                if (fixedPve.Tick == 2) diagnosticGuardFreezeUntil = Time.realtimeSinceStartup + 3f;
+                runInputs.Add(heading);''')
     if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 2)
                 {

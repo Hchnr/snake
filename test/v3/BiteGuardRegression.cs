@@ -41,6 +41,17 @@ public static class BiteGuardRegression
             Set(w, "LastBiteGuardAwardTick", 0); Set(w, "BiteGuardUntilTick", 60);
             w.Step(0, false, true);
             Check(w.LastPlayerDamageTick == w.Tick && w.LastPlayerDamageCount == 2 && w.LastBiteGuardConsumedTick == w.Tick && w.BiteGuardRemaining == 0, "guard must consume after all same-step damage");
+            Check(StrengthContactNotice.Text(w, w.Tick, out bool warning) == "护尾生效 · 失 2 节" && warning,
+                "actual guard consumption must report real aggregate loss");
+            Check(StrengthContactNotice.Text(w, w.Tick + 19, out warning) == "护尾生效 · 失 2 节" && warning &&
+                StrengthContactNotice.Text(w, w.Tick + 20, out _) == "", "guard notice duration");
+            Set(w, "LastPlayerAttackTick", w.Tick); Set(w, "LastPlayerAttackCount", 3);
+            Set(w, "LastPlayerBlockedTick", w.Tick); Set(w, "LastPlayerHeadTieTick", w.Tick);
+            Check(StrengthContactNotice.Text(w, w.Tick, out warning) == "护尾生效 · 互吃 +3/-2 · 遇强弹开 · 正面弹开" && warning,
+                "guard notice must retain simultaneous actual outcomes");
+            Set(w, "LastPlayerAttackTick", w.Tick + 1);
+            Check(StrengthContactNotice.Text(w, w.Tick + 1, out warning) == "吃掉身体 3 节！" && !warning,
+                "an older guard event must not override newer combat");
         }
         {
             var w = World(); var actors = (PveFixedFighter[])w.Fighters;
