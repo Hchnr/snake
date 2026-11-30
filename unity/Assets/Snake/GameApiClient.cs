@@ -483,12 +483,28 @@ namespace SnakeClub
         public static void ShareChallenge(string token, int score, Action<string> done)
         {
 #if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
-            var share = new JsonData();
-            share["channel"] = "invite"; share["title"] = "今日挑战 " + score + " 分，来比一比"; share["query"] = "challenge=" + Uri.EscapeDataString(token);
-            TT.ShareAppMessage(share, result => done(""), error => done("分享暂不可用"), () => done("已取消分享"));
+            RunShare((success, failure, cancel) => {
+                var share = new JsonData();
+                share["channel"] = "invite"; share["title"] = "今日挑战 " + score + " 分，来比一比"; share["query"] = "challenge=" + Uri.EscapeDataString(token);
+                TT.ShareAppMessage(share, result => success(), error => failure(), () => cancel());
+            }, done);
 #else
             done("当前平台暂不支持分享");
 #endif
+        }
+
+        // Platform callbacks can arrive after a synchronous failure or more
+        // than once. Complete the UI request once and isolate SDK exceptions.
+        internal static void RunShare(Action<Action, Action, Action> invoke, Action<string> done)
+        {
+            int finished = 0;
+            void Complete(string message)
+            {
+                if (System.Threading.Interlocked.Exchange(ref finished, 1) != 0) return;
+                done?.Invoke(message);
+            }
+            try { invoke(() => Complete(""), () => Complete("分享暂不可用"), () => Complete("已取消分享")); }
+            catch (Exception) { Complete("分享暂不可用"); }
         }
     }
 }

@@ -77,6 +77,7 @@ namespace SnakeClub.Tests.Editor
                 strengthServer.experimentalComparison = false; strengthServer.serverUrl = "ws://127.0.0.1:2567/ws"; Require(!strengthServer.StrengthPveServerPreview, "strength verifier allowed room backend");
                 Debug.Log("PASS Unity strength server preview requires explicit loopback configuration");
                 TestLocalStrengthServerPreview();
+                TestShareFailureIsolation();
                 TestMusicLoadRecovery();
                 TestMusicPlaybackRecovery();
                 TestMusicDucking();
@@ -2121,6 +2122,25 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity music recovers transient errors with bounded independent retries");
             }
             finally { PlayerPrefs.SetInt("snake.v3.music", previous); UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestShareFailureIsolation()
+        {
+            var run = typeof(GamePlatform).GetMethod("RunShare", BindingFlags.Static | BindingFlags.NonPublic);
+            Require(run != null, "missing platform share wrapper");
+            var messages = new System.Collections.Generic.List<string>();
+            void Start(Action<Action, Action, Action> action) => run.Invoke(null, new object[] { action, new Action<string>(messages.Add) });
+            Action late = null;
+            Start((success, failure, cancel) => { late = success; throw new Exception("simulated SDK error"); });
+            Require(messages.Count == 1 && messages[0] == "分享暂不可用", "SDK exception was not reported");
+            late(); Require(messages.Count == 1, "late SDK callback completed share twice");
+            messages.Clear(); Start((success, failure, cancel) => { success(); failure(); cancel(); });
+            Require(messages.Count == 1 && messages[0] == "", "duplicate callbacks changed successful share");
+            messages.Clear(); Start((success, failure, cancel) => cancel());
+            Require(messages.Count == 1 && messages[0] == "已取消分享", "share cancellation not reported");
+            messages.Clear(); Start((success, failure, cancel) => failure());
+            Require(messages.Count == 1 && messages[0] == "分享暂不可用", "share failure not reported");
+            Debug.Log("PASS Unity platform share handles SDK errors and duplicate callbacks");
         }
 
         private static void TestMusicPlaybackRecovery()
