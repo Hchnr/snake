@@ -168,7 +168,7 @@ namespace SnakeClub
 
         public void SetState(PlayerProgress profile, Texture character, string message, bool busy, bool connected, bool sound,
             int equipped, int preview, bool referencesEnabled, bool trialAvailable, bool friendChallenge = false,
-            bool reduce = false, bool haptics = false, bool hapticsSupported = false, bool music = true, int musicVolume = 100, int effectsVolume = 100, int friendScore = 0, string friendRules = "", string friendDate = "", bool tutorialHints = true, bool fixedPvePreview = false, bool tutorialReady = false, bool strengthPvePreview = false, bool strengthServerPreview = false, bool offlineCosmeticPreview = false, int viewPreference = 0, bool strengthTrialAvailable = false, int strengthTrialSkin = -1, bool accountServiceAvailable = true)
+            bool reduce = false, bool haptics = false, bool hapticsSupported = false, bool music = true, int musicVolume = 100, int effectsVolume = 100, int friendScore = 0, string friendRules = "", string friendDate = "", bool tutorialHints = true, bool fixedPvePreview = false, bool tutorialReady = false, bool strengthPvePreview = false, bool strengthServerPreview = false, bool offlineCosmeticPreview = false, int viewPreference = 0, bool strengthTrialAvailable = false, int strengthTrialSkin = -1, bool accountServiceAvailable = true, bool localGrowthPreview = false, bool multiOpeningPreview = false)
         {
             if (canvas == null || profile == null) return;
             reducedEffects = reduce;
@@ -178,7 +178,7 @@ namespace SnakeClub
             Set(caveTileSubtitle, accountServiceAvailable ? "派遣后离线探索" : "试玩暂不开放");
             Set(moreTileSubtitle, accountServiceAvailable ? "排行 · 天赋" : "旧版玩法");
             Set(primaryText, busy ? "正在准备…" : strengthPvePreview ? "开始吞食" : friendChallenge ? (tutorialReady ? "接受好友挑战" : "先完成新手练习") : "开始围猎");
-            Set(primaryHint, strengthServerPreview ? "本机成长实验 · 不计奖励和排行" : strengthPvePreview ? "强弱吞食试玩 · 不计奖励和排行" : fixedPvePreview ? "整数规则试玩 · 不计奖励和排行" : !connected ? "离线练习 · 不计排行榜" : !tutorialReady ? (friendChallenge ? "新手练习后可应战好友" : "新手练习 · 学会围猎") : friendChallenge ? friendDate + " · " + friendRules + " · 好友 " + friendScore + " 分" : "今日挑战 · 同图 60 秒");
+            Set(primaryHint, strengthServerPreview ? "本机成长实验 · 不计奖励和排行" : strengthPvePreview && localGrowthPreview && multiOpeningPreview ? "四向开局 · 本机成长 · 不计奖励" : strengthPvePreview && localGrowthPreview ? "本机成长试玩 · 不计奖励" : strengthPvePreview && multiOpeningPreview ? "四向开局试玩 · 不计奖励" : strengthPvePreview ? "强弱吞食试玩 · 不计奖励和排行" : fixedPvePreview ? "整数规则试玩 · 不计奖励和排行" : !connected ? "离线练习 · 不计排行榜" : !tutorialReady ? (friendChallenge ? "新手练习后可应战好友" : "新手练习 · 学会围猎") : friendChallenge ? friendDate + " · " + friendRules + " · 好友 " + friendScore + " 分" : "今日挑战 · 同图 60 秒");
             Set(caveText, !accountServiceAvailable ? "离线试玩 · 不计账号奖励" : connected && !profile.ownedSkins.Contains(1) && profile.completedMatches < 2 ?
                 (strengthPvePreview ? "完成 2 场旧版账号对局，免费解锁曜焰  " : "完成 2 场，免费解锁曜焰  ") + profile.completedMatches + "/2" :
                 profile.expedition != null && !profile.expedition.claimed ? "梦游探洞进行中，回来可领取奖励" : "派灵蛇去梦游探洞，离线也有收获");
