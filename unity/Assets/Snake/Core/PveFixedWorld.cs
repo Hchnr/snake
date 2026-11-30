@@ -348,8 +348,7 @@ namespace SnakeClub.Core
 
         private void SelectMultiOpeningSpawn(int index, ref CapturePoint head, ref int heading)
         {
-            bool Clear(CapturePoint p, int angle) => OpeningSpawnGeometry.IsClear(
-                new PveFixedMotion(p.x, p.y, angle * 256, DailyMatch.CaptureStartingLength), fighters, index);
+            bool Clear(CapturePoint p, int angle) => OpeningSpawnGeometry.IsClearAt(p.x, p.y, (byte)angle, fighters, index);
             if (index <= 4)
             {
                 byte axis = (byte)((index - 1) * 64);
@@ -367,12 +366,8 @@ namespace SnakeClub.Core
             }
             // Deterministic bounded fallback, rather than silently spawning an
             // overlapping fighter after random placement attempts are spent.
-            for (int y = -80000; y <= 80000; y += 20000)
-                for (int x = -80000; x <= 80000; x += 20000)
-                {
-                    var candidate = new CapturePoint(x, y);
-                    if (Clear(candidate, 0)) { head = candidate; heading = 0; return; }
-                }
+            if (OpeningSpawnGeometry.TryFindGrid(fighters, index, out var fallback))
+            { head = fallback; heading = 0; return; }
             throw new InvalidOperationException("Unable to find a clear multi-opening spawn");
         }
         // Eight real fruit at a safe distance from the player's head. Keep the
