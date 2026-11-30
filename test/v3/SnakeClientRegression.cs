@@ -3096,13 +3096,20 @@ namespace SnakeClub.Tests.Editor
                 hudMethod.Invoke(null, new object[] { hudRects, new Rect(10, 20, 300, 600), 320f, 640f, false });
                 Require(hudRects[4].width == 0, "hidden power panel left a stale obstacle");
                 var screenCheck = typeof(ArenaRenderer).GetMethod("FirstBitePointOnScreen", BindingFlags.Static | BindingFlags.NonPublic);
-                bool OnScreen(Vector3 p, Rect safe, bool previous = false) => (bool)screenCheck.Invoke(null, new object[] { p, safe, 200f, 400f, previous });
+                bool OnScreen(Vector3 p, Rect safe, bool previous = false, float radius = 0f) => (bool)screenCheck.Invoke(null, new object[] { p, safe, 200f, 400f, previous, radius });
                 var inset = new Rect(10, 20, 180, 350);
                 Require(OnScreen(new Vector3(20, 30, 1), inset) && !OnScreen(new Vector3(5, 30, 1), inset) &&
                     !OnScreen(new Vector3(20, 30, -1), inset) && !OnScreen(new Vector3(float.NaN, 30, 1), inset) &&
                     OnScreen(new Vector3(10, 10, 1), new Rect()) &&
                     !OnScreen(new Vector3(12, 30, 1), inset) && OnScreen(new Vector3(12, 30, 1), inset, true) &&
                     !OnScreen(new Vector3(9, 30, 1), inset, true), "first-bite safe-area hysteresis failed");
+                Require(!OnScreen(new Vector3(19, 100, 1), inset, true, 10f) &&
+                    OnScreen(new Vector3(20, 100, 1), inset, true, 10f) &&
+                    !OnScreen(new Vector3(21, 100, 1), inset, false, 10f) &&
+                    OnScreen(new Vector3(25, 100, 1), inset, false, 10f) &&
+                    !OnScreen(new Vector3(100, 100, 1), inset, false, float.NaN) &&
+                    !OnScreen(new Vector3(100, 100, 1), inset, false, -1f),
+                    "first-bite ring radius or edge hysteresis was ignored");
                 if (Screen.width > 0 && Screen.height > 0)
                 {
                     var view = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
@@ -3115,7 +3122,7 @@ namespace SnakeClub.Tests.Editor
                     Require(ring.enabled && (int)selected.GetValue(renderer) == a, "guide did not include a visible weak point beyond ten units");
                     target.segments[a] = new Point(15f, 0); renderer.Draw(state, "you");
                     Require(!ring.enabled, "guide exceeded its fifteen-unit limit");
-                    view.orthographicSize = 1f; view.transform.position = new Vector3(4.5f, oldPosition.y, oldPosition.z);
+                    view.orthographicSize = 3f; view.transform.position = new Vector3(4.5f, oldPosition.y, oldPosition.z);
                     target.segments[a] = new Point(-3f, 0); target.segments[b] = new Point(4.5f, 0);
                     renderer.GuideFirstBite = false; renderer.Draw(state, "you");
                     renderer.GuideFirstBite = true; renderer.Draw(state, "you");
@@ -3124,7 +3131,8 @@ namespace SnakeClub.Tests.Editor
                     if (safe.width <= 0 || safe.height <= 0) safe = new Rect(0, 0, Screen.width, Screen.height);
                     float edgeMargin = Mathf.Min(safe.width, safe.height) * .025f;
                     Vector3 bPixel = view.WorldToScreenPoint(new Vector3(4.5f, .49f, 0));
-                    float shift = (bPixel.x - (safe.xMin + edgeMargin * .5f)) * 2f * view.orthographicSize / Screen.height;
+                    float ringPadding = Screen.height * .45f / view.orthographicSize;
+                    float shift = (bPixel.x - (safe.xMin + ringPadding + edgeMargin * .5f)) * 2f * view.orthographicSize / Screen.height;
                     view.transform.position += new Vector3(shift, 0, 0); renderer.Draw(state, "you");
                     Require(ring.enabled && (int)selected.GetValue(renderer) == b, "existing guide flickered in edge margin");
                     renderer.GuideFirstBite = false; renderer.Draw(state, "you");
