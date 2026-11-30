@@ -373,7 +373,9 @@ namespace SnakeClub.Core
                         var contact = new BlockedBodyContact(attacker.id, defender.id, defender.motion.Segments[segment],
                             new CapturePoint(after.x - before.x, after.y - before.y), nearest, segment);
                         if (collectAllBlocked) allBlockedContacts.Add(contact);
-                        int existing = blockedContacts.FindIndex(c => c.attacker == attacker.id);
+                        int existing = -1;
+                        for (int contactIndex = 0; contactIndex < blockedContacts.Count; contactIndex++)
+                            if (blockedContacts[contactIndex].attacker == attacker.id) { existing = contactIndex; break; }
                         if (existing < 0) blockedContacts.Add(contact);
                         else if (nearest < blockedContacts[existing].distanceSquared ||
                             (nearest == blockedContacts[existing].distanceSquared && string.CompareOrdinal(defender.id, blockedContacts[existing].defender) < 0))
@@ -472,8 +474,9 @@ namespace SnakeClub.Core
         {
             playerDefender = null;
             string resolved = ""; bool hasResolved = false, playerBlocked = false;
-            foreach (var contact in contacts)
+            for (int contactIndex = 0; contactIndex < contacts.Count; contactIndex++)
             {
+                var contact = contacts[contactIndex];
                 if (hasResolved && contact.attacker == resolved) continue;
                 int ai = -1, di = -1;
                 for (int i = 0; i < fighters.Length; i++)
@@ -484,16 +487,20 @@ namespace SnakeClub.Core
                 if (multi)
                 {
                     int beforeCount = 0;
-                    foreach (var bite in bites) if (bite.defender == contact.defender)
+                    for (int biteIndex = 0; biteIndex < bites.Count; biteIndex++)
                     {
+                        var bite = bites[biteIndex];
+                        if (bite.defender != contact.defender) continue;
                         if (contact.segment >= bite.segment && contact.segment < bite.segment + bite.removed)
                         { segment = -1; break; }
                         if (bite.segment + bite.removed <= contact.segment) beforeCount += bite.removed;
                     }
                     if (segment >= 0) segment -= beforeCount;
                 }
-                else foreach (var bite in bites) if (bite.defender == contact.defender)
+                else for (int biteIndex = 0; biteIndex < bites.Count; biteIndex++)
                 {
+                    var bite = bites[biteIndex];
+                    if (bite.defender != contact.defender) continue;
                     if (segment >= bite.segment && segment < bite.segment + bite.removed) { segment = -1; break; }
                     if (segment >= bite.segment + bite.removed) segment -= bite.removed;
                 }
