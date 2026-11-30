@@ -1510,12 +1510,12 @@ namespace SnakeClub
             if (entry.own)
             {
                 GUI.color = new Color(.76f, 1f, .92f, .95f);
-                int steps = Mathf.Max(1, Mathf.CeilToInt(delta.magnitude / 18f));
-                for (int i = 1; i <= steps; i++)
+                if (nameplates.TryRoutePlayerLeader(new Point(start.x, start.y), new Point(position.x, position.y), out var first, out var second))
                 {
-                    Vector2 point = Vector2.Lerp(start, position, (float)i / steps);
-                    GUI.DrawTexture(new Rect(point.x - 4, point.y - 4, 8, 8), rounded);
+                    Vector2 a = new Vector2(first.x, first.y), b = new Vector2(second.x, second.y);
+                    DrawPlayerLeaderDots(start, a); DrawPlayerLeaderDots(a, b); DrawPlayerLeaderDots(b, position);
                 }
+                else DrawPlayerLeaderDots(start, position);
                 GUI.color = oldColor;
                 return;
             }
@@ -1523,6 +1523,18 @@ namespace SnakeClub
             GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, start);
             GUI.DrawTexture(new Rect(start.x, start.y - 1, delta.magnitude, 2), Texture2D.whiteTexture);
             GUI.matrix = oldMatrix; GUI.color = oldColor;
+        }
+
+        private void DrawPlayerLeaderDots(Vector2 start, Vector2 end)
+        {
+            float length = Vector2.Distance(start, end);
+            if (length < 1f) return;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(length / 18f));
+            for (int i = 1; i <= steps; i++)
+            {
+                Vector2 point = Vector2.Lerp(start, end, (float)i / steps);
+                GUI.DrawTexture(new Rect(point.x - 4, point.y - 4, 8, 8), rounded);
+            }
         }
 
         private void DrawNameplate(NameplateEntry entry)

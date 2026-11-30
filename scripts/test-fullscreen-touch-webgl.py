@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
         before = '        [NonSerialized] private bool initializedInDomain;'
-        code = inject_once(code, before, '        private bool diagnosticNameplateLogged;\n        private float diagnosticNameplateFreezeUntil;\n' + before)
+        code = inject_once(code, before, '        private bool diagnosticNameplateLogged;\n        private int diagnosticNameplateProbeTick = -1;\n        private float diagnosticNameplateFreezeUntil;\n' + before)
         before = '            while (stepTimer >= .05f && !fixedPve.Finished)\n            {\n'
         after = before + '                if (diagnosticNameplateFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n'
         code = inject_once(code, before, after)
@@ -91,11 +91,6 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                     if (opponent != null) arenaRenderer.DiagnosticMoveArtwork(playerId, opponent.id);
                 }
             }'''
-        code = inject_once(code, before, after)
-        before = '            nameplates.BeginFrame(world.tick); nameplateEntries.Clear();'
-        after = '''            var diagnosticOpponent = world.snakes.Find(s => s.id != playerId && s.alive && s.segments.Count > 0);
-            if (diagnosticOpponent != null) arenaRenderer.DiagnosticMoveArtwork(playerId, diagnosticOpponent.id);
-''' + before
         code = inject_once(code, before, after)
         before = '            if (!(snake.id == playerId ? nameplates.TryPlacePlayer(snake.id, anchor, out var placed) :'
         after = '''            Point diagnosticBaseline = default;
@@ -120,7 +115,21 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                             actual.Overlaps(NameplateVirtualBounds(candidatePixels, Screen.safeArea, Screen.width, Screen.height)))
                             overlapsOpponent = true;
                     }
-                    if (diagnosticBaselineValid && natural.Overlaps(area) && !overlapsOpponent)
+                    Vector2 start = new Vector2(Mathf.Clamp(position.x, actual.x + 12, actual.xMax - 12),
+                        position.y >= actual.yMax ? actual.yMax : actual.y);
+                    bool routeAvailable = nameplates.TryRoutePlayerLeader(new Point(start.x, start.y), new Point(position.x, position.y),
+                        out var routeFirst, out var routeSecond);
+                    bool routed = routeAvailable &&
+                        (Mathf.Abs(routeFirst.x - start.x) > .1f || Mathf.Abs(routeFirst.y - start.y) > .1f ||
+                         Mathf.Abs(routeSecond.x - position.x) > .1f || Mathf.Abs(routeSecond.y - position.y) > .1f);
+                    if (world.tick % 20 == 0 && diagnosticNameplateProbeTick != world.tick)
+                    {
+                        diagnosticNameplateProbeTick = world.tick;
+                        Debug.Log("SNAKE_TOUCH_NAMEPLATE_PROBE " + world.tick + " baseline=" + diagnosticBaselineValid +
+                            " baselineOverlap=" + natural.Overlaps(area) + " actualOverlap=" + overlapsOpponent +
+                            " routeAvailable=" + routeAvailable + " detour=" + routed + " area=" + area + " start=" + start + " end=" + position);
+                    }
+                    if (diagnosticBaselineValid && natural.Overlaps(area) && !overlapsOpponent && routed)
                     {
                         diagnosticNameplateLogged = true;
                         diagnosticNameplateFreezeUntil = Time.realtimeSinceStartup + 3f;
@@ -203,11 +212,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         {
             if (view == null || !view.orthographic || !characters.TryGetValue(own, out var player) ||
                 !characters.TryGetValue(opponent, out var other) || player == null || other == null ||
-                !TryCharacterScreenBounds(own, out Rect ownBounds) || !TryCharacterScreenBounds(opponent, out Rect otherBounds)) return;
+                !TryCharacterScreenBounds(own, out Rect ownBounds)) return;
+            other.transform.localScale *= .35f;
+            if (!TryCharacterScreenBounds(opponent, out Rect otherBounds)) return;
             float scale = Mathf.Min(Screen.width / 1080f, Screen.height / 1920f);
             float pixelsPerUnit = view.pixelHeight / (2f * view.orthographicSize);
             if (pixelsPerUnit <= 0) return;
-            Vector2 wanted = new Vector2(ownBounds.center.x + 80 * scale, ownBounds.yMax + 44 * scale);
+            Vector2 wanted = new Vector2(ownBounds.center.x + 20 * scale, ownBounds.yMax + 62 * scale);
             Vector2 delta = wanted - otherBounds.center;
             other.transform.position += view.transform.right * (delta.x / pixelsPerUnit) + view.transform.up * (delta.y / pixelsPerUnit);
         }

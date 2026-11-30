@@ -113,13 +113,14 @@ async function main() {
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
   if (process.env.SNAKE_TOUCH_NAMEPLATE_CHECK === '1') {
-    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_NAMEPLATE_AVOID '), 'player nameplate avoids moved opponent artwork');
+    try { await waitFor(() => hasSince(0, 'SNAKE_TOUCH_NAMEPLATE_AVOID '), 'player nameplate avoids moved opponent artwork'); }
+    catch (error) { throw Error(error.message + '; geometry: ' + events.filter(e => e.includes('SNAKE_TOUCH_NAMEPLATE_PROBE ')).slice(-3).join(' | ')); }
     await delay(100);
     if (process.env.SNAKE_TOUCH_NAMEPLATE_SCREENSHOT) {
       const screenshot = await call('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(process.env.SNAKE_TOUCH_NAMEPLATE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
     }
-    console.log('PASS player nameplate avoids actual opponent artwork in a controlled scene');
+    console.log('PASS player nameplate and routed leader avoid opponent artwork in a controlled scene');
   }
   if (process.env.SNAKE_GROWTH_CAPTURE_DIR) {
     const directory = process.env.SNAKE_GROWTH_CAPTURE_DIR;
