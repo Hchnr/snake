@@ -966,7 +966,8 @@ namespace SnakeClub
                 // head: this protection does not block head-on elimination.
                 Matrix4x4 previousMatrix = GUI.matrix; Color previousColor = GUI.color;
                 GUI.color = new Color(.36f, .90f, 1f, .95f);
-                GUIUtility.RotateAroundPivot(45f, new Vector2(305, 430));
+                GUI.matrix = previousMatrix * Matrix4x4.TRS(new Vector3(305, 430, 0), Quaternion.Euler(0, 0, 45), Vector3.one)
+                    * Matrix4x4.Translate(new Vector3(-305, -430, 0));
                 GUI.DrawTexture(new Rect(294, 419, 22, 22), Texture2D.whiteTexture);
                 GUI.matrix = previousMatrix; GUI.color = previousColor;
                 Label(new Rect(325, 392, 425, 76), guardStatus, 32, new Color(.68f, .93f, 1f), TextAnchor.MiddleCenter, true);
