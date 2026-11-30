@@ -111,8 +111,22 @@ namespace SnakeClub.Tests.Editor
                 Observe(4, 429, new ApiReply { error = "rate limited" }); Require(client.Connected, "valid API rejection did not restore connectivity");
                 Observe(5, 0, null); Require(!client.Connected, "transport failure looked reachable");
                 Observe(6, 200, new ApiReply { ok = true }); Require(client.Connected, "recovery response did not restore connectivity");
+                var normalize = typeof(GameApiClient).GetMethod("NormalizeApiReply", BindingFlags.Static | BindingFlags.NonPublic);
+                Require(normalize != null, "HTTP response normalization missing");
+                ApiReply Normalize(long status, ApiReply reply) => (ApiReply)normalize.Invoke(null, new object[] { status, reply });
+                var falseSuccess = Normalize(502, new ApiReply { ok = true, profile = new PlayerProgress { playerId = "test-player", coins = 999 } });
+                Require(!falseSuccess.ok && falseSuccess.httpStatus == 502 && !string.IsNullOrEmpty(falseSuccess.error) &&
+                    !SettlementFailure.IsTerminal(falseSuccess.httpStatus, falseSuccess.error), "server failure would remove a retryable settlement");
+                Require(!Normalize(401, new ApiReply { ok = true }).ok && !Normalize(0, new ApiReply { ok = true }).ok,
+                    "HTTP error or transport failure accepted a success body");
+                Require(Normalize(200, new ApiReply { ok = true }).ok, "successful API response was rejected");
+                Require(!Normalize(200, new ApiReply { error = "业务失败" }).ok, "business failure became success");
+                var applySuccess = typeof(GameApiClient).GetMethod("ApplySuccessfulResponse", BindingFlags.Instance | BindingFlags.NonPublic);
+                Require(applySuccess != null, "successful response application hook missing");
+                applySuccess.Invoke(client, new object[] { falseSuccess });
+                Require(client.Profile.coins == 35, "failed HTTP response changed the account");
                 sessionField.SetValue(client, "");
-                Debug.Log("PASS Unity API reachability distinguishes outages, stale responses and recovery");
+                Debug.Log("PASS Unity API responses distinguish outages, stale replies and retryable HTTP errors");
                 Apply("{\"ok\":true,\"runId\":\"run-1\",\"date\":\"2026-11-16\",\"seed\":123,\"rules\":\"daily-1\"}");
                 Require(client.Profile != null && client.Profile.playerId == "test-player" && client.Profile.coins == 35 && client.AdEnabled, "starting a match cleared the account or ad state");
                 Apply("{\"ok\":true,\"date\":\"2026-11-16\",\"rules\":\"daily-2\",\"rank\":1,\"total\":1}");

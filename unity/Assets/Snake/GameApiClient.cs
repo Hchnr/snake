@@ -158,6 +158,16 @@ namespace SnakeClub
             lastReachabilityObservation = sequence;
             reachable = IsUsableApiResponse(status, reply);
         }
+        private static ApiReply NormalizeApiReply(long status, ApiReply reply)
+        {
+            if (reply == null) reply = new ApiReply { error = "网络不可用，当前为离线练习" };
+            reply.httpStatus = status;
+            // An error response must never be treated as a successful login,
+            // purchase, or settlement merely because its body says ok=true.
+            if (status < 200 || status >= 300) reply.ok = false;
+            if (!reply.ok && string.IsNullOrEmpty(reply.error)) reply.error = "网络请求失败";
+            return reply;
+        }
 #if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
         private bool platformReady;
         private TTAppLifeCycle lifecycle;
@@ -336,17 +346,23 @@ namespace SnakeClub
                     yield break;
                 }
                 ApiReply reply = null;
-                if (!string.IsNullOrEmpty(request.downloadHandler.text))
+                // A partial or undecodable response is not a successful API
+                // reply even if headers arrived with a 2xx status.
+                if (request.result != UnityWebRequest.Result.ConnectionError && request.result != UnityWebRequest.Result.DataProcessingError &&
+                    !string.IsNullOrEmpty(request.downloadHandler.text))
                     try { reply = JsonUtility.FromJson<ApiReply>(request.downloadHandler.text); } catch (Exception) { }
                 ObserveApiResponse(observation, request.responseCode, reply);
-                if (reply == null) reply = new ApiReply { error = "网络不可用，当前为离线练习" };
-                reply.httpStatus = request.responseCode;
-                if (!reply.ok && string.IsNullOrEmpty(reply.error)) reply.error = "网络请求失败";
+                reply = NormalizeApiReply(request.responseCode, reply);
                 if (request.responseCode == 401 || (request.responseCode == 409 && reply.error == "历史账号关联需要核验，暂无法同步进度"))
                 { session = ""; Profile = null; reachable = false; sessionGeneration.Advance(); }
-                Apply(reply);
+                ApplySuccessfulResponse(reply);
                 done(reply);
             }
+        }
+
+        private void ApplySuccessfulResponse(ApiReply reply)
+        {
+            if (reply != null && reply.ok) Apply(reply);
         }
 
         private void Apply(ApiReply reply)
