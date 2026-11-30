@@ -54,7 +54,8 @@ namespace SnakeClub.Tests.Editor
                 TestPendingStorageProtection();
                 TestFixedPvePreviewFlow();
                 TestStrengthPracticeFirstRun();
-                TestStrengthViewSimulationIsolation();
+                TestStrengthViewSimulationIsolation(false);
+                TestStrengthViewSimulationIsolation(true);
                 TestStrengthViewVisibility();
                 TestOfflineCosmeticTrial();
                 TestDefaultStrengthMain();
@@ -1802,7 +1803,7 @@ namespace SnakeClub.Tests.Editor
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
-        private static void TestStrengthViewSimulationIsolation()
+        private static void TestStrengthViewSimulationIsolation(bool currentRules)
         {
             // Exercise the client stepping path with exactly the same injected controls;
             // this is not a real-device touch test.
@@ -1811,6 +1812,7 @@ namespace SnakeClub.Tests.Editor
             int oldTutorial = PlayerPrefs.GetInt(tutorialKey, 0), oldView = PlayerPrefs.GetInt(viewKey, 0);
             var roots = new GameObject[3]; var apps = new SnakeGameApp[3];
             var worlds = new PveFixedWorld[3]; var renderers = new ArenaRenderer[3];
+            int seed = currentRules ? 5 : 58;
             var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
             FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
             void Call(SnakeGameApp app, string name, params object[] args) => type.GetMethod(name, flags).Invoke(app, args);
@@ -1850,7 +1852,12 @@ namespace SnakeClub.Tests.Editor
                     Field("connection").SetValue(apps[i], roots[i].AddComponent<RoomConnection>());
                     Field("feedback").SetValue(apps[i], roots[i].AddComponent<ArenaFeedback>());
                     Call(apps[i], "LoadPreferences"); Call(apps[i], "StartMain");
-                    worlds[i] = new PveFixedWorld(58, false, null, true, null, true, true, true, true, true, true, true, true);
+                    worlds[i] = new PveFixedWorld(seed, false, null, strengthPreview: true, localAdvantage: true,
+                        localOpeningFood: true, localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true,
+                        localAlignedStart: true, localCappedStart: true, localStableBlocked: true,
+                        localRecoveryPriority: currentRules, localSqueezeEscape: currentRules, localMultiBite: currentRules,
+                        localHeadTieAfterBite: currentRules, localOpeningBoost: currentRules, localFreeBoost: currentRules,
+                        localOpeningDefense: currentRules, localOpeningFruit: currentRules);
                     Field("fixedPve").SetValue(apps[i], worlds[i]); Field("state").SetValue(apps[i], worlds[i].RenderState());
                     Field("viewPreference").SetValue(apps[i], i - 1);
                     rendererType.GetMethod("Initialize", flags).Invoke(renderers[i], null);
@@ -1909,15 +1916,16 @@ namespace SnakeClub.Tests.Editor
                     if (worlds[0].LastPlayerDamageTick == worlds[0].Tick) damage++;
                     if (worlds[0].LastPlayerBlockedTick == worlds[0].Tick) blocks++;
                 }
-                Require(worlds[0].Tick > 100 && sawBoost && sawSteering && sawLeft && sawUp && attacks + damage + blocks > 0, "fixture missed pause, directions, boost or contact");
+                Require(worlds[0].Tick > 100 && sawBoost && sawSteering && sawLeft && sawUp && attacks + damage + blocks > 0,
+                    "fixture missed pause, directions, boost or contact: " + worlds[0].Tick + "/" + sawBoost + "/" + sawSteering + "/" + sawLeft + "/" + sawUp + "/" + attacks + "/" + damage + "/" + blocks);
                 for (int i = 0; i < 3; i++)
                 {
                     var inputs = (System.Collections.Generic.List<byte>)Field("runInputs").GetValue(apps[i]);
-                    Require(PveFixedRecording.TryReplayStrength(58, false, inputs.ToArray(), out var replay,
-                        true, true, true, true, true, true, true, true), "view recording could not replay");
+                    string rules = currentRules ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthStableBlockedRules;
+                    Require(PveFixedRecording.TryReplayLocalStrength(rules, seed, false, inputs.ToArray(), out var replay), "view recording could not replay " + rules);
                     Require(replay.Finished && Diagnostic(replay) == Diagnostic(worlds[i]), "view recording replay ended with a different state");
                 }
-                Debug.Log("PASS Unity view settings preserve scripted client inputs, per-step state and replay through " + worlds[0].Tick + " ticks; attack/damage/block ticks=" + attacks + "/" + damage + "/" + blocks);
+                Debug.Log("PASS Unity " + (currentRules ? "v16" : "v8") + " seed " + seed + " view settings preserve scripted client inputs, per-step state and replay through " + worlds[0].Tick + " ticks; attack/damage/block ticks=" + attacks + "/" + damage + "/" + blocks);
             }
             finally
             {
