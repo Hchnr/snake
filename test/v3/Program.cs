@@ -67,6 +67,12 @@ if (args.Length == 4 && (args[0] == "strength-replay-terminal" || args[0] == "st
     return;
 }
 
+if (args.Length == 1 && args[0] == "strength-current-matches-vector")
+{
+    Console.WriteLine(SnakeClub.Tests.StrengthPveReplayVector.ComputeCurrent());
+    return;
+}
+
 if (args.Length == 1 && args[0] == "strength-opening-fruit-vector")
 {
     Console.WriteLine(SnakeClub.Tests.OpeningFruitVector.Compute());

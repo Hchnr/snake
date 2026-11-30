@@ -110,18 +110,21 @@ namespace SnakeClub.Tests
 
         public static string ComputeHeadTie() => ComputeRecovery(true, true, true, true, true, true, true, true) + "|" + HeadTieFixture();
 
-        private static string ComputeRecovery(bool safe, bool aligned = false, bool capped = false, bool stableBlocked = false, bool recoveryPriority = false, bool squeezeEscape = false, bool multiBite = false, bool headTie = false)
+        public static string ComputeCurrent() => ComputeRecovery(true, true, true, true, true, true, true, true, true);
+
+        private static string ComputeRecovery(bool safe, bool aligned = false, bool capped = false, bool stableBlocked = false, bool recoveryPriority = false, bool squeezeEscape = false, bool multiBite = false, bool headTie = false, bool current = false)
         {
-            string prefix = headTie ? "head-tie=" : multiBite ? "multi-bite=" : squeezeEscape ? "squeeze-escape=" : recoveryPriority ? "priority-recovery=" : stableBlocked ? "stable-blocked=" : capped ? "capped-start=" : aligned ? "aligned-start=" : safe ? "safe-recovery=" : "recovery=";
+            string prefix = current ? "v16-matches=" : headTie ? "head-tie=" : multiBite ? "multi-bite=" : squeezeEscape ? "squeeze-escape=" : recoveryPriority ? "priority-recovery=" : stableBlocked ? "stable-blocked=" : capped ? "capped-start=" : aligned ? "aligned-start=" : safe ? "safe-recovery=" : "recovery=";
             var result = new StringBuilder(prefix);
-            foreach (int seed in squeezeEscape ? new[] { 2, 9, 35, 68, 92, 105, 192 } : recoveryPriority ? new[] { 2, 9, 68, 92, 105, 192 } : aligned ? new[] { 2, 68, 92, 105, 192 } : safe ? new[] { 2, 68, 105, 192 } : new[] { 2, 68, 73, 105 })
+            foreach (int seed in current ? new[] { 2, 35, 105 } : squeezeEscape ? new[] { 2, 9, 35, 68, 92, 105, 192 } : recoveryPriority ? new[] { 2, 9, 68, 92, 105, 192 } : aligned ? new[] { 2, 68, 92, 105, 192 } : safe ? new[] { 2, 68, 105, 192 } : new[] { 2, 68, 73, 105 })
             foreach (bool first in new[] { false, true })
             for (int pattern = 0; pattern < (recoveryPriority ? 8 : capped ? 7 : aligned ? 4 : safe ? 3 : 2); pattern++)
             {
                 hash = 14695981039346656037UL;
                 var world = new PveFixedWorld(seed, first, null, true, localAdvantage: true, localOpeningFood: true,
                     localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: safe, localAlignedStart: aligned,
-                    localCappedStart: capped, localStableBlocked: stableBlocked, localRecoveryPriority: recoveryPriority, localSqueezeEscape: squeezeEscape, localMultiBite: multiBite, localHeadTieAfterBite: headTie);
+                    localCappedStart: capped, localStableBlocked: stableBlocked, localRecoveryPriority: recoveryPriority, localSqueezeEscape: squeezeEscape, localMultiBite: multiBite, localHeadTieAfterBite: headTie,
+                    localOpeningBoost: current, localFreeBoost: current, localOpeningDefense: current, localOpeningFruit: current);
                 int flags = 0; byte heading = pattern == 1 ? (byte)64 : (byte)0;
                 while (!world.Finished)
                 {
@@ -154,7 +157,8 @@ namespace SnakeClub.Tests
                     // exercise no input, an immediate turn and a later turn.
                     bool steered = aligned && (pattern == 1 || pattern == 3 || pattern == 7 || (pattern == 2 && world.Tick >= 6) ||
                         (capped && (pattern == 4 || pattern == 6 || (pattern == 5 && world.Tick >= 30))));
-                    world.Step(heading, false, steered);
+                    bool boost = current && pattern >= 4 && world.Tick % 120 < 45;
+                    world.Step(heading, boost, steered);
                     world.AppendReplayDiagnostics(Add);
                     Add(world.Tick); Add(world.Finished ? 1 : 0); Add(world.Winner);
                     Add(world.PlayerSegmentsEaten); Add(world.PlayerSegmentsLostToBites);
