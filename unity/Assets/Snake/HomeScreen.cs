@@ -281,7 +281,8 @@ namespace SnakeClub
             foreach (var spark in resultSparks)
                 if (spark != null && spark.gameObject.activeSelf != showSpark) spark.gameObject.SetActive(showSpark);
             Set(resultTitle, title); Set(resultStats, stats); Set(resultHighlight, highlight ?? "");
-            Set(resultOutcome, outcome ?? ""); Set(resultDetails, details ?? "");
+            string detailsText = (details ?? "").Replace("新纪录 · 本机普通局最高吞食", "<b><color=#FFE28A>新纪录</color></b> · 本机普通局最高吞食");
+            Set(resultOutcome, outcome ?? ""); Set(resultDetails, detailsText);
             resultRetry.interactable = !busy;
             if (resultShare.gameObject.activeSelf != canShare) resultShare.gameObject.SetActive(canShare);
             bool canAd = adCoins > 0;
@@ -302,8 +303,8 @@ namespace SnakeClub
             resultStats = MakeText("Result stats", resultCard, new Rect(75, 600, 780, 100), "", 34, Color.white, TextAnchor.MiddleCenter, true);
             resultHighlight = MakeText("Result highlight", resultCard, new Rect(95, 700, 740, 48), "", 25, new Color(1f, .88f, .56f), TextAnchor.MiddleCenter, true);
             resultOutcome = MakeText("Result outcome", resultCard, new Rect(95, 748, 740, 48), "", 27, Color.white, TextAnchor.MiddleCenter);
-            resultDetails = MakeText("Result details", resultCard, new Rect(95, 795, 740, 135), "", 32, new Color(.78f, .93f, .90f), TextAnchor.MiddleCenter);
-            resultDetails.resizeTextForBestFit = true; resultDetails.resizeTextMinSize = 21; resultDetails.resizeTextMaxSize = 32;
+            resultDetails = MakeText("Result details", resultCard, new Rect(95, 795, 740, 135), "", 36, new Color(.78f, .93f, .90f), TextAnchor.MiddleCenter);
+            resultDetails.resizeTextForBestFit = true; resultDetails.resizeTextMinSize = 21; resultDetails.resizeTextMaxSize = 36;
             resultRetry = MakeButton("Result retry", resultCard, new Rect(125, 945, 680, 120), new Color(.08f, .72f, .56f, 1f), () => onResultRetry?.Invoke());
             resultRetryRect = resultRetry.GetComponent<RectTransform>();
             MakeText("Retry label", resultRetry.transform, new Rect(0, 0, 680, 120), "再来一局", 36, Color.white, TextAnchor.MiddleCenter, true);

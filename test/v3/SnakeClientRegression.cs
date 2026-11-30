@@ -308,6 +308,10 @@ namespace SnakeClub.Tests.Editor
                 Require(coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height &&
                     coachingDetails.text.Contains("不计账号奖励") && coachingDetails.text.Contains("留意金点"),
                     "practice coaching did not fit with the no-rewards notice");
+                screen.SetResult("吞食结束", "最长 16", "本局已结束", "强弱吞食试玩 · 不计账号奖励或排行\n新纪录 · 本机普通局最高吞食 7 节", false, false, 0);
+                Canvas.ForceUpdateCanvases();
+                Require(coachingDetails.text.Contains("<color=#FFE28A>新纪录</color>") &&
+                    coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height, "new record was not highlighted or did not fit");
                 screen.SetResult("围猎结束", "最长 16 · 淘汰 0", "本局已出局", "离线练习 · 不计账号奖励", false, false, 0);
                 Require(FindText("Result details").text.Contains("不计账号奖励") && !FindButton("Result share").gameObject.activeSelf,
                     "practice results retained verified rewards or sharing");
@@ -2807,11 +2811,12 @@ namespace SnakeClub.Tests.Editor
                 Set(v16, "Finished", true);
                 Require(Save(v16, true, 1, true) == "" && Save(v16, false, 0, true) == "" && Save(v16, false, 1, false) == "",
                     "tutorial, unattended or server run saved a local best");
-                Require(Save(v16, false, 1, true) == "本机普通局最高吞食 7 节" && PlayerPrefs.GetInt(keys[0]) == 7, "completed local best missing");
+                Require(Save(v16, false, 1, true) == "新纪录 · 本机普通局最高吞食 7 节" && PlayerPrefs.GetInt(keys[0]) == 7, "completed local best missing");
+                Require(Save(v16, false, 1, true) == "本机普通局最高吞食 7 节", "equal result was incorrectly called a new record");
                 Set(v16, "PlayerSegmentsEaten", 2);
                 Require(Save(v16, false, 1, true) == "本机普通局最高吞食 7 节" && PlayerPrefs.GetInt(keys[0]) == 7, "lower result overwrote local best");
                 Set(v17, "Finished", true); Set(v17, "PlayerSegmentsEaten", 4);
-                Require(Save(v17, false, 1, true) == "本机普通局最高吞食 4 节" && PlayerPrefs.GetInt(keys[1]) == 4 && PlayerPrefs.GetInt(keys[0]) == 7,
+                Require(Save(v17, false, 1, true) == "新纪录 · 本机普通局最高吞食 4 节" && PlayerPrefs.GetInt(keys[1]) == 4 && PlayerPrefs.GetInt(keys[0]) == 7,
                     "guard and ordinary rule records were mixed");
                 Debug.Log("PASS Unity local strength best is isolated by rule and only records completed active practice");
             }

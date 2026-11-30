@@ -497,7 +497,7 @@ namespace SnakeClub
                 int best = Mathf.Max(previous, world.PlayerSegmentsEaten);
                 if (best == 0) return "";
                 if (best > previous) { PlayerPrefs.SetInt(key, best); PlayerPrefs.Save(); }
-                return "本机普通局最高吞食 " + best + " 节";
+                return (best > previous ? "新纪录 · " : "") + "本机普通局最高吞食 " + best + " 节";
             }
             catch (Exception) { return ""; }
         }
