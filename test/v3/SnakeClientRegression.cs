@@ -3348,6 +3348,45 @@ namespace SnakeClub.Tests.Editor
                     Require(((PveFixedWorld)Field("fixedPve").GetValue(second)).LocalGrowthLevel == 2, "growth did not reload");
                 }
                 finally { UnityEngine.Object.DestroyImmediate(root2); }
+                for (int failAt = 1; failAt <= 2; failAt++)
+                {
+                    var failedRoot = new GameObject("Local growth read failure");
+                    try
+                    {
+                        int reads = 0;
+                        var failed = failedRoot.AddComponent<SnakeGameApp>();
+                        var failedApi = failedRoot.AddComponent<GameApiClient>(); failedApi.Configure(config);
+                        Field("api").SetValue(failed, failedApi);
+                        Field("arenaRenderer").SetValue(failed, failedRoot.AddComponent<ArenaRenderer>());
+                        Field("connection").SetValue(failed, failedRoot.AddComponent<RoomConnection>());
+                        Field("localGrowthRead").SetValue(failed, new Func<string, int, int>((key, fallback) =>
+                        {
+                            if (++reads == failAt) throw new Exception("injected read failure");
+                            return PlayerPrefs.GetInt(key, fallback);
+                        }));
+                        type.GetMethod("StartMain", flags).Invoke(failed, null);
+                        var failedWorld = (PveFixedWorld)Field("fixedPve").GetValue(failed);
+                        Require(failedWorld.LocalGrowthLevel == 1 && (bool)Field("localGrowthReadFailed").GetValue(failed),
+                            "partial read used stored progress after failure");
+                        failedWorld.Fighters[0].alive = false; failedWorld.Step(0, false);
+                        Field("controlActions").SetValue(failed, 1);
+                        type.GetMethod("RecordResult", flags).Invoke(failed, null);
+                        Require(PlayerPrefs.GetInt(xpKey) == 54 && PlayerPrefs.GetInt(tutorialKey) == 1 &&
+                            ((string)Field("resultNote").GetValue(failed)).Contains("本机进度读取失败 · 本局未保存"),
+                            "read failure overwrote stored progress or did not explain the loss");
+                        type.GetMethod("StartMain", flags).Invoke(failed, null);
+                        var failedRetry = (PveFixedWorld)Field("fixedPve").GetValue(failed);
+                        Require(reads == failAt && failedRetry.LocalGrowthLevel == 1,
+                            "failed session silently retried or applied partial progress");
+                        failedRetry.Fighters[0].alive = false; failedRetry.Step(0, false);
+                        Field("controlActions").SetValue(failed, 1);
+                        type.GetMethod("RecordResult", flags).Invoke(failed, null);
+                        Require(PlayerPrefs.GetInt(xpKey) == 54 && PlayerPrefs.GetInt(tutorialKey) == 1 &&
+                            ((string)Field("resultNote").GetValue(failed)).Contains("本机进度读取失败 · 本局未保存"),
+                            "later match overwrote progress after read failure");
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(failedRoot); }
+                }
                 Debug.Log("PASS Unity local growth stays offline, persists and settles once");
             }
             finally
