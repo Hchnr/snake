@@ -266,6 +266,7 @@ var cases = new (string name, Action run)[]
     ("strength contact feedback reports the latest real outcomes", StrengthNoticeCases),
     ("strength protection cue follows actual shield and expiry", StrengthProtectionNoticeCases),
     ("minimum-length strength boost explains why movement cannot accelerate", StrengthBoostNoticeCases),
+    ("pickup announcement remains visible with other strength buffs", StrengthPowerNoticeCases),
     ("strength growth snapshots are bounded, frozen and affect combat", StrengthGrowthCases),
     ("strength replay diagnostics detect hidden-state divergence", StrengthHiddenDiagnosticsCases),
     ("strength preview complete recordings reproduce the match", StrengthRecordingCases),
@@ -2247,6 +2248,15 @@ static void StrengthProtectionNoticeCases()
         state = legacy.RenderState(); notice.Observe(legacy, state, "you");
         Check(notice.Text(legacy, state, "you", false) == "", "protection cue leaked into legacy rules");
     }
+}
+
+static void StrengthPowerNoticeCases()
+{
+    Check(StrengthPowerNotice.Text(0, 0, false, 0, false) == "", "inactive power notice");
+    Check(StrengthPowerNotice.Text(0, 21, false, 0, true) == "围猎 +10% 2秒\n能量出现 · 拾取后攻防强化", "pickup hidden by loop buff");
+    Check(StrengthPowerNotice.Text(1, 20, true, 2, false) == "能量 +12% 1秒 · 围猎 +10% 1秒\n能量 2秒后出现", "buffs or pending pickup lost");
+    Check(StrengthPowerNotice.Text(1, 0, false, 0, false) == "能量 +12% 1秒", "expired pickup left a notice");
+    Check(StrengthPowerNotice.Text(0, 0, false, 0, true) == "能量出现 · 拾取后攻防强化", "uncontested pickup notice changed");
 }
 
 static void StrengthBoostNoticeCases()

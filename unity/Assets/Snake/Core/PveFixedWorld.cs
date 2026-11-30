@@ -1313,6 +1313,20 @@ namespace SnakeClub.Core
         }
     }
 
+    // Keep the pickup announcement visible alongside an active loop buff.
+    // The pickup and both buffs are independent, so none implies the others.
+    public static class StrengthPowerNotice
+    {
+        public static string Text(int energyTicks, int loopTicks, bool pending, int pendingSeconds, bool visible)
+        {
+            string text = energyTicks > 0 ? "能量 +12% " + (1 + (energyTicks - 1) / PveFixedWorld.TickRate) + "秒" : "";
+            if (loopTicks > 0) text += (text.Length > 0 ? " · " : "") + "围猎 +10% " + (1 + (loopTicks - 1) / PveFixedWorld.TickRate) + "秒";
+            if (pending) text += (text.Length > 0 ? "\n" : "") + "能量 " + pendingSeconds + "秒后出现";
+            else if (visible) text += (text.Length > 0 ? "\n" : "") + "能量出现 · 拾取后攻防强化";
+            return text;
+        }
+    }
+
     // Describe actual boosting and the minimum-length restriction; a touch
     // request alone is not proof that the snake accelerated.
     public static class StrengthBoostNotice
