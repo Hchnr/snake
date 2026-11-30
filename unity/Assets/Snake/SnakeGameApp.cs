@@ -1108,7 +1108,7 @@ namespace SnakeClub
             if (strengthBodyWarning)
             {
                 Panel(new Rect(230, 1525, 620, 70), new Color(.12f, .055f, .045f, .90f));
-                Label(new Rect(245, 1530, 590, 60), bodyThreatOffscreen ? "屏外身体有危险 · 留意对手" : "红叉处身体有危险 · 留意对手", 23, new Color(1f, .83f, .72f), TextAnchor.MiddleCenter, true);
+                Label(new Rect(245, 1530, 590, 60), bodyThreatOffscreen ? "屏外身体有危险 · 留意对手" : "红叉处身体有危险 · 留意对手", 30, new Color(1f, .83f, .72f), TextAnchor.MiddleCenter, true);
             }
             string strengthBoostHint = StrengthBoostNotice.Text(fixedPve, state, playerId, pointerBoost, SimulationSuspended);
             if (!string.IsNullOrEmpty(strengthBoostHint))
