@@ -463,7 +463,7 @@ namespace SnakeClub
             bool guardComparing = api.Config.GuardComparisonPreview && guardComparisonVariant >= 0;
             if (guardComparing && guardComparisonVariant < guardComparisonResults.Length && world != null && world.StrengthPreview &&
                 world.Finished && run == null && controlActions > 0)
-                guardComparisonResults[guardComparisonVariant] = "上局：吃 " + world.PlayerSegmentsEaten + " 节 · 失 " + world.PlayerSegmentsLostToBites + " 节";
+                guardComparisonResults[guardComparisonVariant] = "吃 " + world.PlayerSegmentsEaten + " 节 · 失 " + world.PlayerSegmentsLostToBites + " 节 · 存活 " + (world.Tick / PveFixedWorld.TickRate) + " 秒";
             if (!guardComparing && world != null && world.StrengthPreview && world.Finished && run == null &&
                 (api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview || defaultStrengthPractice) && controlActions > 0 && !strengthPracticeTutorialComplete)
             {

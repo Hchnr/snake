@@ -2553,7 +2553,7 @@ namespace SnakeClub.Tests.Editor
                 var results = (string[])Field("guardComparisonResults").GetValue(app);
                 Require(!PlayerPrefs.HasKey(tutorial) && !PlayerPrefs.HasKey(best16) && !PlayerPrefs.HasKey(best17) &&
                     ((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励") &&
-                    results[0] == "上局：吃 " + a.PlayerSegmentsEaten + " 节 · 失 " + a.PlayerSegmentsLostToBites + " 节" && string.IsNullOrEmpty(results[1]),
+                    results[0] == "吃 " + a.PlayerSegmentsEaten + " 节 · 失 " + a.PlayerSegmentsLostToBites + " 节 · 存活 " + (a.Tick / PveFixedWorld.TickRate) + " 秒" && string.IsNullOrEmpty(results[1]),
                     "comparison wrote progression, invented a result, or did not disclose its status: finished=" + a.Finished + " result=" + results[0]);
                 Call("BackToMenu"); Require((string)Field("frontPage").GetValue(app) == "guard-comparison", "return did not reopen comparison");
                 Call("BeginGuardComparison", 1);
@@ -2568,7 +2568,7 @@ namespace SnakeClub.Tests.Editor
                     "retry did not retain the selected variant and initial setup");
                 retry.Fighters[0].alive = false; retry.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
                 Require(!PlayerPrefs.HasKey(tutorial) && !PlayerPrefs.HasKey(best16) && !PlayerPrefs.HasKey(best17) &&
-                    results[1] == "上局：吃 " + retry.PlayerSegmentsEaten + " 节 · 失 " + retry.PlayerSegmentsLostToBites + " 节",
+                    results[1] == "吃 " + retry.PlayerSegmentsEaten + " 节 · 失 " + retry.PlayerSegmentsLostToBites + " 节 · 存活 " + (retry.Tick / PveFixedWorld.TickRate) + " 秒",
                     "B comparison wrote local progression or reported incorrect totals");
                 Call("BackToMenu"); Call("StartMain");
                 Require(string.IsNullOrEmpty(results[0]) && string.IsNullOrEmpty(results[1]), "new comparison session retained stale results");
