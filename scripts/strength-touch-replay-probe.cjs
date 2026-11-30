@@ -22,7 +22,7 @@ const chrome = spawn(process.argv[2], [
   '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'
 ], { stdio: 'ignore' });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-let ws, cdp, events = [], failure, multiFruitCapture, firstBiteCapture;
+let ws, cdp, events = [], failure, multiFruitCapture, firstBiteCapture, headThreatCapture;
 chrome.on('error', error => { failure = 'Chrome failed to start: ' + error.message; if (cdp) cdp.fail(Error(failure)); });
 function stopChrome() {
   if (chrome.exitCode !== null || chrome.signalCode !== null) return;
@@ -99,6 +99,8 @@ async function main() {
         multiFruitCapture = (async () => { await delay(40); await capture('actual-multi-fruit'); })();
       if (process.env.SNAKE_STRENGTH_CAPTURE_FIRST_BITE === '1' && text.includes('SNAKE_TOUCH_REAL_FIRST_BITE ') && !firstBiteCapture)
         firstBiteCapture = (async () => { await delay(40); await capture('actual-first-bite-guide'); })();
+      if (process.env.SNAKE_STRENGTH_CAPTURE_HEAD_THREAT === '1' && text.includes('SNAKE_TOUCH_REAL_HEAD_THREAT ') && !headThreatCapture)
+        headThreatCapture = (async () => { await delay(40); await capture('actual-head-threat'); })();
     }
   };
   await call('Page.enable'); await call('Runtime.enable');
@@ -219,6 +221,17 @@ async function main() {
     console.log('PASS actual timer display: ' + timer);
   }
   await waitFor(() => hasSince(0, 'SNAKE_STRENGTH_E2E '), 'complete actual-touch match and local replay', matchTimeoutSeconds * 1000);
+  let headThreatMissing = false;
+  if (process.env.SNAKE_STRENGTH_CAPTURE_HEAD_THREAT === '1') {
+    const headThreat = events.find(e => /SNAKE_TOUCH_REAL_HEAD_THREAT \d+ \S+/.test(e));
+    if (!headThreat || !headThreatCapture) {
+      headThreatMissing = true;
+      console.log('HEAD_THREAT_NOT_OBSERVED');
+    } else {
+      await headThreatCapture;
+      console.log('PASS actual head threat: ' + headThreat);
+    }
+  }
   if (process.env.SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY === '1') {
     const simultaneous = events.find(e => /SNAKE_TOUCH_RECOVERY \d+ marked=[1234] .*回追补给.*contact=身体被吃掉 \d+ 节/.test(e));
     if (!simultaneous) throw Error('No concurrent actual body damage and recovery guidance observed');
@@ -261,7 +274,7 @@ async function main() {
   const match = line.match(/SNAKE_STRENGTH_E2E (?:MATCH|FAIL) -?\d+ [01] \d+ s1-[0-9a-f]{16} [A-Za-z0-9+/=]+/);
   if (!match) throw Error('Malformed strength replay result');
   console.log(match[0]);
-  if (recoveryMissing) process.exitCode = 1;
+  if (recoveryMissing || headThreatMissing) process.exitCode = 1;
 }
 main().then(() => { ws.close(); stopChrome(); }).catch(async error => {
   console.error(error.message); process.exitCode = 1;
