@@ -353,6 +353,25 @@ namespace SnakeClub.Tests.Editor
                 screen.SetResult("吞食结束", "当前长度 80   ·   淘汰 0\n最长 80", "时间到 · 第 8 名，第一名并列", "强弱吞食试玩 · 不计账号奖励或排行", false, false, 0);
                 Canvas.ForceUpdateCanvases();
                 Require(resultOutcome.preferredWidth <= resultOutcome.rectTransform.rect.width, "non-leader tie explanation did not fit the result card");
+                screen.SetResult("挑战结束", "得分 100", "时间到 · 你并列第一", "成绩已验证 · 金币 +35", false, true, 35);
+                Canvas.ForceUpdateCanvases();
+                Rect Bounds(RectTransform element)
+                {
+                    var corners = new Vector3[4]; element.GetWorldCorners(corners);
+                    return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+                }
+                var retryBounds = Bounds(FindButton("Result retry").GetComponent<RectTransform>());
+                var menuBounds = Bounds(FindButton("Result menu").GetComponent<RectTransform>());
+                var shareButton = FindButton("Result share"); var adButton = FindButton("Result ad");
+                var shareBounds = Bounds(shareButton.GetComponent<RectTransform>());
+                var adBounds = Bounds(adButton.GetComponent<RectTransform>());
+                var cardBounds = Bounds(adButton.transform.parent.GetComponent<RectTransform>());
+                Require(shareButton.gameObject.activeSelf && adButton.gameObject.activeSelf &&
+                    !Bounds(coachingDetails.rectTransform).Overlaps(retryBounds) && !retryBounds.Overlaps(menuBounds) &&
+                    !retryBounds.Overlaps(shareBounds) && !menuBounds.Overlaps(shareBounds) &&
+                    !menuBounds.Overlaps(adBounds) && !shareBounds.Overlaps(adBounds) &&
+                    cardBounds.Contains(adBounds.min) && cardBounds.Contains(adBounds.max),
+                    "result controls overlapped or the ad action exceeded the card");
                 screen.SetResult("挑战结束", "得分 100", "", "正在结算…", false, true, 0);
                 FindButton("Result retry").onClick.Invoke();
                 Require(retried == 1 && FindButton("Result share").gameObject.activeSelf, "result actions are not wired");
