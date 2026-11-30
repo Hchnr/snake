@@ -2913,11 +2913,13 @@ namespace SnakeClub.Tests.Editor
                 target.segments[a] = new Point(11f, 0); renderer.Draw(state, "you");
                 Require((int)selected.GetValue(renderer) == b, "guide retained an out-of-range segment");
                 var screenCheck = typeof(ArenaRenderer).GetMethod("FirstBitePointOnScreen", BindingFlags.Static | BindingFlags.NonPublic);
-                bool OnScreen(Vector3 p, Rect safe) => (bool)screenCheck.Invoke(null, new object[] { p, safe, 200f, 400f });
+                bool OnScreen(Vector3 p, Rect safe, bool previous = false) => (bool)screenCheck.Invoke(null, new object[] { p, safe, 200f, 400f, previous });
                 var inset = new Rect(10, 20, 180, 350);
                 Require(OnScreen(new Vector3(20, 30, 1), inset) && !OnScreen(new Vector3(5, 30, 1), inset) &&
                     !OnScreen(new Vector3(20, 30, -1), inset) && !OnScreen(new Vector3(float.NaN, 30, 1), inset) &&
-                    OnScreen(new Vector3(5, 5, 1), new Rect()), "first-bite safe-area projection failed");
+                    OnScreen(new Vector3(10, 10, 1), new Rect()) &&
+                    !OnScreen(new Vector3(12, 30, 1), inset) && OnScreen(new Vector3(12, 30, 1), inset, true) &&
+                    !OnScreen(new Vector3(9, 30, 1), inset, true), "first-bite safe-area hysteresis failed");
                 if (Screen.width > 0 && Screen.height > 0)
                 {
                     var view = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
@@ -2928,6 +2930,18 @@ namespace SnakeClub.Tests.Editor
                     renderer.GuideFirstBite = false; renderer.Draw(state, "you");
                     renderer.GuideFirstBite = true; renderer.Draw(state, "you");
                     Require(ring.enabled && (int)selected.GetValue(renderer) == b, "guide chose an offscreen segment over a visible one");
+                    Rect safe = Screen.safeArea;
+                    if (safe.width <= 0 || safe.height <= 0) safe = new Rect(0, 0, Screen.width, Screen.height);
+                    float edgeMargin = Mathf.Min(safe.width, safe.height) * .025f;
+                    Vector3 bPixel = view.WorldToScreenPoint(new Vector3(4.5f, .49f, 0));
+                    float shift = (bPixel.x - (safe.xMin + edgeMargin * .5f)) * 2f * view.orthographicSize / Screen.height;
+                    view.transform.position += new Vector3(shift, 0, 0); renderer.Draw(state, "you");
+                    Require(ring.enabled && (int)selected.GetValue(renderer) == b, "existing guide flickered in edge margin");
+                    renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                    renderer.GuideFirstBite = true; renderer.Draw(state, "you");
+                    Require(!ring.enabled, "new guide entered before reaching the inner margin");
+                    view.transform.position = new Vector3(4.5f, oldPosition.y, oldPosition.z); renderer.Draw(state, "you");
+                    Require(ring.enabled && (int)selected.GetValue(renderer) == b, "guide did not enter inside the margin");
                     target.segments[b] = new Point(-4f, 0); renderer.Draw(state, "you");
                     Require(!ring.enabled && renderer.FirstBiteTarget(state) == "", "offscreen-only target retained nearby guide");
                     view.orthographicSize = oldSize; view.transform.position = oldPosition; renderer.MotionPaused = false;

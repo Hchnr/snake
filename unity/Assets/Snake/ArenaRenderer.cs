@@ -112,14 +112,22 @@ namespace SnakeClub
         private string firstBiteId = "";
         private int firstBiteSegment = -1;
         public string FirstBiteTarget(ArenaState world) => GuideFirstBite && ReferenceEquals(firstBiteWorld, world) ? firstBiteId : "";
-        internal static bool FirstBitePointOnScreen(Vector3 pixel, Rect safe, float width, float height)
+        internal static bool FirstBitePointOnScreen(Vector3 pixel, Rect safe, float width, float height, bool previous)
         {
             if (float.IsNaN(pixel.x) || float.IsNaN(pixel.y) || float.IsNaN(pixel.z) ||
                 float.IsInfinity(pixel.x) || float.IsInfinity(pixel.y) || float.IsInfinity(pixel.z) ||
                 pixel.z <= 0 || float.IsNaN(width) || float.IsNaN(height) || float.IsInfinity(width) || float.IsInfinity(height) ||
                 width <= 0 || height <= 0 || pixel.x < 0 || pixel.y < 0 || pixel.x >= width || pixel.y >= height) return false;
             if (safe.width <= 0 || safe.height <= 0) safe = new Rect(0, 0, width, height);
-            return safe.Contains(new Vector2(pixel.x, pixel.y));
+            float left = Mathf.Max(0f, safe.xMin), right = Mathf.Min(width, safe.xMax);
+            float bottom = Mathf.Max(0f, safe.yMin), top = Mathf.Min(height, safe.yMax);
+            if (right <= left || top <= bottom) return false;
+            // New targets enter slightly inside the safe area. An existing
+            // target remains until its centre actually leaves, reducing rapid
+            // toggling without claiming that an off-screen ring is visible.
+            float margin = previous ? 0f : Mathf.Min(right - left, top - bottom) * .025f;
+            return pixel.x >= left + margin && pixel.x < right - margin &&
+                pixel.y >= bottom + margin && pixel.y < top - margin;
         }
         private int seenStrengthFruitTick = -1;
         private float strengthFruitStarted = -10f;
@@ -666,7 +674,7 @@ namespace SnakeClub
                             // collision marker and sprite at close contact.
                             bool previous = snake.id == firstBiteId && i == firstBiteSegment;
                             if (distance >= 4f && distance < 100f && (previous || distance < guideDistance) &&
-                                FirstBitePointOnScreen(view.WorldToScreenPoint(point + Vector3.up * .04f), guideSafeArea, guideScreenWidth, guideScreenHeight))
+                                FirstBitePointOnScreen(view.WorldToScreenPoint(point + Vector3.up * .04f), guideSafeArea, guideScreenWidth, guideScreenHeight, previous))
                             {
                                 if (previous)
                                 { previousGuideDistance = distance; previousGuidePoint = point; previousGuideFound = true; }
