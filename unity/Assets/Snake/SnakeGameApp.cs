@@ -36,7 +36,7 @@ namespace SnakeClub
         private ArenaState state;
         private string playerId = "";
         private string nameInput = "玩家";
-        private string serverInput = "ws://127.0.0.1:2567/ws";
+        private string serverInput = "";
         private string roomInput = "";
         private string room = "";
         private string mode = "pvp";
@@ -156,6 +156,10 @@ namespace SnakeClub
 
         private void LoadConfiguration()
         {
+            // Reset first so a missing or malformed resource cannot retain a
+            // previously configured development or room endpoint.
+            api.Configure(new GameConfiguration());
+            serverInput = "";
             TextAsset configAsset = Resources.Load<TextAsset>("GameConfig");
             if (configAsset != null)
             {
@@ -163,7 +167,7 @@ namespace SnakeClub
                 {
                     GameConfiguration config = JsonUtility.FromJson<GameConfiguration>(configAsset.text);
                     api.Configure(config);
-                    if (config != null && !string.IsNullOrWhiteSpace(config.serverUrl)) serverInput = config.serverUrl;
+                    serverInput = config?.serverUrl ?? "";
                 }
                 catch (Exception) { Debug.LogWarning("GameConfig.json could not be read."); }
             }

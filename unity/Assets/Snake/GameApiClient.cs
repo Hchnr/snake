@@ -14,8 +14,10 @@ namespace SnakeClub
 {
     [Serializable] public sealed class GameConfiguration
     {
-        public string serverUrl = "ws://127.0.0.1:2567/ws";
-        public string apiUrl = "http://127.0.0.1:2567";
+        // Missing configuration must not silently point a player at a local
+        // development service. Developer builds can explicitly set URLs.
+        public string serverUrl = "";
+        public string apiUrl = "";
         public string rewardedAdUnitId = "";
         public bool allowDevLogin;
         public bool allowReferenceSkinPreview;

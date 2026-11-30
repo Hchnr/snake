@@ -16,6 +16,15 @@ namespace SnakeClub.Tests.Editor
             var owner = new GameObject("Client regression test");
             try
             {
+                var defaults = new GameConfiguration();
+                var partial = JsonUtility.FromJson<GameConfiguration>("{\"allowDevLogin\":true}");
+                Require(string.IsNullOrEmpty(defaults.apiUrl) && string.IsNullOrEmpty(defaults.serverUrl) &&
+                    string.IsNullOrEmpty(partial.apiUrl) && string.IsNullOrEmpty(partial.serverUrl), "missing configuration supplied development endpoints");
+                var blankRoomApp = owner.AddComponent<SnakeGameApp>();
+                var roomAddress = typeof(SnakeGameApp).GetField("serverInput", BindingFlags.Instance | BindingFlags.NonPublic);
+                Require(roomAddress != null && string.IsNullOrEmpty((string)roomAddress.GetValue(blankRoomApp)), "offline room default points to a local service");
+                UnityEngine.Object.DestroyImmediate(blankRoomApp);
+                Debug.Log("PASS Unity missing endpoints default to offline");
                 var config = new GameConfiguration { experimentalFixedPve = true, serverUrl = "", apiUrl = "", allowDevLogin = false };
                 Require(config.FixedPvePreview, "offline preview gate rejected isolated configuration");
                 config.apiUrl = "https://example.invalid"; Require(!config.FixedPvePreview, "preview allowed API backend");
