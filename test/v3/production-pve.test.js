@@ -146,15 +146,17 @@ test('production disables development rooms and unverified PvE while preserving 
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       return { status: response.status, data: await response.json() };
     }
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/fixed-pve/start`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/strength-pve/start`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/strength-pve/verify`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/start`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/verify`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/v16/start`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/v16/verify`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/v17/start`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/v17/verify`, { method: 'POST' })).status, 404);
+    for (const path of [
+      'fixed-pve/start', 'fixed-pve/verify', 'strength-pve/start', 'strength-pve/verify',
+      'local-strength-pve/start', 'local-strength-pve/verify',
+      'local-strength-pve/v16/start', 'local-strength-pve/v16/verify',
+      'local-strength-pve/v17/start', 'local-strength-pve/v17/verify'
+    ]) {
+      const response = await fetch(`${endpoint}/api/v3/internal/${path}`, {
+        method: 'POST', headers: { Authorization: `Bearer ${session}`, 'Content-Type': 'application/json' }, body: '{}'
+      });
+      assert.equal(response.status, 404, `production registered experimental route ${path}`);
+    }
     assert.equal((await request('match/start', {})).status, 503);
     const finish = run => ({ runId: run.id, token: tokenFor(run), seconds: 3, actions: 1 });
     assert.equal((await request('match/finish', finish(pending))).status, 503);
