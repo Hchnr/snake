@@ -25,9 +25,15 @@ class IsolatedBuildTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / 'scripts').mkdir()
         shutil.copy2(ROOT / 'scripts/build-unity-isolated.py', self.root / 'scripts/build-unity-isolated.py')
+        shutil.copy2(ROOT / 'scripts/stage_music_candidate.py', self.root / 'scripts/stage_music_candidate.py')
         for name in ('Assets/Resources', 'Assets/Editor/ReferenceSkins', 'Packages', 'ProjectSettings'):
             (self.root / 'unity' / name).mkdir(parents=True, exist_ok=True)
         (self.root / 'unity/Assets/Editor/ReferenceSkins/local.png').write_bytes(b'fixture')
+        music = self.root / 'unity/Assets/Resources/Music'; music.mkdir()
+        (music / 'Battle.wav').write_bytes(b'original')
+        (music / 'Battle.wav.meta').write_text('guid: existing')
+        candidate = self.root / 'docs/audio-candidates'; candidate.mkdir(parents=True)
+        (candidate / 'flowerbed-fields-loop-26s.ogg').write_bytes(b'candidate')
         self.config = self.root / 'unity/Assets/Resources/GameConfig.json'
         self.config.write_text(json.dumps({'serverUrl': 'ws://local', 'apiUrl': 'http://local', 'allowDevLogin': True}))
         self.editor = self.root / 'fake-editor'
@@ -37,7 +43,9 @@ project = pathlib.Path(sys.argv[sys.argv.index('-projectPath') + 1])
 pathlib.Path(os.environ['SNAKE_TEST_CAPTURE']).write_text(json.dumps({
     'args': sys.argv[1:],
     'config': json.loads((project / 'Assets/Resources/GameConfig.json').read_text()),
-    'reference': (project / 'Assets/Editor/ReferenceSkins/local.png').exists()
+    'reference': (project / 'Assets/Editor/ReferenceSkins/local.png').exists(),
+    'candidateMusic': (project / 'Assets/Resources/Music/Battle.ogg').is_file(),
+    'originalMusic': (project / 'Assets/Resources/Music/Battle.wav').is_file()
 }))
 pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
 ''')
@@ -59,6 +67,20 @@ pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
         self.assertEqual(config['apiUrl'], '')
         self.assertFalse(config['allowDevLogin'])
         self.assertFalse(config['experimentalBiteGuard'])
+
+    def test_candidate_music_requires_offline_and_stays_in_copy(self):
+        command = [sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl',
+                   '--output', str(self.root / 'out'), '--candidate-battle-music']
+        rejected = subprocess.run(command, capture_output=True, text=True)
+        self.assertIn('requires --offline-practice', rejected.stderr)
+        capture = self.root / 'candidate.json'
+        env = {**os.environ, 'UNITY_EDITOR': str(self.editor), 'SNAKE_TEST_CAPTURE': str(capture)}
+        result = subprocess.run(command + ['--offline-practice'], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(capture.read_text())
+        self.assertTrue(data['candidateMusic'])
+        self.assertFalse(data['originalMusic'])
+        self.assertEqual((self.root / 'unity/Assets/Resources/Music/Battle.wav').read_bytes(), b'original')
 
     def test_fixed_preview_requires_offline_practice(self):
         result = subprocess.run([sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl',

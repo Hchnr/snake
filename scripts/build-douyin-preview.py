@@ -12,6 +12,7 @@ import tempfile
 
 from unity_defines import enable_webgl_define
 from preview_manifest import git_start_state, tree_sha256
+from stage_music_candidate import stage_battle_candidate, CANDIDATE_ID
 
 root = Path(__file__).resolve().parent.parent
 
@@ -31,6 +32,7 @@ def preserve_failure_log(source):
 parser = argparse.ArgumentParser()
 parser.add_argument('--appid', required=True, help='Douyin mini-game AppID')
 parser.add_argument('--output', required=True, help='new TTSDK build output directory')
+parser.add_argument('--candidate-battle-music', action='store_true', help='stage the CC0 Flowerbed Fields music candidate in this offline build')
 parser.add_argument('--include-reference-skins', action='store_true', help='include local reference art for internal testing only')
 parser.add_argument('--fixed-pve-preview', action='store_true', help='enable experimental integer PvE in this offline preview')
 parser.add_argument('--strength-pve-preview', action='store_true', help='enable experimental strength body-eating in this offline preview')
@@ -72,6 +74,9 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
         excluded.extend(['ReferenceSkins', 'ReferenceSkins.meta'])
     for name in ('Assets', 'Packages', 'ProjectSettings'):
         shutil.copytree(root / 'unity' / name, project / name, ignore=shutil.ignore_patterns(*excluded))
+    if args.candidate_battle_music:
+        try: stage_battle_candidate(root, project)
+        except ValueError as error: sys.exit(str(error))
     settings_path = project / 'ProjectSettings/ProjectSettings.asset'
     try:
         settings_path.write_text(enable_webgl_define(settings_path.read_text(), 'SNAKE_DOUYIN_TTSDK'))
@@ -170,6 +175,7 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
             'opportunity_spawn_preview': args.opportunity_spawn_preview,
             'fixed_pve_preview': args.fixed_pve_preview,
             'reference_skins': args.include_reference_skins,
+            'battle_music_candidate': CANDIDATE_ID if args.candidate_battle_music else None,
             'no_graphics': args.no_graphics,
         }
         manifest_path = output / 'snake-preview-build.json'

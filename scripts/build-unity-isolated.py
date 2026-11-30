@@ -9,10 +9,13 @@ import subprocess
 import sys
 import tempfile
 
+from stage_music_candidate import stage_battle_candidate
+
 root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
 parser.add_argument('target', choices=('mac', 'webgl'))
 parser.add_argument('--output', required=True, help='new player output path')
+parser.add_argument('--candidate-battle-music', action='store_true', help='stage the CC0 Flowerbed Fields music candidate in an offline build')
 parser.add_argument('--offline-practice', action='store_true', help='disable development login and reference-only characters in the copied project')
 parser.add_argument('--comparison-preview', action='store_true', help='enable offline A/B/C gameplay comparison')
 parser.add_argument('--fixed-pve-preview', action='store_true', help='enable experimental integer PvE in an offline practice build')
@@ -26,6 +29,8 @@ parser.add_argument('--local-strength-pve-v16', action='store_true', help='use t
 parser.add_argument('--local-strength-pve-v17', action='store_true', help='use the v17 local verifier with --local-strength-pve-api')
 parser.add_argument('--no-graphics', action='store_true', help='run the build with Unity -nographics (availability depends on build target)')
 args = parser.parse_args()
+if args.candidate_battle_music and not args.offline_practice:
+    parser.error('--candidate-battle-music requires --offline-practice')
 if args.guard_comparison_preview and (not args.offline_practice or args.comparison_preview or args.fixed_pve_preview or args.strength_pve_preview or args.bite_guard_preview or args.fixed_pve_local_api or args.local_strength_pve_api):
     parser.error('--guard-comparison-preview requires offline practice and cannot be combined with another preview or verifier')
 if args.bite_guard_preview and not args.strength_pve_preview:
@@ -75,6 +80,9 @@ with tempfile.TemporaryDirectory(prefix='snake-unity-build-') as directory:
         excluded.extend(['ReferenceSkins', 'ReferenceSkins.meta'])
     for name in ('Assets', 'Packages', 'ProjectSettings'):
         shutil.copytree(root / 'unity' / name, project / name, ignore=shutil.ignore_patterns(*excluded))
+    if args.candidate_battle_music:
+        try: stage_battle_candidate(root, project)
+        except ValueError as error: sys.exit(str(error))
     if args.offline_practice:
         config_path = project / 'Assets/Resources/GameConfig.json'
         config = json.loads(config_path.read_text())
