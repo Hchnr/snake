@@ -19,7 +19,7 @@ const sign = value => {
 const tokenFor = run => sign([run.id, run.playerId, run.mode, run.date, run.rules, run.seed, run.expiresAt,
   run.startedAt, run.localStrengthStartConfig?.version ?? 'missing',
   run.localStrengthStartConfig?.firstRun == null ? 'missing' : run.localStrengthStartConfig.firstRun ? '1' : '0'].join(':'));
-const replay = (seed, first) => JSON.parse(execFileSync('dotnet', [coreDll, 'strength-local-v13-replay', String(seed), first ? '1' : '0'], { encoding: 'utf8' }));
+const replay = (seed, first, version = 13) => JSON.parse(execFileSync('dotnet', [coreDll, `strength-local-v${version}-replay`, String(seed), first ? '1' : '0'], { encoding: 'utf8' }));
 
 async function startServer(temp, fixture, enabled) {
   const port = await new Promise((resolve, reject) => {
@@ -68,6 +68,7 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     const base = { playerId, mode: 'strength-local-eval', date, rules: 'strength-local-advantage-13', seed: 73,
       startedAt: Date.now() - 120000, expiresAt: Date.now() + 300000, completed: false, localStrengthStartConfig: snapshot };
     const valid = { ...base, id: 'valid' }, normal = { ...base, id: 'normal', localStrengthStartConfig: { ...snapshot, firstRun: false } };
+    const v16 = { ...base, id: 'v16', rules: 'strength-local-advantage-16' };
     const fast = { ...base, id: 'fast', startedAt: Date.now() + 120000 };
     const unknown = { ...base, id: 'unknown', rules: 'strength-local-advantage-12' };
     const missing = { ...base, id: 'missing', localStrengthStartConfig: null };
@@ -80,7 +81,7 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     const legacy = { ...base, id: 'legacy', mode: 'strength-eval', rules: 'strength-pve-dev-4' };
     const tamperedFirst = { ...base, id: 'tampered-first', localStrengthStartConfig: { ...snapshot, firstRun: false } };
     const tamperedTime = { ...base, id: 'tampered-time', startedAt: base.startedAt - 1000 };
-    const runs = Object.fromEntries([valid, normal, fast, unknown, missing, missingVersion, missingFirst, badVersion, expired, receipt, legacy, tamperedFirst, tamperedTime].map(run => [run.id, run]));
+    const runs = Object.fromEntries([valid, normal, v16, fast, unknown, missing, missingVersion, missingFirst, badVersion, expired, receipt, legacy, tamperedFirst, tamperedTime].map(run => [run.id, run]));
     const fixture = path.join(temp, 'fixture.json');
     fs.writeFileSync(fixture, JSON.stringify({ players: {
       [playerId]: { playerId, dailyKey: '2000-01-01', coins: 73, experience: 29, tutorialComplete: true, completedMatches: 0, dailyMatches: 3, revision: 37 },
@@ -89,11 +90,14 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     const disabled = await startServer(temp, fixture, false); processes.push(disabled.child);
     assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/start`, { method: 'POST' })).status, 404);
     assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/verify`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/v16/start`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/v16/verify`, { method: 'POST' })).status, 404);
     await stopServer(disabled.child);
     const server = await startServer(temp, fixture, true); processes.push(server.child);
     const before = profile(server.database, playerId);
     const beforeCounts = rowCounts(server.database);
     const firstTape = replay(73, true), normalTape = replay(73, false);
+    const v16Tape = replay(73, true, 16);
     assert.notEqual(firstTape.ticks, normalTape.ticks, 'fixture must distinguish server first-run state');
     const session = sign(`${playerId}:${Math.floor(Date.now() / 1000) + 3600}`);
     async function request(route, body, bearer = session) {
@@ -103,6 +107,16 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     }
     const payload = (run, inputs = firstTape.inputs) => ({ runId: run.id, token: tokenFor(run), inputs });
     const verify = (run, inputs) => request('internal/local-strength-pve/verify', payload(run, inputs));
+    const verify16 = (run, inputs = v16Tape.inputs) => request('internal/local-strength-pve/v16/verify', payload(run, inputs));
+    assert.equal((await verify(v16, v16Tape.inputs)).status, 400, 'v16 run cannot enter v13 endpoint');
+    assert.equal((await verify16(valid, firstTape.inputs)).status, 400, 'v13 run cannot enter v16 endpoint');
+    assert.equal((await verify16(v16, '!invalid!')).status, 400);
+    const v16Done = await verify16(v16);
+    assert.equal(v16Done.status, 200);
+    assert.deepEqual(v16Done.data, { ok: true, verified: true, experimental: true, rules: v16.rules,
+      ticks: v16Tape.ticks, winner: v16Tape.winner, kills: v16Tape.kills, length: v16Tape.length,
+      stateDigest: v16Tape.stateDigest, rewards: 0 });
+    assert.deepEqual((await verify16(v16, 'bad')).data, v16Done.data, 'v16 receipt is idempotent');
     assert.equal((await verify(valid, '!invalid!')).status, 400);
     assert.equal((await verify(valid, 'AA==')).status, 400);
     assert.equal((await verify(valid, 'A'.repeat(5000))).status, 400);
@@ -139,6 +153,9 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     assert.equal(created.data.localStrengthStartConfig.version, snapshot.version);
     assert.equal(created.data.localStrengthStartConfig.firstRun, false, 'server determines snapshot from account');
     assert.equal(created.data.localStrengthStartConfig.firstRunCode, 2);
+    const created16 = await request('internal/local-strength-pve/v16/start', {});
+    assert.equal(created16.status, 200); assert.equal(created16.data.mode, base.mode); assert.equal(created16.data.rules, v16.rules);
+    assert.equal(created16.data.localStrengthStartConfig.firstRun, false);
     const createdFirst = await request('internal/local-strength-pve/start', {}, otherSession);
     assert.equal(createdFirst.status, 200); assert.equal(createdFirst.data.localStrengthStartConfig.firstRun, true);
     assert.equal(createdFirst.data.localStrengthStartConfig.firstRunCode, 1);

@@ -24,6 +24,7 @@ namespace SnakeClub
         public bool experimentalFixedPveServer;
         public bool experimentalStrengthPveServer;
         public bool experimentalLocalStrengthPveServer;
+        public bool experimentalLocalStrengthPveV16;
         public bool experimentalComparison;
         public bool ComparisonPreview => experimentalComparison && !allowDevLogin && !experimentalFixedPve && !experimentalFixedPveServer && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
@@ -76,6 +77,7 @@ namespace SnakeClub
 #endif
             }
         }
+        public bool LocalStrengthPveV16ServerPreview => LocalStrengthPveServerPreview && experimentalLocalStrengthPveV16;
         // Preview is allowed only in a deliberately isolated offline build.
         public bool FixedPvePreview => experimentalFixedPve && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer && !allowDevLogin &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);

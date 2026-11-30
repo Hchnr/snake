@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const localV13 = process.argv[4] === 'local-v13';
-const experimentPath = localV13 ? '/internal/local-strength-pve/' : '/internal/strength-pve/';
+const localV13 = process.argv[4] === 'local-v13' || process.argv[4] === 'local-v16';
+const experimentPath = process.argv[4] === 'local-v16' ? '/internal/local-strength-pve/v16/' : localV13 ? '/internal/local-strength-pve/' : '/internal/strength-pve/';
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-strength-e2e-chrome-'));
 const chrome = spawn(process.argv[2], [
   '--headless=new', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',

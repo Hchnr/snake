@@ -245,6 +245,7 @@ namespace SnakeClub
             playerId = "you"; arena = null; daily = null; depthMode = false;
             bool strengthRun = run != null && run.mode == "strength-eval";
             bool localStrengthRun = run != null && run.mode == "strength-local-eval";
+            bool localStrengthV16Run = localStrengthRun && run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules;
             firstRun = run == null ? ((defaultStrength || api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview) ? !strengthPracticeTutorialComplete : !practiceProfile.tutorialComplete) :
                 localStrengthRun ? run.localStrengthStartConfig.firstRun : strengthRun ? run.strengthStartConfig.firstRun : run.startConfig.firstRun;
             var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;
@@ -255,8 +256,8 @@ namespace SnakeClub
                 localRecoverySupply: localStrength, localSafeRecovery: localStrength, localAlignedStart: localStrength,
                 localCappedStart: localStrength, localStableBlocked: localStrength, localRecoveryPriority: localStrength,
                 localSqueezeEscape: localStrength, localMultiBite: localStrength, localHeadTieAfterBite: localStrength, localOpeningBoost: localStrength,
-                localFreeBoost: localStrength && !localStrengthRun, localOpeningDefense: localStrength && !localStrengthRun,
-                localOpeningFruit: localStrength && !localStrengthRun);
+                localFreeBoost: localStrength && (!localStrengthRun || localStrengthV16Run), localOpeningDefense: localStrength && (!localStrengthRun || localStrengthV16Run),
+                localOpeningFruit: localStrength && (!localStrengthRun || localStrengthV16Run));
             state = fixedPve.RenderState();
             strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);
             matchHighlights.Reset(); matchHighlights.Observe(state, playerId);
@@ -268,7 +269,7 @@ namespace SnakeClub
             activePracticeAccount = ""; lastRewardId = ""; resultRecorded = false; runInputs.Clear();
             verifiedDaily = false; verifiedShareToken = "";
             resultNote = fixedPve.StrengthPreview ? "强弱吞食试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
-            arenaRenderer.SelectedSkin = run != null && !strengthRun ? run.startConfig.skin : EffectiveSkin;
+            arenaRenderer.SelectedSkin = run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;
         }
 
         private void StartOnline(string action)

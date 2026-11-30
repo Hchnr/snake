@@ -77,6 +77,10 @@ sealed class GameApi
                 IsLocal(context) ? service.WithPlayer(context, (p, now) => service.StartRun(p, now, "strength-local-eval", PveFixedRecording.LocalStrengthOpeningBoostRules), preserveProfile: true) : Fail("仅限本机测试", 403));
             app.MapPost("/api/v3/internal/local-strength-pve/verify", (HttpContext context, FixedPveEvalRequest request) =>
                 IsLocal(context) ? service.WithPlayer(context, (p, now) => service.VerifyLocalStrengthPve(p, request, now), request.runId, preserveProfile: true) : Fail("仅限本机测试", 403));
+            app.MapPost("/api/v3/internal/local-strength-pve/v16/start", (HttpContext context) =>
+                IsLocal(context) ? service.WithPlayer(context, (p, now) => service.StartRun(p, now, "strength-local-eval", PveFixedRecording.LocalStrengthOpeningFruitRules), preserveProfile: true) : Fail("仅限本机测试", 403));
+            app.MapPost("/api/v3/internal/local-strength-pve/v16/verify", (HttpContext context, FixedPveEvalRequest request) =>
+                IsLocal(context) ? service.WithPlayer(context, (p, now) => service.VerifyLocalStrengthPve(p, request, now, PveFixedRecording.LocalStrengthOpeningFruitRules), request.runId, preserveProfile: true) : Fail("仅限本机测试", 403));
         }
         app.MapPost("/api/v3/match/start", (HttpContext context) => service.WithPlayer(context, (p, now) => service.StartRun(p, now, "pve")));
         app.MapPost("/api/v3/match/finish", (HttpContext context, MatchRequest request) => service.WithPlayer(context, (p, now) => service.FinishPve(p, request, now), request.runId));
@@ -357,11 +361,11 @@ sealed class GameApi
         return StrengthPveReceipt(run);
     }
 
-    private IResult VerifyLocalStrengthPve(PlayerProgress p, FixedPveEvalRequest request, DateTimeOffset now)
+    private IResult VerifyLocalStrengthPve(PlayerProgress p, FixedPveEvalRequest request, DateTimeOffset now, string expectedRules = PveFixedRecording.LocalStrengthOpeningBoostRules)
     {
         var run = FindRun(p, request.runId, request.token, "strength-local-eval", now);
         if (run == null) return Fail("本机强弱试玩凭证无效或已过期");
-        if (run.rules != PveFixedRecording.LocalStrengthOpeningBoostRules || run.localStrengthStartConfig == null || !run.localStrengthStartConfig.Supported)
+        if (run.rules != expectedRules || run.localStrengthStartConfig == null || !run.localStrengthStartConfig.Supported)
             return Fail("本机强弱试玩规则或开局快照不受支持");
         if (run.completed) return StrengthPveReceipt(run);
         if (string.IsNullOrEmpty(request.inputs) || request.inputs.Length > ((PveFixedRecording.MaxTicks * 2 + 2) / 3) * 4)

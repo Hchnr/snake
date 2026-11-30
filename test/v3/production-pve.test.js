@@ -106,6 +106,8 @@ test('production disables development rooms and unverified PvE while preserving 
     assert.equal((await fetch(`${endpoint}/api/v3/internal/strength-pve/verify`, { method: 'POST' })).status, 404);
     assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/start`, { method: 'POST' })).status, 404);
     assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/verify`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/v16/start`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/v16/verify`, { method: 'POST' })).status, 404);
     assert.equal((await request('match/start', {})).status, 503);
     const finish = run => ({ runId: run.id, token: tokenFor(run), seconds: 3, actions: 1 });
     assert.equal((await request('match/finish', finish(pending))).status, 503);
