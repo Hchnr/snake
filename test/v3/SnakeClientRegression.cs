@@ -1805,6 +1805,20 @@ namespace SnakeClub.Tests.Editor
                 renderer.StrengthBodyVisual = false; renderer.Draw(projected, "you"); CheckTrail(2);
                 Require(ReferenceEquals(cached, buffers["you"]), "mode change allocated new trail buffers");
                 renderer.StrengthBodyVisual = true;
+                var playerVisual = projected.snakes.Find(s => s.id == "you");
+                renderer.ReducedEffects = true;
+                void VisualField(string name, int value) => typeof(SnakeState).GetField(name, flags).SetValue(playerVisual, value);
+                VisualField("strengthHeadDefense", 100); VisualField("strengthTailDefense", 55); VisualField("strengthEffectFactor", 1000);
+                renderer.Draw(projected, "you"); var neutralTrail = trails["you"][0].startColor;
+                VisualField("strengthHeadDefense", 200); VisualField("strengthTailDefense", 110);
+                renderer.Draw(projected, "you"); var strongerTrail = trails["you"][0].startColor;
+                Require(strongerTrail.r > neutralTrail.r || strongerTrail.g > neutralTrail.g || strongerTrail.b > neutralTrail.b,
+                    "stronger defense did not brighten the actual trail in reduced effects");
+                VisualField("strengthEffectFactor", 1120);
+                renderer.Draw(projected, "you"); var buffedTrail = trails["you"][0].startColor;
+                Require(buffedTrail.r > strongerTrail.r || buffedTrail.g > strongerTrail.g || buffedTrail.b > strongerTrail.b,
+                    "temporary effect did not add brightness independently");
+                renderer.ReducedEffects = false;
                 while (ownSegments.Count <= Arena.MaximumLength + 1) ownSegments.Add(new Point(-ownSegments.Count, 2));
                 renderer.Draw(projected, "you"); CheckTrail(1);
                 Require(!ReferenceEquals(cached, buffers["you"]) && buffers["you"][0].Length >= ownSegments.Count - 1,
