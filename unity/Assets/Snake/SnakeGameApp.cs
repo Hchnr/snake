@@ -1644,7 +1644,7 @@ namespace SnakeClub
             Panel(box, new Color(.03f, .07f, .12f, .88f));
             Color previous = GUI.color; GUI.color = entry.color;
             GUI.DrawTexture(new Rect(box.x + 8, box.y + 10, 8, box.height - 20), rounded); GUI.color = previous;
-            Label(new Rect(box.x + 16, box.y, box.width - 20, box.height), entry.label, entry.guide ? 29 : 23,
+            Label(new Rect(box.x + 16, box.y, box.width - 20, box.height), entry.label, entry.guide ? 33 : 23,
                 entry.guide ? new Color(1f, .91f, .64f) : Color.white, TextAnchor.MiddleCenter, true);
         }
 
