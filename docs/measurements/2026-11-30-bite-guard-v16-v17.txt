@@ -1,0 +1,26 @@
+core_sha256=ffc820918bb313435fb25170a52677ccad9e20b93fb0ac92b6e7351f2eca711f seeds=1..200
+Policies: 0 straight, 1 straight+boost, 2/3 nearest tail, 4/5 nearest fruit; odd pursuit policies boost periodically. Samples are not people.
+first=False policy=0 version=16 n=200 bite15=61 dead15=0 eaten15=289 lost15=10 dead60=0 deaths=0 finished=200 winners=1 eaten=289 lost=17 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=False policy=0 version=17 n=200 bite15=61 dead15=0 eaten15=289 lost15=10 dead60=0 deaths=0 finished=200 winners=1 eaten=289 lost=17 awardedMatches=61 awards=61 consumedMatches=0 consumes=0 guardTicks=3660
+first=False policy=1 version=16 n=200 bite15=23 dead15=0 eaten15=89 lost15=0 dead60=0 deaths=0 finished=200 winners=0 eaten=89 lost=0 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=False policy=1 version=17 n=200 bite15=23 dead15=0 eaten15=89 lost15=0 dead60=0 deaths=0 finished=200 winners=0 eaten=89 lost=0 awardedMatches=23 awards=23 consumedMatches=0 consumes=0 guardTicks=1380
+first=False policy=2 version=16 n=200 bite15=200 dead15=1 eaten15=4441 lost15=25 dead60=6 deaths=6 finished=200 winners=194 eaten=15357 lost=532 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=False policy=2 version=17 n=200 bite15=200 dead15=1 eaten15=4445 lost15=24 dead60=6 deaths=6 finished=200 winners=194 eaten=15226 lost=476 awardedMatches=200 awards=885 consumedMatches=22 consumes=25 guardTicks=51492
+first=False policy=3 version=16 n=200 bite15=200 dead15=0 eaten15=4468 lost15=15 dead60=2 deaths=2 finished=200 winners=198 eaten=15081 lost=433 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=False policy=3 version=17 n=200 bite15=200 dead15=0 eaten15=4468 lost15=15 dead60=2 deaths=2 finished=200 winners=198 eaten=15034 lost=377 awardedMatches=200 awards=904 consumedMatches=12 consumes=16 guardTicks=52290
+first=False policy=4 version=16 n=200 bite15=74 dead15=0 eaten15=394 lost15=64 dead60=7 deaths=8 finished=200 winners=162 eaten=656 lost=1083 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=False policy=4 version=17 n=200 bite15=74 dead15=0 eaten15=394 lost15=64 dead60=6 deaths=7 finished=200 winners=161 eaten=655 lost=1074 awardedMatches=95 awards=114 consumedMatches=9 consumes=9 guardTicks=6502
+first=False policy=5 version=16 n=200 bite15=88 dead15=0 eaten15=490 lost15=26 dead60=2 deaths=5 finished=200 winners=164 eaten=773 lost=904 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=False policy=5 version=17 n=200 bite15=88 dead15=0 eaten15=490 lost15=26 dead60=2 deaths=5 finished=200 winners=164 eaten=779 lost=918 awardedMatches=110 awards=140 consumedMatches=12 consumes=12 guardTicks=7901
+first=True policy=0 version=16 n=200 bite15=35 dead15=0 eaten15=162 lost15=8 dead60=0 deaths=0 finished=200 winners=1 eaten=162 lost=15 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=True policy=0 version=17 n=200 bite15=35 dead15=0 eaten15=162 lost15=8 dead60=0 deaths=0 finished=200 winners=1 eaten=162 lost=15 awardedMatches=35 awards=35 consumedMatches=0 consumes=0 guardTicks=2100
+first=True policy=1 version=16 n=200 bite15=13 dead15=0 eaten15=49 lost15=0 dead60=0 deaths=0 finished=200 winners=0 eaten=49 lost=0 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=True policy=1 version=17 n=200 bite15=13 dead15=0 eaten15=49 lost15=0 dead60=0 deaths=0 finished=200 winners=0 eaten=49 lost=0 awardedMatches=13 awards=13 consumedMatches=0 consumes=0 guardTicks=780
+first=True policy=2 version=16 n=200 bite15=200 dead15=1 eaten15=4561 lost15=22 dead60=4 deaths=4 finished=200 winners=194 eaten=13409 lost=415 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=True policy=2 version=17 n=200 bite15=200 dead15=1 eaten15=4561 lost15=22 dead60=4 deaths=4 finished=200 winners=194 eaten=13383 lost=395 awardedMatches=200 awards=682 consumedMatches=16 consumes=19 guardTicks=39242
+first=True policy=3 version=16 n=200 bite15=200 dead15=2 eaten15=4187 lost15=64 dead60=3 deaths=3 finished=200 winners=197 eaten=12894 lost=389 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=True policy=3 version=17 n=200 bite15=200 dead15=0 eaten15=4205 lost15=35 dead60=1 deaths=1 finished=200 winners=199 eaten=12986 lost=372 awardedMatches=200 awards=679 consumedMatches=16 consumes=21 guardTicks=39194
+first=True policy=4 version=16 n=200 bite15=75 dead15=0 eaten15=391 lost15=64 dead60=9 deaths=9 finished=200 winners=145 eaten=555 lost=884 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=True policy=4 version=17 n=200 bite15=75 dead15=0 eaten15=391 lost15=64 dead60=8 deaths=8 finished=200 winners=145 eaten=554 lost=875 awardedMatches=91 awards=99 consumedMatches=5 consumes=5 guardTicks=5720
+first=True policy=5 version=16 n=200 bite15=78 dead15=0 eaten15=400 lost15=26 dead60=5 deaths=5 finished=200 winners=146 eaten=548 lost=656 awardedMatches=0 awards=0 consumedMatches=0 consumes=0 guardTicks=0
+first=True policy=5 version=17 n=200 bite15=78 dead15=0 eaten15=400 lost15=26 dead60=5 deaths=5 finished=200 winners=146 eaten=546 lost=645 awardedMatches=91 awards=100 consumedMatches=6 consumes=6 guardTicks=5818
