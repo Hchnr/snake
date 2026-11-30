@@ -134,6 +134,7 @@ async function main() {
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
   if (process.env.SNAKE_TOUCH_FIRST_BITE_SCREENSHOT) {
     const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_FIRST_BITE ')), 'eligible nearby weak-body guide');
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_FIRST_BITE_LABEL AI · 弱点'), 'matching opponent label');
     await delay(150);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_FIRST_BITE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));

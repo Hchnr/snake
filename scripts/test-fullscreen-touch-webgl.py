@@ -99,6 +99,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         core_path.write_text(inject_once(core, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
+        before = '            nameplateEntries.Add(new NameplateEntry { box = new Rect(placed.x, placed.y, NameplateLayout.Width, NameplateLayout.Height),'
+        after = '            if (label.Contains("弱点") && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_FIRST_BITE_LABEL " + label);\n' + before
+        code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
         code = inject_once(code, '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();',
                            '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();\n            api.DiagnosticConnectedTrial();')

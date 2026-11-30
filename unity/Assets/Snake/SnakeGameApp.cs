@@ -74,7 +74,7 @@ namespace SnakeClub
         private bool bodyThreatOffscreen, bodyThreatEdgeAvailable;
         private BodyThreatEdgeTarget bodyThreatEdgeTarget;
         private float weakProjectionScale, weakProjectionLeft, weakProjectionTop, weakProjectionHeight;
-        private struct NameplateEntry { public Rect box; public Vector2 anchor; public Color color; public string label; public bool own; }
+        private struct NameplateEntry { public Rect box; public Vector2 anchor; public Color color; public string label; public bool own, guide; }
         private readonly List<NameplateEntry> nameplateEntries = new List<NameplateEntry>(8);
         private readonly List<EdgeObstacle> edgeObstacles = new List<EdgeObstacle>(9);
         private readonly List<Vector2> occludedRecoveryMarkers = new List<Vector2>(PveFixedWorld.RecoverySupplyCount);
@@ -1498,7 +1498,8 @@ namespace SnakeClub
                 foreach (var snake in world.snakes)
                 {
                     bool own = snake.id == playerId;
-                    bool target = !own && (snake.boss || (world.eventStatus == "active" && world.eventTarget == snake.id));
+                    bool target = !own && (snake.boss || (world.eventStatus == "active" && world.eventTarget == snake.id) ||
+                        arenaRenderer.FirstBiteTarget(world) == snake.id);
                     if ((priority == 0 && !own) || (priority == 1 && !target) || (priority == 2 && (own || target))) continue;
                     CollectNameplate(world, snake);
                 }
@@ -1527,12 +1528,14 @@ namespace SnakeClub
             string label = snake.id == playerId ? "你" : snake.bot ? snake.name : "玩家 " + snake.name;
             if (fixedPve != null && fixedPve.StrengthPreview)
                 label = snake.id == playerId ? "你" : snake.bot ? "AI" : "玩家";
+            bool guide = snake.id != playerId && arenaRenderer.FirstBiteTarget(world) == snake.id;
             if (snake.boss) label = "首领 · 护盾 " + snake.bossShield;
             if (world.eventStatus == "active" && world.eventTarget == snake.id) label = "悬赏 · " + label;
             if (snake.shield > 0) label += ProtectionNameplateSuffix(fixedPve != null && fixedPve.StrengthPreview,
                 snake.id == playerId, fixedPve != null && fixedPve.SqueezeEscapeTicks > 0);
+            if (guide && !snake.boss && !(world.eventStatus == "active" && world.eventTarget == snake.id)) label += " · 弱点";
             nameplateEntries.Add(new NameplateEntry { box = new Rect(placed.x, placed.y, NameplateLayout.Width, NameplateLayout.Height),
-                anchor = position, color = arenaRenderer.TrailColor(snake, playerId), label = label, own = snake.id == playerId });
+                anchor = position, color = arenaRenderer.TrailColor(snake, playerId), label = label, own = snake.id == playerId, guide = guide });
         }
 
         private void DrawNameplateLeader(NameplateEntry entry)
@@ -1579,7 +1582,8 @@ namespace SnakeClub
             Panel(box, new Color(.03f, .07f, .12f, .88f));
             Color previous = GUI.color; GUI.color = entry.color;
             GUI.DrawTexture(new Rect(box.x + 8, box.y + 10, 8, box.height - 20), rounded); GUI.color = previous;
-            Label(new Rect(box.x + 16, box.y, box.width - 20, box.height), entry.label, 23, Color.white, TextAnchor.MiddleCenter, true);
+            Label(new Rect(box.x + 16, box.y, box.width - 20, box.height), entry.label, entry.guide ? 29 : 23,
+                entry.guide ? new Color(1f, .91f, .64f) : Color.white, TextAnchor.MiddleCenter, true);
         }
 
         private static string FormatTime(float seconds)

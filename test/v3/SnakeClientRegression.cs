@@ -2419,8 +2419,24 @@ namespace SnakeClub.Tests.Editor
                 }
                 Require(marked && Mathf.Abs(center.x * center.x + center.z * center.z - closest) < .01f,
                     "guidance did not follow the nearest currently eligible body segment");
+                Require(renderer.FirstBiteTarget(state) == "bot-1" && renderer.FirstBiteTarget(new ArenaState()) == "",
+                    "guide ownership leaked to a different world");
+                var candidates = new System.Collections.Generic.List<int>();
+                for (int i = 1; i < marks.Count; i++) if (marks[i]) { candidates.Add(i); target.segments[i] = new Point(20, 20); }
+                Require(candidates.Count >= 2, "weak body fixture needs two eligible segments");
+                int a = candidates[0], b = candidates[1];
+                target.segments[a] = new Point(4f, 0); target.segments[b] = new Point(4.1f, 0);
+                renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                renderer.GuideFirstBite = true; renderer.Draw(state, "you");
+                var selected = typeof(ArenaRenderer).GetField("firstBiteSegment", flags);
+                Require((int)selected.GetValue(renderer) == a, "guide did not initially select closest segment");
+                target.segments[a] = new Point(4.1f, 0); target.segments[b] = new Point(4f, 0); renderer.Draw(state, "you");
+                Require((int)selected.GetValue(renderer) == a, "guide flickered when similar targets exchanged distance order");
+                target.segments[a] = new Point(11f, 0); renderer.Draw(state, "you");
+                Require((int)selected.GetValue(renderer) == b, "guide retained an out-of-range segment");
                 fighters[1].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
                 Require(!ring.enabled, "guidance highlighted a protected opponent");
+                Require(renderer.FirstBiteTarget(state) == "", "protected target retained a misleading owner label");
                 fighters[1].shieldTicks = 0; fighters[0].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
                 Require(!ring.enabled, "guidance appeared while the player was protected");
                 fighters[0].shieldTicks = 0; state = world.RenderState();
