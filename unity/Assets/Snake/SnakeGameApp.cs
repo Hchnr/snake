@@ -102,6 +102,8 @@ namespace SnakeClub
         private float sendTimer;
         private Texture2D rounded;
         private GUIStyle panelStyle;
+        private GUIStyle labelStyle;
+        private GUISkin labelSkin;
         private Font uiFont;
         [NonSerialized] private bool initializedInDomain;
 
@@ -1611,9 +1613,8 @@ namespace SnakeClub
             GUI.color = previous;
         }
 
-        private GUIStyle Style(int size, Color color, TextAnchor alignment, bool bold = false)
+        private GUIStyle ConfigureStyle(GUIStyle style, int size, Color color, TextAnchor alignment, bool bold)
         {
-            var style = new GUIStyle(GUI.skin.label);
             style.font = uiFont != null ? uiFont : GUI.skin.font;
             style.fontSize = size;
             style.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
@@ -1623,8 +1624,17 @@ namespace SnakeClub
             return style;
         }
 
+        private GUIStyle Style(int size, Color color, TextAnchor alignment, bool bold = false)
+            => ConfigureStyle(new GUIStyle(GUI.skin.label), size, color, alignment, bold);
+
         private void Label(Rect rect, string text, int size, Color color, TextAnchor alignment, bool bold = false)
-            => GUI.Label(rect, text, Style(size, color, alignment, bold));
+        {
+            // Labels are drawn immediately. Reuse only their private style;
+            // buttons and text fields mutate their own independent copies.
+            if (labelStyle == null || labelSkin != GUI.skin)
+            { labelSkin = GUI.skin; labelStyle = new GUIStyle(GUI.skin.label); }
+            GUI.Label(rect, text, ConfigureStyle(labelStyle, size, color, alignment, bold));
+        }
 
         private bool Button(Rect rect, string text, Color color)
         {

@@ -135,6 +135,10 @@ async function main() {
     (8 - viewportTop) / viewportScale, (8 - viewportLeft) / viewportScale,
     (58 - viewportTop) / viewportScale, 192);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
+  if (process.env.SNAKE_TOUCH_STYLE_AUDIT === '1') {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_STYLE labels=200 creates=1'), 'label style reuse');
+    console.log('PASS 200 label draws reused one style under a stable GUI skin');
+  }
   if (process.env.SNAKE_TOUCH_POWER_SCREENSHOT) {
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_POWER 围猎 +10% 3秒 | 能量出现 · 拾取后攻防强化'), 'forced power notice');
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });

@@ -16,6 +16,7 @@ Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
 the actual v16 two-bite cue; this is not a human touch or phone test.
+Set SNAKE_TOUCH_STYLE_AUDIT=1 to check label style reuse during IMGUI drawing.
 """
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -78,6 +79,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         core_path.write_text(inject_once(core, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_STYLE_AUDIT') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private int diagnosticLabelCalls, diagnosticLabelStyleCreates;\n' + before)
+        before = '            { labelSkin = GUI.skin; labelStyle = new GUIStyle(GUI.skin.label); }'
+        code = inject_once(code, before, '            { labelSkin = GUI.skin; labelStyle = new GUIStyle(GUI.skin.label); diagnosticLabelStyleCreates++; }')
+        before = '            GUI.Label(rect, text, ConfigureStyle(labelStyle, size, color, alignment, bold));'
+        code = inject_once(code, before, '            if (++diagnosticLabelCalls == 200) Debug.Log("SNAKE_TOUCH_STYLE labels=200 creates=" + diagnosticLabelStyleCreates);\n' + before)
     if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private bool diagnosticStreakLogged;\n        private float diagnosticStreakFreezeUntil;\n' + before)
