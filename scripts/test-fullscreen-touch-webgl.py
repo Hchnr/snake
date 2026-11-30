@@ -147,6 +147,9 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         front = front_path.read_text()
         before = '            guardComparisonVariant = variant;\n            BeginDefaultStrengthPractice();'
         after = before + '\n            Debug.Log("SNAKE_TOUCH_GUARD_CHOICE " + variant + " " + guardComparisonSeed + " " + firstRun + " " + fixedPve.RulesVersion + " " + fixedPve.Fighters[0].motion.X + " " + fixedPve.Fruit[0].position.x);'
+        front = inject_once(front, before, after)
+        before = '        private void DrawGuardComparison()\n        {'
+        after = before + '\n            if (Event.current.type == EventType.Repaint && !string.IsNullOrEmpty(guardComparisonResults[0])) Debug.Log("SNAKE_TOUCH_GUARD_SUMMARY " + guardComparisonResults[0] + " | " + guardComparisonResults[1]);'
         front_path.write_text(inject_once(front, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()

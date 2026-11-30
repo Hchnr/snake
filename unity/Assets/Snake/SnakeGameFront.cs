@@ -31,6 +31,7 @@ namespace SnakeClub
         private int comparisonVariant = -1;
         private int guardComparisonVariant = -1, guardComparisonSeed;
         private bool guardComparisonFirstRun;
+        private readonly string[] guardComparisonResults = { "", "" };
         private int friendScore, activeFriendScore = -1;
         private string friendRules = "", activeFriendDate = "", activeFriendRules = "", verifiedShareToken = "";
         private int verifiedShareScore;
@@ -148,7 +149,8 @@ namespace SnakeClub
             if (api.Config.GuardComparisonPreview)
             {
                 guardComparisonSeed = PracticeSeed(); guardComparisonFirstRun = !strengthPracticeTutorialComplete;
-                guardComparisonVariant = -1; frontPage = "guard-comparison"; return;
+                guardComparisonVariant = -1; Array.Clear(guardComparisonResults, 0, guardComparisonResults.Length);
+                frontPage = "guard-comparison"; return;
             }
             if (api.Config.ComparisonPreview) { frontPage = "comparison"; return; }
             if (api.Config.FixedPvePreview || api.Config.FixedPveServerPreview || api.Config.StrengthPveServerPreview || api.Config.LocalStrengthPveServerPreview) { RequestPve(); return; }
@@ -459,6 +461,9 @@ namespace SnakeClub
             var world = fixedPve;
             var run = activeRun;
             bool guardComparing = api.Config.GuardComparisonPreview && guardComparisonVariant >= 0;
+            if (guardComparing && guardComparisonVariant < guardComparisonResults.Length && world != null && world.StrengthPreview &&
+                world.Finished && run == null && controlActions > 0)
+                guardComparisonResults[guardComparisonVariant] = "上局：吃 " + world.PlayerSegmentsEaten + " 节 · 失 " + world.PlayerSegmentsLostToBites + " 节";
             if (!guardComparing && world != null && world.StrengthPreview && world.Finished && run == null &&
                 (api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview || defaultStrengthPractice) && controlActions > 0 && !strengthPracticeTutorialComplete)
             {
@@ -714,8 +719,10 @@ namespace SnakeClub
             Panel(new Rect(75, 360, 930, 1110), new Color(.035f, .065f, .12f, .96f));
             Label(new Rect(120, 410, 840, 80), "护尾玩法对照", 45, Color.white, TextAnchor.MiddleCenter, true);
             Label(new Rect(135, 510, 810, 170), "同一初始场景 · 不计奖励或排行\n吃到身体后，护尾方案可短暂减少受击损失\n对手和局势会随操作变化", 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
-            if (Button(new Rect(180, 735, 720, 125), "方案 A · 无护尾", new Color(.13f, .48f, .45f))) BeginGuardComparison(0);
-            if (Button(new Rect(180, 900, 720, 125), "方案 B · 吞食后护尾", new Color(.21f, .36f, .58f))) BeginGuardComparison(1);
+            if (Button(new Rect(180, 700, 720, 110), "方案 A · 无护尾", new Color(.13f, .48f, .45f))) BeginGuardComparison(0);
+            Label(new Rect(180, 815, 720, 55), string.IsNullOrEmpty(guardComparisonResults[0]) ? "尚未完成" : guardComparisonResults[0], 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
+            if (Button(new Rect(180, 900, 720, 110), "方案 B · 吞食后护尾", new Color(.21f, .36f, .58f))) BeginGuardComparison(1);
+            Label(new Rect(180, 1015, 720, 55), string.IsNullOrEmpty(guardComparisonResults[1]) ? "尚未完成" : guardComparisonResults[1], 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
             if (Button(new Rect(250, 1120, 580, 90), "返回大厅", new Color(.15f, .22f, .31f))) frontPage = "home";
         }
 

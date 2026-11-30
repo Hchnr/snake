@@ -94,7 +94,12 @@ async function main() {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
     await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_RESULT 方案 A · 结束 | 护尾对照 · 不计账号奖励或排行')), 'comparison A result');
-    await delay(300); await tap(180, 738); await delay(400); await tap(270, 480);
+    await delay(300); await tap(180, 738);
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_SUMMARY 上局：吃 0 节 · 失 0 节 |')), 'comparison summary after return');
+    await delay(200);
+    const after = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT + '.after.png', Buffer.from(after.data, 'base64'));
+    await tap(270, 480);
     const second = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_CHOICE 1 ')), 'start comparison B');
     const parse = line => line.match(/SNAKE_TOUCH_GUARD_CHOICE (\d) (-?\d+) (True|False) (\S+) (-?\d+) (-?\d+)/);
     const a = parse(first), b = parse(second);

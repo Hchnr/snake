@@ -2546,20 +2546,32 @@ namespace SnakeClub.Tests.Editor
                 string initialWorld = InitialWorld(a);
                 int x = a.Fighters[0].motion.X, y = a.Fighters[0].motion.Y;
                 var fruit = a.Fruit[0].position;
-                a.Fighters[0].alive = false; a.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                a.Fighters[0].alive = false; a.Step(0, false);
+                typeof(PveFixedWorld).GetProperty("PlayerSegmentsEaten").SetValue(a, 7);
+                typeof(PveFixedWorld).GetProperty("PlayerSegmentsLostToBites").SetValue(a, 3);
+                Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                var results = (string[])Field("guardComparisonResults").GetValue(app);
                 Require(!PlayerPrefs.HasKey(tutorial) && !PlayerPrefs.HasKey(best16) && !PlayerPrefs.HasKey(best17) &&
-                    ((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励"), "comparison wrote progression or did not disclose its status");
+                    ((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励") &&
+                    results[0] == "上局：吃 " + a.PlayerSegmentsEaten + " 节 · 失 " + a.PlayerSegmentsLostToBites + " 节" && string.IsNullOrEmpty(results[1]),
+                    "comparison wrote progression, invented a result, or did not disclose its status: finished=" + a.Finished + " result=" + results[0]);
                 Call("BackToMenu"); Require((string)Field("frontPage").GetValue(app) == "guard-comparison", "return did not reopen comparison");
                 Call("BeginGuardComparison", 1);
                 var b = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(b.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules && b.LocalBiteGuard && (bool)Field("firstRun").GetValue(app) &&
                     b.Fighters[0].motion.X == x && b.Fighters[0].motion.Y == y && b.Fruit[0].position.x == fruit.x && b.Fruit[0].position.y == fruit.y && InitialWorld(b) == initialWorld,
                     "B did not retain the same initial setup with v17 guard");
+                b.Fighters[0].alive = false; b.Step(0, false); Field("controlActions").SetValue(app, 0); Call("RecordResult");
+                Require(string.IsNullOrEmpty(results[1]), "unattended match produced a comparison result");
                 Call("RetryMatch"); var retry = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(retry != b && retry.LocalBiteGuard && retry.Fighters[0].motion.X == x && retry.Fruit[0].position.x == fruit.x,
                     "retry did not retain the selected variant and initial setup");
                 retry.Fighters[0].alive = false; retry.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
-                Require(!PlayerPrefs.HasKey(tutorial) && !PlayerPrefs.HasKey(best16) && !PlayerPrefs.HasKey(best17), "B comparison wrote local progression");
+                Require(!PlayerPrefs.HasKey(tutorial) && !PlayerPrefs.HasKey(best16) && !PlayerPrefs.HasKey(best17) &&
+                    results[1] == "上局：吃 " + retry.PlayerSegmentsEaten + " 节 · 失 " + retry.PlayerSegmentsLostToBites + " 节",
+                    "B comparison wrote local progression or reported incorrect totals");
+                Call("BackToMenu"); Call("StartMain");
+                Require(string.IsNullOrEmpty(results[0]) && string.IsNullOrEmpty(results[1]), "new comparison session retained stale results");
                 Debug.Log("PASS Unity guard comparison isolates v16/v17 with a shared initial setup");
             }
             finally
