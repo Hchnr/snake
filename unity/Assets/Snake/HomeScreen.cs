@@ -300,8 +300,10 @@ namespace SnakeClub
             Panel("Result accent", resultCard, new Rect(95, 120, 740, 660), new Color(.11f, .42f, .43f, .28f));
             resultTitle = MakeText("Result title", resultCard, new Rect(90, 50, 750, 95), "围猎结束", 55, new Color(1f, .93f, .70f), TextAnchor.MiddleCenter, true);
             resultPortrait = MakeRaw("Result character", resultCard, new Rect(205, 135, 520, 520), null); resultPortrait.raycastTarget = false;
-            resultStats = MakeText("Result stats", resultCard, new Rect(75, 600, 780, 100), "", 34, Color.white, TextAnchor.MiddleCenter, true);
-            resultHighlight = MakeText("Result highlight", resultCard, new Rect(95, 700, 740, 48), "", 25, new Color(1f, .88f, .56f), TextAnchor.MiddleCenter, true);
+            resultStats = MakeText("Result stats", resultCard, new Rect(45, 570, 840, 130), "", 40, Color.white, TextAnchor.MiddleCenter, true);
+            resultStats.resizeTextForBestFit = true; resultStats.resizeTextMinSize = 24; resultStats.resizeTextMaxSize = 40;
+            resultHighlight = MakeText("Result highlight", resultCard, new Rect(45, 700, 840, 48), "", 34, new Color(1f, .88f, .56f), TextAnchor.MiddleCenter, true);
+            resultHighlight.resizeTextForBestFit = true; resultHighlight.resizeTextMinSize = 21; resultHighlight.resizeTextMaxSize = 34;
             resultOutcome = MakeText("Result outcome", resultCard, new Rect(45, 748, 840, 60), "", 46, Color.white, TextAnchor.MiddleCenter);
             resultOutcome.resizeTextForBestFit = true; resultOutcome.resizeTextMinSize = 22; resultOutcome.resizeTextMaxSize = 46;
             resultDetails = MakeText("Result details", resultCard, new Rect(45, 808, 840, 195), "", 46, new Color(.78f, .93f, .90f), TextAnchor.MiddleCenter);
