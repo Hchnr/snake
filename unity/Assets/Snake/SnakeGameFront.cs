@@ -215,7 +215,7 @@ namespace SnakeClub
             reply.rules == PveFixedRecording.LocalStrengthOpeningFruitRules && world.RulesVersion == reply.rules &&
             reply.rewards == 0 && reply.ticks == world.Tick && reply.winner == world.Winner &&
             reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
-            StrengthStateDigest.Matches(world, reply.stateDigest);
+            StrengthStateDigest.Matches(world, reply.stateDigest) && StrengthStateDigest.MatchesV2(world, reply.stateDigestV2);
 
         private void RequestPve()
         {
@@ -434,7 +434,8 @@ namespace SnakeClub
                     reply.rewards == 0 && reply.ticks == world.Tick && reply.winner == world.Winner &&
                     reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
                     (strength ? StrengthStateDigest.Matches(world, reply.stateDigest) : reply.eventPoints == world.Fighters[0].eventPoints);
-                resultNote = matches ? "本机回放一致 · 不计奖励或排行" : reply.ok && strength && string.IsNullOrEmpty(reply.stateDigest) ?
+                resultNote = matches ? "本机回放一致 · 不计奖励或排行" : reply.ok && localV16 && string.IsNullOrEmpty(reply.stateDigestV2) ?
+                    "旧回执缺少扩展校验 · 不计奖励或排行" : reply.ok && strength && string.IsNullOrEmpty(reply.stateDigest) ?
                     "回执缺少状态校验 · 不计奖励或排行" : reply.ok ?
                     "本机回放结果不一致 · 不计奖励或排行" : "本机回放未验证 · 不计奖励或排行";
             });
