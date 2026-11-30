@@ -147,6 +147,17 @@ namespace SnakeClub
         private string session = "";
         private readonly SessionGeneration sessionGeneration = new SessionGeneration();
         private bool reachable;
+        private long requestSequence, lastReachabilityObservation;
+        // A proxy error or malformed response does not prove the game API is
+        // usable. Ordinary API rejections still prove that it is reachable.
+        internal static bool IsUsableApiResponse(long status, ApiReply reply) =>
+            status >= 200 && status < 500 && reply != null && (reply.ok || !string.IsNullOrEmpty(reply.error));
+        private void ObserveApiResponse(long sequence, long status, ApiReply reply)
+        {
+            if (sequence <= lastReachabilityObservation) return;
+            lastReachabilityObservation = sequence;
+            reachable = IsUsableApiResponse(status, reply);
+        }
 #if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
         private bool platformReady;
         private TTAppLifeCycle lifecycle;
@@ -304,6 +315,7 @@ namespace SnakeClub
         {
             if (string.IsNullOrWhiteSpace(Config.apiUrl)) { done(new ApiReply { error = "对战服务尚未配置" }); yield break; }
             long requestGeneration = sessionGeneration.Capture();
+            long observation = ++requestSequence;
             string url = Config.apiUrl.TrimEnd('/') + "/api/v3/" + path;
             using (var request = new UnityWebRequest(url, method))
             {
@@ -323,10 +335,10 @@ namespace SnakeClub
                     done(new ApiReply { error = "登录状态已变化，请重试" });
                     yield break;
                 }
-                reachable = request.responseCode > 0;
                 ApiReply reply = null;
                 if (!string.IsNullOrEmpty(request.downloadHandler.text))
                     try { reply = JsonUtility.FromJson<ApiReply>(request.downloadHandler.text); } catch (Exception) { }
+                ObserveApiResponse(observation, request.responseCode, reply);
                 if (reply == null) reply = new ApiReply { error = "网络不可用，当前为离线练习" };
                 reply.httpStatus = request.responseCode;
                 if (!reply.ok && string.IsNullOrEmpty(reply.error)) reply.error = "网络请求失败";
