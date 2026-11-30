@@ -2850,11 +2850,13 @@ namespace SnakeClub.Tests.Editor
                 Require(read.Invoke(null, null) != null, "missing queue should be readable");
                 PlayerPrefs.SetString(key, "{\"entries\":[]}");
                 Require(read.Invoke(null, null) != null, "valid empty queue was rejected");
-                PlayerPrefs.SetString(key, "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\"}]}");
-                Require(read.Invoke(null, null) != null, "legacy queue with settlement identity was rejected");
+                PlayerPrefs.SetString(key, "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\",\"mode\":\"pve\"},{\"playerId\":\"p\",\"runId\":\"d\",\"token\":\"t\",\"mode\":\"daily\",\"inputs\":\"AQ==\"}]}");
+                Require(read.Invoke(null, null) != null, "legacy PvE and daily entries were rejected");
                 foreach (string damaged in new[] { "", "{", "{}", "{\"entries\":null}", "{\"entries\":[{}]}",
                     "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\"}]}",
-                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\"},{}]}" })
+                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\"}]}",
+                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\",\"mode\":\"daily\"}]}",
+                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\",\"mode\":\"pve\"},{}]}" })
                 {
                     PlayerPrefs.SetString(key, damaged);
                     Require(read.Invoke(null, null) == null, "damaged queue was treated as empty: " + damaged);

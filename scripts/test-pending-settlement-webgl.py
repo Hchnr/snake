@@ -85,17 +85,19 @@ with tempfile.TemporaryDirectory(prefix='snake-pending-webgl-') as directory:
         replace_once('                    pendingRetry.Reset();\n                    FlushPending();', '''                    pendingRetry.Reset();
                     if (PlayerPrefs.GetInt("snake.test.fixture-seeded", 0) == 0)
                     {
-                        var fixture = new PendingChallenges();
+                        var fixture = new PendingChallenges { entries = new List<PendingChallenge>() };
                         fixture.entries.Add(new PendingChallenge { playerId = "fixture-player", runId = "fixture-run", token = "fixture-token", mode = "daily", inputs = "AQ==", actions = 1 });
                         PlayerPrefs.SetInt("snake.test.fixture-seeded", 1);
                         SavePending(fixture);
                     }
                     else fixtureRestored = ReadPending().entries.Exists(item => item != null && item.runId == "fixture-run");
                     FlushPending();''')
-        replace_once('                    settlementRetry.Fail(entry.playerId, entry.runId, Time.unscaledTime);', '''                    fixturePreserved = reply.httpStatus == 503 && ReadPending().entries.Exists(item => item != null && item.runId == "fixture-run");
+        replace_once('                else\n                {\n                    settlementRetry.Fail(entry.playerId, entry.runId, Time.unscaledTime);', '''                else
+                {
+                    fixturePreserved = reply.httpStatus == 503 && ReadPending().entries.Exists(item => item != null && item.runId == "fixture-run");
                     ''' + ('Debug.Log(fixturePreserved ? "SNAKE_PENDING_RELOAD" : "SNAKE_FIXED_VECTOR FAIL");\n                    ' if reload_test else '') + '''
                     settlementRetry.Fail(entry.playerId, entry.runId, Time.unscaledTime);''')
-        anchor = '                    var latest = ReadPending(); latest.entries.RemoveAll(item => item != null && item.runId == entry.runId && PendingRetrySchedule.OwnedBy(item.playerId, entry.playerId)); SavePending(latest);'
+        anchor = '                    if (!reply.ok && (activeRun == null || activeRun.runId != entry.runId)) frontNotice = "待结算对局未通过：" + reply.error;'
         replace_once(anchor, anchor + '''
                     Debug.Log("SNAKE_FIXED_VECTOR " + (''' + ('fixtureRestored' if reload_test else 'fixturePreserved') + ''' && reply.ok && !ReadPending().entries.Exists(item => item != null && item.runId == "fixture-run") ? "PASS" : "FAIL"));''')
         front.write_text(code)

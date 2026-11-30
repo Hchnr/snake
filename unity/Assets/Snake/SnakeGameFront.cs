@@ -518,7 +518,8 @@ namespace SnakeClub
                 // the original queue intact rather than rewriting it on another
                 // run's successful settlement and hiding the damaged record.
                 return data != null && data.entries != null && !data.entries.Exists(item => item == null ||
-                    string.IsNullOrEmpty(item.playerId) || string.IsNullOrEmpty(item.runId) || string.IsNullOrEmpty(item.token)) ? data : null;
+                    string.IsNullOrEmpty(item.playerId) || string.IsNullOrEmpty(item.runId) || string.IsNullOrEmpty(item.token) ||
+                    (item.mode != "pve" && item.mode != "daily") || (item.mode == "daily" && string.IsNullOrEmpty(item.inputs))) ? data : null;
             }
             catch (Exception) { return null; }
         }
