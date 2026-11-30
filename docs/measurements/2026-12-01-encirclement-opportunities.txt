@@ -1,0 +1,14 @@
+core_sha256=2c5189c6418504253a4b6653a0f415155aa4b9a4a7ccedb1136e55540e1cf9d8 seeds=301..400
+Scripted input only; not human or device evidence.
+rules=v16 first=False policy=straight games=100 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=180000
+rules=v16 first=False policy=fruit games=100 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=3 ticks=177148
+rules=v16 first=False policy=tail games=100 loopGames=14 loopEvents=15 activeTicks=1079 biteDuringBuffGames=7 biteDuringBuffSteps=23 deaths=3 ticks=157319
+rules=v16 first=True policy=straight games=100 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=120000
+rules=v16 first=True policy=fruit games=100 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=3 ticks=118662
+rules=v16 first=True policy=tail games=100 loopGames=10 loopEvents=10 activeTicks=800 biteDuringBuffGames=1 biteDuringBuffSteps=2 deaths=3 ticks=114012
+rules=multi-growth-l1 first=False policy=straight games=100 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=180000
+rules=multi-growth-l1 first=False policy=fruit games=100 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=5 ticks=175363
+rules=multi-growth-l1 first=False policy=tail games=100 loopGames=15 loopEvents=15 activeTicks=1100 biteDuringBuffGames=6 biteDuringBuffSteps=22 deaths=2 ticks=153502
+rules=multi-growth-l1 first=True policy=straight games=100 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=120000
+rules=multi-growth-l1 first=True policy=fruit games=100 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=4 ticks=118022
+rules=multi-growth-l1 first=True policy=tail games=100 loopGames=9 loopEvents=9 activeTicks=672 biteDuringBuffGames=3 biteDuringBuffSteps=7 deaths=5 ticks=112846

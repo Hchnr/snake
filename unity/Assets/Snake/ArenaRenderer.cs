@@ -539,7 +539,10 @@ namespace SnakeClub
                 captureOutline.startColor = captureOutline.endColor = captureColor;
                 captureFlare.startColor = captureFlare.endColor = captureColor;
                 captureSweepColor = (Color32)captureColor;
-                BuildCaptureSweep(state.capturePolygon, state.captureCount > 0);
+                // Strength closures award a buff without eliminations, so their
+                // captureCount is zero even when the closure is successful.
+                bool successfulLoop = state.captureCount > 0 || (StrengthBodyVisual && captureOwner != null);
+                BuildCaptureSweep(state.capturePolygon, successfulLoop);
                 captureOutline.positionCount = state.capturePolygon.Count;
                 for (int i = 0; i < state.capturePolygon.Count; i++)
                     captureOutline.SetPosition(i, new Vector3(state.capturePolygon[i].x, .20f, state.capturePolygon[i].y));
