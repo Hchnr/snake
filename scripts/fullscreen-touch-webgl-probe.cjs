@@ -85,6 +85,27 @@ async function main() {
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `for (const type of ['touchstart','touchend','touchcancel']) document.addEventListener(type, e => console.log('SNAKE_TOUCH_DOM ' + type + ' ' + [...e.changedTouches].map(t => t.identifier).join(',') + ' ' + [...e.touches].map(t => t.identifier).join(',')), true);` });
   await call('Page.navigate', { url: process.argv[3] });
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HOME'), 'Unity home', 50000);
+  if (process.env.SNAKE_TOUCH_CONNECTED_TRIAL === '1') {
+    await delay(600); await tap(115, 755); await delay(400);
+    let index = events.length; await tap(385, 500);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_SELECTED 1'), 'select unowned skin');
+    index = events.length; await tap(270, 846);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_TRIAL skin=1 owned=False'), 'enable free practice trial');
+    await delay(400);
+    if (process.env.SNAKE_TOUCH_CONNECTED_TRIAL_SCREENSHOT) {
+      const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_CONNECTED_TRIAL_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    }
+    index = events.length; await tap(270, 846);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_TRIAL skin=-1 owned=False'), 'restore account skin');
+    index = events.length; await tap(270, 846);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_TRIAL skin=1 owned=False'), 're-enable practice trial');
+    await tap(88, 58); await delay(400);
+    index = events.length; await tap(270, 640);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_MATCH skin=1 owned=False'), 'start trial with selected visual');
+    console.log('PASS synthetic connected account: free trial, restore, and strength match visual');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_SKIN_CHECK === '1') {
     await delay(600);
     let index = events.length;

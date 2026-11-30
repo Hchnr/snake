@@ -368,9 +368,11 @@ namespace SnakeClub
             skinPageLabel = MakeText("Skin page number", skinPage, new Rect(440, 1455, 200, 55), "1 / 2", 22, Color.white, TextAnchor.MiddleCenter);
             skinAction = MakeButton("Equip skin", skinPage, new Rect(155, 1525, 770, 118), new Color(.08f, .68f, .54f), () => onSkinEquip?.Invoke(selectedPreview));
             skinActionText = MakeText("Equip label", skinAction.transform, new Rect(0, 0, 770, 118), "使用造型", 34, Color.white, TextAnchor.MiddleCenter, true);
-            skinTrial = MakeButton("Trial skin", skinPage, new Rect(250, 1655, 580, 76), new Color(.22f, .38f, .51f), () => onSkinTrial?.Invoke());
-            skinTrialText = MakeText("Trial label", skinTrial.transform, new Rect(0, 0, 580, 76), "", 22, Color.white, TextAnchor.MiddleCenter, true);
-            skinNotice = MakeText("Skin notice", skinPage, new Rect(100, 1750, 880, 60), "", 22, new Color(.87f, .98f, .94f), TextAnchor.MiddleCenter);
+            skinTrial = MakeButton("Trial skin", skinPage, new Rect(190, 1650, 700, 90), new Color(.12f, .30f, .40f), () => onSkinTrial?.Invoke());
+            skinTrialText = MakeText("Trial label", skinTrial.transform, new Rect(0, 0, 700, 90), "", 30, Color.white, TextAnchor.MiddleCenter, true);
+            var noticeBackdrop = Panel("Skin notice background", skinPage, new Rect(120, 1750, 840, 64), new Color(.025f, .09f, .16f, .82f));
+            noticeBackdrop.raycastTarget = false;
+            skinNotice = MakeText("Skin notice", skinPage, new Rect(120, 1750, 840, 64), "", 25, Color.white, TextAnchor.MiddleCenter);
             skinPage.gameObject.SetActive(false);
         }
 

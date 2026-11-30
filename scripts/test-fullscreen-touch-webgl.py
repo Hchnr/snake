@@ -8,6 +8,8 @@ Set SNAKE_TOUCH_VIEWPORT_WIDTH and SNAKE_TOUCH_VIEWPORT_HEIGHT to test another
 viewport; coordinates are mapped to the centered UI and physical corners are
 also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
+Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
+temporary strength-practice skin trial; no account or network service is used.
 Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
 check a disposable scene with opponent artwork moved over the natural label.
 Set SNAKE_TOUCH_POWER_SCREENSHOT to capture a forced display-only combination
@@ -34,6 +36,8 @@ editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/600
 chrome = Path(os.environ.get('SNAKE_CHROME', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
 if not editor.is_file() or not chrome.is_file():
     sys.exit('Unity Editor or Chrome not found; set UNITY_EDITOR and SNAKE_CHROME.')
+if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1' and os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1':
+    sys.exit('Connected trial and offline skin fixtures must be run separately.')
 
 class Handler(SimpleHTTPRequestHandler):
     def guess_type(self, path):
@@ -62,6 +66,17 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+    if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
+        config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
+        api_path = project / 'Assets/Snake/GameApiClient.cs'
+        api = api_path.read_text()
+        before = '        public bool Connected => Profile != null && !string.IsNullOrEmpty(session) && reachable;'
+        after = before + '''
+        // Isolated fixture only: no platform login or network calls.
+        internal void DiagnosticConnectedTrial()
+        { Profile = new PlayerProgress { playerId = "diagnostic-account" }; session = "diagnostic"; reachable = true; }
+'''
+        api_path.write_text(inject_once(api, before, after))
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
         core_path = project / 'Assets/Snake/Core/Arena.cs'
@@ -79,6 +94,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         core_path.write_text(inject_once(core, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
+        code = inject_once(code, '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();',
+                           '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();\n            api.DiagnosticConnectedTrial();')
+        code = inject_once(code, '        private void Start() => ConnectProfile();',
+                           '        private void Start() { homeAvatar = gameObject.AddComponent<HomeAvatar>(); }')
+        before = '            arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;'
+        code = inject_once(code, before, before + '\n            Debug.Log("SNAKE_TOUCH_CONNECTED_MATCH skin=" + arenaRenderer.SelectedSkin + " owned=" + CurrentProfile.ownedSkins.Contains(arenaRenderer.SelectedSkin));')
     if os.environ.get('SNAKE_TOUCH_STYLE_AUDIT') == '1':
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private int diagnosticLabelCalls, diagnosticLabelStyleCreates;\n' + before)
@@ -255,6 +277,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     app_path.write_text(code)
     front_path = project / 'Assets/Snake/SnakeGameFront.cs'
     front = front_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
+        before = '                index => previewSkin = index, EquipPreviewSkin, TrialPreviewSkin);'
+        after = '''                index => { previewSkin = index; Debug.Log("SNAKE_TOUCH_CONNECTED_SELECTED " + index); }, EquipPreviewSkin,
+                () => { TrialPreviewSkin(); Debug.Log("SNAKE_TOUCH_CONNECTED_TRIAL skin=" + ActiveStrengthTrial + " owned=" + CurrentProfile.ownedSkins.Contains(previewSkin)); });'''
+        front = inject_once(front, before, after)
     if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1':
         before = '                index => previewSkin = index, EquipPreviewSkin, TrialPreviewSkin);'
         after = '                index => { previewSkin = index; Debug.Log("SNAKE_TOUCH_SKIN_SELECTED " + index); }, index => { EquipPreviewSkin(index); Debug.Log("SNAKE_TOUCH_SKIN_EQUIPPED " + EffectiveSkin); }, TrialPreviewSkin);'
