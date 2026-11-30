@@ -1223,6 +1223,12 @@ namespace SnakeClub.Tests.Editor
             var escapeHeadlineActive = typeof(SnakeGameApp).GetMethod("EscapeHeadlineActive", flags);
             Require(escapeHeadlineActive != null && (bool)escapeHeadlineActive.Invoke(null, new object[] { squeezeWorld, squeezeState }),
                 "active escape did not keep headline layout during paused rendering");
+            var guardHeadline = typeof(SnakeGameApp).GetMethod("GuardHeadlineArea", flags);
+            var guarded = (Rect)guardHeadline.Invoke(null, new object[] { false, false, true });
+            Require(!guarded.Overlaps(new Rect(275, 390, 490, 80)) && !guarded.Overlaps(new Rect(190, 520, 700, 90)),
+                "guard status, headline and contact notice overlap");
+            var escapeGuarded = (Rect)guardHeadline.Invoke(null, new object[] { true, true, true });
+            Require(escapeGuarded.y == 1160, "guard displaced escape kill headline");
             var headlineMethod = typeof(SnakeGameApp).GetMethod("HeadlineNoticeArea", flags);
             var addHeadline = typeof(SnakeGameApp).GetMethod("AppendRecoveryHeadlineObstacle", flags);
             Require(headlineMethod != null && addHeadline != null, "headline layout helpers missing");

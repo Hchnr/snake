@@ -84,6 +84,7 @@ namespace SnakeClub
         private static readonly Rect GamePauseButton = new Rect(55, 285, 215, 76);
         private static readonly Rect StrengthGuidancePanel = new Rect(100, 1790, 880, 100);
         private static readonly Rect StrengthPowerPanel = new Rect(275, 285, 490, 96);
+        private static readonly Rect BiteGuardPanel = new Rect(275, 390, 490, 80);
         private const float RecoveryMarkerHalfSize = 23f;
         private readonly EventOutcomeNotice eventOutcome = new EventOutcomeNotice();
         private readonly EliminationFeedback eliminationFeedback = new EliminationFeedback();
@@ -846,6 +847,9 @@ namespace SnakeClub
         internal static Rect HeadlineNoticeArea(bool escapeActive, bool killVisible)
             => escapeActive && killVisible ? new Rect(250, 1160, 580, 110) : new Rect(250, 430, 580, 110);
 
+        internal static Rect GuardHeadlineArea(bool escapeActive, bool killVisible, bool guardActive)
+            => guardActive && !(escapeActive && killVisible) ? new Rect(250, 470, 580, 50) : HeadlineNoticeArea(escapeActive, killVisible);
+
         internal static bool EscapeHeadlineActive(PveFixedWorld world, ArenaState state)
             => world != null && world.LocalSqueezeEscape && !world.Finished && state != null &&
                 state.phase == "running" && world.SqueezeEscapeTicks > 0;
@@ -889,7 +893,8 @@ namespace SnakeClub
             string killMessage = killFeedback.Current(state);
             bool showKillNotice = !string.IsNullOrEmpty(killMessage);
             bool escapeActive = EscapeHeadlineActive(fixedPve, state);
-            Rect headlineArea = HeadlineNoticeArea(escapeActive, showKillNotice);
+            bool showBiteGuard = fixedPve != null && fixedPve.BiteGuardRemaining > 0;
+            Rect headlineArea = GuardHeadlineArea(escapeActive, showKillNotice, showBiteGuard);
             string levelNotice = !paused && state != null ? StrengthLevelNotice.Text(fixedPve, state.tick) : "";
             bool showLevelNotice = !string.IsNullOrEmpty(levelNotice) && !showKillNotice;
             int strengthBuff = fixedPve != null && fixedPve.StrengthPreview ? fixedPve.StrengthBuffTicks(playerId) : 0;
@@ -927,10 +932,11 @@ namespace SnakeClub
                 Label(new Rect(300, 235, 500, 45), "造型素材不可用 · 备用显示", 19, new Color(.9f, .92f, .84f), TextAnchor.MiddleCenter);
             if (state != null) DrawMiniMap(state);
             string depthHint = depthMode ? DepthChallenge.ObjectiveHint(depthRoom, state, playerId) : "";
-            if (fixedPve != null && fixedPve.BiteGuardRemaining > 0)
+            if (showBiteGuard)
             {
-                Panel(new Rect(275, 390, 490, 70), new Color(.08f, .25f, .38f, .92f));
-                Label(new Rect(285, 395, 470, 60), "护尾 " + Mathf.CeilToInt(fixedPve.BiteGuardRemaining / (float)PveFixedWorld.TickRate) + "秒 · 受击少失身体", 26, new Color(.68f, .93f, 1f), TextAnchor.MiddleCenter, true);
+                string guardStatus = "护尾 " + Mathf.CeilToInt(fixedPve.BiteGuardRemaining / (float)PveFixedWorld.TickRate) + "秒\n每位对手最多吃1节";
+                Panel(BiteGuardPanel, new Color(.08f, .25f, .38f, .92f));
+                Label(new Rect(285, 392, 470, 76), guardStatus, 32, new Color(.68f, .93f, 1f), TextAnchor.MiddleCenter, true);
             }
             if (showPowerPanel)
             {
@@ -1038,6 +1044,7 @@ namespace SnakeClub
                 DrawNames(state, showProtection || showRecovery || showStrengthIntro, hasContactNoticeArea, contactNoticeArea, showKillNotice || showLevelNotice, headlineArea);
                 edgeObstacles.Clear();
                 if (hasContactNoticeArea) edgeObstacles.Add(contactNoticeArea);
+                if (showBiteGuard) edgeObstacles.Add(new EdgeObstacle(BiteGuardPanel.x, BiteGuardPanel.y, BiteGuardPanel.width, BiteGuardPanel.height));
                 if (showGuidance) edgeObstacles.Add(new EdgeObstacle(StrengthGuidancePanel.x, StrengthGuidancePanel.y, StrengthGuidancePanel.width, StrengthGuidancePanel.height));
                 if (strengthHeadWarning) edgeObstacles.Add(new EdgeObstacle(250, 1635, 580, 74));
                 if (strengthBodyWarning) edgeObstacles.Add(new EdgeObstacle(230, 1525, 620, 70));
@@ -1146,6 +1153,7 @@ namespace SnakeClub
             AppendRecoveryContactObstacle(recoveryObstacles, showContactNotice, contactNoticeArea, safe, Screen.width, Screen.height);
             AppendRecoveryGuidanceObstacle(recoveryObstacles, showGuidance, safe, Screen.width, Screen.height);
             AppendRecoveryPowerObstacle(recoveryObstacles, showPowerPanel, safe, Screen.width, Screen.height);
+            if (fixedPve.BiteGuardRemaining > 0) AddRecoveryObstacle(recoveryObstacles, GameUiScreenRect(BiteGuardPanel, safe, Screen.width, Screen.height), padding);
             AppendRecoveryHeadlineObstacle(recoveryObstacles, showHeadlineNotice, headlineArea, safe, Screen.width, Screen.height);
             AppendRecoveryCharacterObstacles(recoveryObstacles, arenaRenderer, state, playerId, padding);
             Rect safeMarker = RecoveryMarkerSafeArea(safe, Screen.width, Screen.height);
@@ -1480,6 +1488,7 @@ namespace SnakeClub
             if (!string.IsNullOrEmpty(StrengthBoostNotice.Text(fixedPve, world, playerId, pointerBoost, SimulationSuspended)))
                 nameplates.Reserve(220, 1715, 640, 70);
             if (showHeadlineNotice) nameplates.Reserve(headlineArea.x, headlineArea.y, headlineArea.width, headlineArea.height);
+            if (fixedPve != null && fixedPve.BiteGuardRemaining > 0) nameplates.Reserve(BiteGuardPanel.x, BiteGuardPanel.y, BiteGuardPanel.width, BiteGuardPanel.height);
             if (strengthPromptVisible) nameplates.Reserve(StrengthGuidancePanel.x, StrengthGuidancePanel.y, StrengthGuidancePanel.width, StrengthGuidancePanel.height);
             else if (firstRun && tutorialHints && !online && !paused && !(fixedPve != null && fixedPve.StrengthPreview) && CanControlPlayer())
             {
