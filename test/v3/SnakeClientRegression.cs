@@ -108,6 +108,7 @@ namespace SnakeClub.Tests.Editor
                 TestStrengthBodyCombat();
                 TestProtectionWarningVisual();
                 TestBiteGuardVisual();
+                TestStrengthLoopSweep();
                 TestStrengthImpactVisual();
                 TestStrengthStreakImpactVisual();
                 TestStrengthStreakSound();
@@ -638,6 +639,39 @@ namespace SnakeClub.Tests.Editor
                 me.alive = true; state.phase = "ended"; renderer.Draw(state, "you"); Require(!diamond.enabled, "finished round retained guard marker");
                 state.phase = "running"; renderer.StrengthBodyVisual = false; renderer.Draw(state, "you"); Require(!diamond.enabled, "legacy mode showed guard marker");
                 Debug.Log("PASS Unity bite guard diamond follows the live player and respects reduced effects");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestStrengthLoopSweep()
+        {
+            var root = new GameObject("Strength loop sweep regression");
+            try
+            {
+                var renderer = root.AddComponent<ArenaRenderer>();
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                var sweep = (MeshRenderer)typeof(ArenaRenderer).GetField("captureSweepRenderer", flags).GetValue(renderer);
+                var mesh = (Mesh)typeof(ArenaRenderer).GetField("captureSweepMesh", flags).GetValue(renderer);
+                var state = new ArenaState { phase = "running", tick = 1, captureTick = 1, captureOwner = "you", captureCount = 0 };
+                state.capturePolygon.Add(new Point(-3, -3)); state.capturePolygon.Add(new Point(3, -3));
+                state.capturePolygon.Add(new Point(3, 3)); state.capturePolygon.Add(new Point(-3, 3));
+                state.snakes.Add(new SnakeState { id = "you", alive = true,
+                    segments = new System.Collections.Generic.List<Point> { new Point(0, 0), new Point(-1, 0) } });
+                renderer.StrengthBodyVisual = true;
+                renderer.Draw(state, "you");
+                Require(mesh.vertexCount > 0 && sweep.enabled, "successful zero-elimination strength loop did not show its sweep");
+                state.tick = state.captureTick = 2; renderer.ReducedEffects = true; renderer.Draw(state, "you");
+                Require(mesh.vertexCount > 0 && !sweep.enabled, "reduced effects did not suppress loop sweep");
+                state.tick = state.captureTick = 3; renderer.ReducedEffects = false; renderer.StrengthBodyVisual = false;
+                renderer.Draw(state, "you");
+                Require(mesh.vertexCount == 0 && !sweep.enabled, "legacy empty loop incorrectly showed success sweep");
+                state.tick = state.captureTick = 4; state.captureCount = 1; renderer.Draw(state, "you");
+                Require(mesh.vertexCount > 0 && sweep.enabled, "legacy capture lost its success sweep");
+                state.tick = state.captureTick = 5; state.captureCount = 0; state.captureOwner = "missing";
+                renderer.StrengthBodyVisual = true; renderer.Draw(state, "you");
+                Require(mesh.vertexCount == 0 && !sweep.enabled, "unknown owner produced a success sweep");
+                Debug.Log("PASS Unity strength loop success sweep and legacy empty-loop isolation");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
