@@ -69,7 +69,7 @@ namespace SnakeClub
         private bool bodyThreatOffscreen, bodyThreatEdgeAvailable;
         private BodyThreatEdgeTarget bodyThreatEdgeTarget;
         private float weakProjectionScale, weakProjectionLeft, weakProjectionTop, weakProjectionHeight;
-        private struct NameplateEntry { public Rect box; public Vector2 anchor; public Color color; public string label; }
+        private struct NameplateEntry { public Rect box; public Vector2 anchor; public Color color; public string label; public bool own; }
         private readonly List<NameplateEntry> nameplateEntries = new List<NameplateEntry>(8);
         private readonly List<EdgeObstacle> edgeObstacles = new List<EdgeObstacle>(9);
         private readonly List<Vector2> occludedRecoveryMarkers = new List<Vector2>(PveFixedWorld.RecoverySupplyCount);
@@ -1496,7 +1496,7 @@ namespace SnakeClub
             if (snake.shield > 0) label += ProtectionNameplateSuffix(fixedPve != null && fixedPve.StrengthPreview,
                 snake.id == playerId, fixedPve != null && fixedPve.SqueezeEscapeTicks > 0);
             nameplateEntries.Add(new NameplateEntry { box = new Rect(placed.x, placed.y, NameplateLayout.Width, NameplateLayout.Height),
-                anchor = position, color = arenaRenderer.TrailColor(snake, playerId), label = label });
+                anchor = position, color = arenaRenderer.TrailColor(snake, playerId), label = label, own = snake.id == playerId });
         }
 
         private void DrawNameplateLeader(NameplateEntry entry)
@@ -1507,6 +1507,18 @@ namespace SnakeClub
             Vector2 delta = position - start;
             if (delta.sqrMagnitude <= 1f) return;
             Matrix4x4 oldMatrix = GUI.matrix; Color oldColor = GUI.color;
+            if (entry.own)
+            {
+                GUI.color = new Color(.76f, 1f, .92f, .95f);
+                int steps = Mathf.Max(1, Mathf.CeilToInt(delta.magnitude / 18f));
+                for (int i = 1; i <= steps; i++)
+                {
+                    Vector2 point = Vector2.Lerp(start, position, (float)i / steps);
+                    GUI.DrawTexture(new Rect(point.x - 4, point.y - 4, 8, 8), rounded);
+                }
+                GUI.color = oldColor;
+                return;
+            }
             GUI.color = new Color(.75f, .90f, .86f, .55f);
             GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, start);
             GUI.DrawTexture(new Rect(start.x, start.y - 1, delta.magnitude, 2), Texture2D.whiteTexture);

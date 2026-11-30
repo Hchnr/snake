@@ -8,6 +8,8 @@ Set SNAKE_TOUCH_VIEWPORT_WIDTH and SNAKE_TOUCH_VIEWPORT_HEIGHT to test another
 viewport; coordinates are mapped to the centered UI and physical corners are
 also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
+Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
+check a disposable scene with opponent artwork moved over the natural label.
 """
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -54,11 +56,80 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
+    if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
+        core_path = project / 'Assets/Snake/Core/Arena.cs'
+        core = core_path.read_text()
+        before = '        public bool TryPlacePlayer(string id, Point anchor, out Point topLeft) => Place(id, anchor, true, out topLeft);'
+        after = '''        // Fixture control: same current hard geometry without the new soft avoidance.
+        public bool DiagnosticPlaceWithoutSoft(Point anchor, out Point topLeft)
+        {
+            var copy = new NameplateLayout();
+            copy.tick = tick;
+            copy.anchors.AddRange(anchors); copy.reserved.AddRange(reserved); copy.placed.AddRange(placed);
+            return copy.TryPlace(null, anchor, out topLeft);
+        }
+''' + before
+        core_path.write_text(inject_once(core, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticNameplateLogged;\n        private float diagnosticNameplateFreezeUntil;\n' + before)
+        before = '            while (stepTimer >= .05f && !fixedPve.Finished)\n            {\n'
+        after = before + '                if (diagnosticNameplateFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n'
+        code = inject_once(code, before, after)
+        before = '            if (arenaRenderer.Visible) arenaRenderer.Draw(state, wardrobePreview ? "demo-0" : playerId);'
+        after = '''            if (arenaRenderer.Visible)
+            {
+                arenaRenderer.Draw(state, wardrobePreview ? "demo-0" : playerId);
+                if (state != null && !wardrobePreview)
+                {
+                    var opponent = state.snakes.Find(s => s.id != playerId && s.alive && s.segments.Count > 0);
+                    if (opponent != null) arenaRenderer.DiagnosticMoveArtwork(playerId, opponent.id);
+                }
+            }'''
+        code = inject_once(code, before, after)
+        before = '            nameplates.BeginFrame(world.tick); nameplateEntries.Clear();'
+        after = '''            var diagnosticOpponent = world.snakes.Find(s => s.id != playerId && s.alive && s.segments.Count > 0);
+            if (diagnosticOpponent != null) arenaRenderer.DiagnosticMoveArtwork(playerId, diagnosticOpponent.id);
+''' + before
+        code = inject_once(code, before, after)
+        before = '            if (!(snake.id == playerId ? nameplates.TryPlacePlayer(snake.id, anchor, out var placed) :'
+        after = '''            Point diagnosticBaseline = default;
+            bool diagnosticBaselineValid = snake.id == playerId && nameplates.DiagnosticPlaceWithoutSoft(anchor, out diagnosticBaseline);
+''' + before
+        code = inject_once(code, before, after)
+        before = '            string label = snake.id == playerId ? "你" : snake.bot ? snake.name : "玩家 " + snake.name;'
+        after = '''            if (!diagnosticNameplateLogged && Event.current.type == EventType.Repaint && snake.id == playerId)
+            {
+                var opponent = world.snakes.Find(s => s.id != playerId && s.alive && s.segments.Count > 0);
+                if (opponent != null && arenaRenderer.TryCharacterScreenBounds(opponent.id, out Rect pixels))
+                {
+                    Rect area = NameplateVirtualBounds(pixels, Screen.safeArea, Screen.width, Screen.height);
+                    Rect natural = new Rect(diagnosticBaseline.x, diagnosticBaseline.y, NameplateLayout.Width, NameplateLayout.Height);
+                    Rect actual = new Rect(placed.x, placed.y, NameplateLayout.Width, NameplateLayout.Height);
+                    bool overlapsOpponent = false;
+                    foreach (var candidate in world.snakes)
+                    {
+                        if (candidate.id == playerId || !candidate.alive || candidate.segments.Count == 0) continue;
+                        if ((arenaRenderer.TryCharacterScreenBounds(candidate.id, out Rect candidatePixels) ||
+                            arenaRenderer.TryFallbackHeadScreenBounds(candidate.segments[0], out candidatePixels)) &&
+                            actual.Overlaps(NameplateVirtualBounds(candidatePixels, Screen.safeArea, Screen.width, Screen.height)))
+                            overlapsOpponent = true;
+                    }
+                    if (diagnosticBaselineValid && natural.Overlaps(area) && !overlapsOpponent)
+                    {
+                        diagnosticNameplateLogged = true;
+                        diagnosticNameplateFreezeUntil = Time.realtimeSinceStartup + 3f;
+                        Debug.Log("SNAKE_TOUCH_NAMEPLATE_AVOID " + world.tick);
+                    }
+                }
+            }
+''' + before
+        code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1':
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private string touchDiagnosticFront;\n' + before)
@@ -125,6 +196,23 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     front_path.write_text(inject_once(front, before, after))
     renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
     renderer = renderer_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
+        before = '        public bool TryCharacterScreenBounds(string id, out Rect screenBounds)'
+        after = '''        // Disposable fixture: place real opponent artwork over the natural player label.
+        public void DiagnosticMoveArtwork(string own, string opponent)
+        {
+            if (view == null || !view.orthographic || !characters.TryGetValue(own, out var player) ||
+                !characters.TryGetValue(opponent, out var other) || player == null || other == null ||
+                !TryCharacterScreenBounds(own, out Rect ownBounds) || !TryCharacterScreenBounds(opponent, out Rect otherBounds)) return;
+            float scale = Mathf.Min(Screen.width / 1080f, Screen.height / 1920f);
+            float pixelsPerUnit = view.pixelHeight / (2f * view.orthographicSize);
+            if (pixelsPerUnit <= 0) return;
+            Vector2 wanted = new Vector2(ownBounds.center.x + 80 * scale, ownBounds.yMax + 44 * scale);
+            Vector2 delta = wanted - otherBounds.center;
+            other.transform.position += view.transform.right * (delta.x / pixelsPerUnit) + view.transform.up * (delta.y / pixelsPerUnit);
+        }
+''' + before
+        renderer = inject_once(renderer, before, after)
     before = '            else view.orthographicSize = Mathf.Lerp(view.orthographicSize, targetSize, 1f - Mathf.Exp(-2.5f * zoomDelta));'
     after = before + '\n                if (MotionPaused && adjustingPausedView) Debug.Log("SNAKE_TOUCH_ZOOM " + view.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));'
     renderer_path.write_text(inject_once(renderer, before, after))
