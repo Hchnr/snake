@@ -108,6 +108,7 @@ namespace SnakeClub
         private LineRenderer biteGuardMarker;
         public bool BiteGuardVisual { get; set; }
         public bool GuideFirstBite { get; set; }
+        internal Rect[] FirstBiteHudBounds { get; set; }
         private ArenaState firstBiteWorld;
         private string firstBiteId = "";
         private int firstBiteSegment = -1;
@@ -128,6 +129,19 @@ namespace SnakeClub
             float margin = previous ? 0f : Mathf.Min(right - left, top - bottom) * .025f;
             return pixel.x >= left + margin && pixel.x < right - margin &&
                 pixel.y >= bottom + margin && pixel.y < top - margin;
+        }
+        internal static bool FirstBiteClearOfHud(Vector3 pixel, Rect[] obstacles, float padding)
+        {
+            if (obstacles == null) return true;
+            padding = Mathf.Max(0f, padding);
+            for (int i = 0; i < obstacles.Length; i++)
+            {
+                Rect r = obstacles[i];
+                if (r.width <= 0f || r.height <= 0f) continue;
+                if (pixel.x >= r.xMin - padding && pixel.x < r.xMax + padding &&
+                    pixel.y >= r.yMin - padding && pixel.y < r.yMax + padding) return false;
+            }
+            return true;
         }
         private int seenStrengthFruitTick = -1;
         private float strengthFruitStarted = -10f;
@@ -550,10 +564,11 @@ namespace SnakeClub
             if (!ReferenceEquals(firstBiteWorld, state) || !findFirstBite)
             { firstBiteWorld = state; firstBiteId = ""; firstBiteSegment = -1; }
             Point guideHead = findFirstBite ? focus.segments[0] : default;
-            float guideDistance = 100f;
+            const float guideMaxDistanceSquared = 15f * 15f;
+            float guideDistance = guideMaxDistanceSquared;
             Vector3 guidePoint = default;
             string guideId = ""; int guideSegment = -1;
-            float previousGuideDistance = 100f; Vector3 previousGuidePoint = default;
+            float previousGuideDistance = guideMaxDistanceSquared; Vector3 previousGuidePoint = default;
             bool guideFound = false, previousGuideFound = false;
             Rect guideSafeArea = findFirstBite ? Screen.safeArea : default;
             float guideScreenWidth = findFirstBite ? Screen.width : 0f, guideScreenHeight = findFirstBite ? Screen.height : 0f;
@@ -673,13 +688,19 @@ namespace SnakeClub
                             // Keep the target cue outside the player's own
                             // collision marker and sprite at close contact.
                             bool previous = snake.id == firstBiteId && i == firstBiteSegment;
-                            if (distance >= 4f && distance < 100f && (previous || distance < guideDistance) &&
-                                FirstBitePointOnScreen(view.WorldToScreenPoint(point + Vector3.up * .04f), guideSafeArea, guideScreenWidth, guideScreenHeight, previous))
+                            if (distance >= 4f && distance < guideMaxDistanceSquared && (previous || distance < guideDistance))
                             {
-                                if (previous)
-                                { previousGuideDistance = distance; previousGuidePoint = point; previousGuideFound = true; }
-                                if (distance < guideDistance)
-                                { guideDistance = distance; guidePoint = point; guideId = snake.id; guideSegment = i; guideFound = true; }
+                                Vector3 guidePixel = view.WorldToScreenPoint(point + Vector3.up * .04f);
+                                // Account for the full ring, not just its centre.
+                                float guidePadding = guideScreenHeight * .45f / Mathf.Max(.01f, view.orthographicSize);
+                                if (FirstBitePointOnScreen(guidePixel, guideSafeArea, guideScreenWidth, guideScreenHeight, previous) &&
+                                    FirstBiteClearOfHud(guidePixel, FirstBiteHudBounds, guidePadding))
+                                {
+                                    if (previous)
+                                    { previousGuideDistance = distance; previousGuidePoint = point; previousGuideFound = true; }
+                                    if (distance < guideDistance)
+                                    { guideDistance = distance; guidePoint = point; guideId = snake.id; guideSegment = i; guideFound = true; }
+                                }
                             }
                         }
                     }

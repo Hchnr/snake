@@ -211,7 +211,8 @@ async function main() {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
     const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_FIRST_BITE ')), 'eligible nearby weak-body guide');
-    if (process.env.SNAKE_TOUCH_TOPBAR_PRIORITY !== '1')
+    // A distant body's head can be outside the viewport even when the ring is visible.
+    if (process.env.SNAKE_TOUCH_TOPBAR_PRIORITY !== '1' && process.env.SNAKE_TOUCH_FIRST_BITE_DISTANT !== '1')
       await waitFor(() => hasSince(0, 'SNAKE_TOUCH_FIRST_BITE_LABEL AI · 弱点'), 'matching opponent label');
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_FIRST_BITE_COACH'), 'matching first-bite coaching');
     if (process.env.SNAKE_TOUCH_TOPBAR_PRIORITY === '1')

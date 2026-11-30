@@ -3067,8 +3067,33 @@ namespace SnakeClub.Tests.Editor
                 Require((int)selected.GetValue(renderer) == a, "guide did not initially select closest segment");
                 target.segments[a] = new Point(4.1f, 0); target.segments[b] = new Point(4f, 0); renderer.Draw(state, "you");
                 Require((int)selected.GetValue(renderer) == a, "guide flickered when similar targets exchanged distance order");
-                target.segments[a] = new Point(11f, 0); renderer.Draw(state, "you");
+                target.segments[a] = new Point(16f, 0); renderer.Draw(state, "you");
                 Require((int)selected.GetValue(renderer) == b, "guide retained an out-of-range segment");
+                var hudProperty = typeof(ArenaRenderer).GetProperty("FirstBiteHudBounds", flags);
+                var guideCamera = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
+                Vector3 chosenCenter = (ring.GetPosition(0) + ring.GetPosition(ring.positionCount / 2)) * .5f;
+                Vector3 chosenPixel = guideCamera.WorldToScreenPoint(chosenCenter);
+                hudProperty.SetValue(renderer, new[] { new Rect(chosenPixel.x - 1, chosenPixel.y - 1, 2, 2) });
+                renderer.Draw(state, "you");
+                Require(!ring.enabled && renderer.FirstBiteTarget(state) == "", "covered weak point kept its nearby guide");
+                target.segments[a] = new Point(8f, 0);
+                renderer.Draw(state, "you");
+                Require(ring.enabled && (int)selected.GetValue(renderer) == a, "guide failed to select an uncovered weak point");
+                target.segments[a] = new Point(16f, 0);
+                hudProperty.SetValue(renderer, null); renderer.Draw(state, "you");
+                Require(ring.enabled && (int)selected.GetValue(renderer) == b, "uncovered weak point did not restore guidance");
+                var hudMethod = typeof(SnakeGameApp).GetMethod("FirstBiteHudBounds", BindingFlags.Static | BindingFlags.NonPublic);
+                var hudRects = new Rect[5];
+                hudMethod.Invoke(null, new object[] { hudRects, new Rect(10, 20, 300, 600), 320f, 640f, true });
+                var clearMethod = typeof(ArenaRenderer).GetMethod("FirstBiteClearOfHud", BindingFlags.Static | BindingFlags.NonPublic);
+                foreach (var obstacle in hudRects)
+                    Require(obstacle.width > 0 && obstacle.height > 0 &&
+                        !(bool)clearMethod.Invoke(null, new object[] { new Vector3(obstacle.center.x, obstacle.center.y, 1), hudRects, 0f }),
+                        "fixed HUD area did not block the guide");
+                Require(!(bool)clearMethod.Invoke(null, new object[] { new Vector3(hudRects[2].xMin - 2, hudRects[2].center.y, 1), new[] { hudRects[2] }, 3f }),
+                    "ring radius was ignored near a HUD edge");
+                hudMethod.Invoke(null, new object[] { hudRects, new Rect(10, 20, 300, 600), 320f, 640f, false });
+                Require(hudRects[4].width == 0, "hidden power panel left a stale obstacle");
                 var screenCheck = typeof(ArenaRenderer).GetMethod("FirstBitePointOnScreen", BindingFlags.Static | BindingFlags.NonPublic);
                 bool OnScreen(Vector3 p, Rect safe, bool previous = false) => (bool)screenCheck.Invoke(null, new object[] { p, safe, 200f, 400f, previous });
                 var inset = new Rect(10, 20, 180, 350);
@@ -3082,6 +3107,13 @@ namespace SnakeClub.Tests.Editor
                     var view = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
                     var oldPosition = view.transform.position; float oldSize = view.orthographicSize;
                     renderer.MotionPaused = true;
+                    view.orthographicSize = 30f; view.transform.position = new Vector3(12f, oldPosition.y, oldPosition.z);
+                    target.segments[a] = new Point(12f, 0); target.segments[b] = new Point(16f, 0);
+                    renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                    renderer.GuideFirstBite = true; renderer.Draw(state, "you");
+                    Require(ring.enabled && (int)selected.GetValue(renderer) == a, "guide did not include a visible weak point beyond ten units");
+                    target.segments[a] = new Point(15f, 0); renderer.Draw(state, "you");
+                    Require(!ring.enabled, "guide exceeded its fifteen-unit limit");
                     view.orthographicSize = 1f; view.transform.position = new Vector3(4.5f, oldPosition.y, oldPosition.z);
                     target.segments[a] = new Point(-3f, 0); target.segments[b] = new Point(4.5f, 0);
                     renderer.GuideFirstBite = false; renderer.Draw(state, "you");
@@ -3102,7 +3134,7 @@ namespace SnakeClub.Tests.Editor
                     target.segments[b] = new Point(-4f, 0); renderer.Draw(state, "you");
                     Require(!ring.enabled && renderer.FirstBiteTarget(state) == "", "offscreen-only target retained nearby guide");
                     view.orthographicSize = oldSize; view.transform.position = oldPosition; renderer.MotionPaused = false;
-                    target.segments[a] = new Point(11f, 0); target.segments[b] = new Point(4f, 0); renderer.Draw(state, "you");
+                    target.segments[a] = new Point(16f, 0); target.segments[b] = new Point(4f, 0); renderer.Draw(state, "you");
                     Require(ring.enabled && (int)selected.GetValue(renderer) == b, "guide did not return when a target became visible");
                 }
                 fighters[1].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");

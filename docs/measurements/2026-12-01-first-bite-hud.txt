@@ -1,0 +1,59 @@
+=== training radius 10 ===
+core_sha256=81e992fe1fdfff21d6f5208591207952ac8956e6fee896264f31469436b15767
+Approximate fixed-input samples; not independent players or device observations.
+radius=10 first=False policy=0 seeds=1..200 samples=4668 eligible=636 clearOnly=635 mixed=1 blockedOnly=0 gotBite=61
+radius=10 first=False policy=1 seeds=1..200 samples=4609 eligible=1281 clearOnly=1281 mixed=0 blockedOnly=0 gotBite=73
+radius=10 first=False policy=2 seeds=1..200 samples=1349 eligible=342 clearOnly=341 mixed=1 blockedOnly=0 gotBite=200
+radius=10 first=False policy=3 seeds=1..200 samples=5492 eligible=225 clearOnly=225 mixed=0 blockedOnly=0 gotBite=23
+radius=10 first=True policy=0 seeds=1..200 samples=5324 eligible=452 clearOnly=450 mixed=2 blockedOnly=0 gotBite=35
+radius=10 first=True policy=1 seeds=1..200 samples=4600 eligible=1067 clearOnly=1067 mixed=0 blockedOnly=0 gotBite=77
+radius=10 first=True policy=2 seeds=1..200 samples=1771 eligible=365 clearOnly=364 mixed=1 blockedOnly=0 gotBite=200
+radius=10 first=True policy=3 seeds=1..200 samples=5739 eligible=121 clearOnly=121 mixed=0 blockedOnly=0 gotBite=13
+
+=== training radius 15 ===
+core_sha256=81e992fe1fdfff21d6f5208591207952ac8956e6fee896264f31469436b15767
+Approximate fixed-input samples; not independent players or device observations.
+radius=15 first=False policy=0 seeds=1..200 samples=4668 eligible=941 clearOnly=777 mixed=150 blockedOnly=14 gotBite=61
+radius=15 first=False policy=1 seeds=1..200 samples=4609 eligible=1821 clearOnly=1468 mixed=339 blockedOnly=14 gotBite=73
+radius=15 first=False policy=2 seeds=1..200 samples=1349 eligible=348 clearOnly=283 mixed=65 blockedOnly=0 gotBite=200
+radius=15 first=False policy=3 seeds=1..200 samples=5492 eligible=415 clearOnly=384 mixed=27 blockedOnly=4 gotBite=23
+radius=15 first=True policy=0 seeds=1..200 samples=5324 eligible=734 clearOnly=610 mixed=109 blockedOnly=15 gotBite=35
+radius=15 first=True policy=1 seeds=1..200 samples=4600 eligible=1537 clearOnly=1217 mixed=301 blockedOnly=19 gotBite=77
+radius=15 first=True policy=2 seeds=1..200 samples=1771 eligible=368 clearOnly=309 mixed=59 blockedOnly=0 gotBite=200
+radius=15 first=True policy=3 seeds=1..200 samples=5739 eligible=237 clearOnly=218 mixed=16 blockedOnly=3 gotBite=13
+
+=== training radius 20 ===
+core_sha256=81e992fe1fdfff21d6f5208591207952ac8956e6fee896264f31469436b15767
+Approximate fixed-input samples; not independent players or device observations.
+radius=20 first=False policy=0 seeds=1..200 samples=4668 eligible=1109 clearOnly=576 mixed=422 blockedOnly=111 gotBite=61
+radius=20 first=False policy=1 seeds=1..200 samples=4609 eligible=2121 clearOnly=1107 mixed=884 blockedOnly=130 gotBite=73
+radius=20 first=False policy=2 seeds=1..200 samples=1349 eligible=348 clearOnly=210 mixed=138 blockedOnly=0 gotBite=200
+radius=20 first=False policy=3 seeds=1..200 samples=5492 eligible=508 clearOnly=323 mixed=156 blockedOnly=29 gotBite=23
+radius=20 first=True policy=0 seeds=1..200 samples=5324 eligible=901 clearOnly=474 mixed=313 blockedOnly=114 gotBite=35
+radius=20 first=True policy=1 seeds=1..200 samples=4600 eligible=1812 clearOnly=890 mixed=784 blockedOnly=138 gotBite=77
+radius=20 first=True policy=2 seeds=1..200 samples=1771 eligible=369 clearOnly=241 mixed=128 blockedOnly=0 gotBite=200
+radius=20 first=True policy=3 seeds=1..200 samples=5739 eligible=301 clearOnly=186 mixed=93 blockedOnly=22 gotBite=13
+
+=== holdout radius 10 ===
+core_sha256=81e992fe1fdfff21d6f5208591207952ac8956e6fee896264f31469436b15767
+Approximate fixed-input samples; not independent players or device observations.
+radius=10 first=False policy=0 seeds=201..400 samples=4830 eligible=698 clearOnly=697 mixed=1 blockedOnly=0 gotBite=55
+radius=10 first=False policy=1 seeds=201..400 samples=4370 eligible=1235 clearOnly=1235 mixed=0 blockedOnly=0 gotBite=88
+radius=10 first=False policy=2 seeds=201..400 samples=1353 eligible=345 clearOnly=345 mixed=0 blockedOnly=0 gotBite=200
+radius=10 first=False policy=3 seeds=201..400 samples=5475 eligible=277 clearOnly=277 mixed=0 blockedOnly=0 gotBite=24
+radius=10 first=True policy=0 seeds=201..400 samples=5430 eligible=517 clearOnly=516 mixed=1 blockedOnly=0 gotBite=31
+radius=10 first=True policy=1 seeds=201..400 samples=4537 eligible=951 clearOnly=951 mixed=0 blockedOnly=0 gotBite=80
+radius=10 first=True policy=2 seeds=201..400 samples=1767 eligible=366 clearOnly=366 mixed=0 blockedOnly=0 gotBite=200
+radius=10 first=True policy=3 seeds=201..400 samples=5671 eligible=157 clearOnly=157 mixed=0 blockedOnly=0 gotBite=16
+
+=== holdout radius 15 ===
+core_sha256=81e992fe1fdfff21d6f5208591207952ac8956e6fee896264f31469436b15767
+Approximate fixed-input samples; not independent players or device observations.
+radius=15 first=False policy=0 seeds=201..400 samples=4830 eligible=987 clearOnly=861 mixed=121 blockedOnly=5 gotBite=55
+radius=15 first=False policy=1 seeds=201..400 samples=4370 eligible=1780 clearOnly=1395 mixed=362 blockedOnly=23 gotBite=88
+radius=15 first=False policy=2 seeds=201..400 samples=1353 eligible=350 clearOnly=292 mixed=58 blockedOnly=0 gotBite=200
+radius=15 first=False policy=3 seeds=201..400 samples=5475 eligible=444 clearOnly=419 mixed=21 blockedOnly=4 gotBite=24
+radius=15 first=True policy=0 seeds=201..400 samples=5430 eligible=779 clearOnly=713 mixed=61 blockedOnly=5 gotBite=31
+radius=15 first=True policy=1 seeds=201..400 samples=4537 eligible=1433 clearOnly=1139 mixed=270 blockedOnly=24 gotBite=80
+radius=15 first=True policy=2 seeds=201..400 samples=1767 eligible=367 clearOnly=323 mixed=44 blockedOnly=0 gotBite=200
+radius=15 first=True policy=3 seeds=201..400 samples=5671 eligible=249 clearOnly=233 mixed=14 blockedOnly=2 gotBite=16
