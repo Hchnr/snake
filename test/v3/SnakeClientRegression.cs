@@ -56,6 +56,7 @@ namespace SnakeClub.Tests.Editor
                 TestSoundEffectFailureIsolation();
                 TestPendingStorageProtection();
                 TestFixedPvePreviewFlow();
+                TestBiteGuardPreviewFlow();
                 TestStrengthPracticeFirstRun();
                 TestStrengthViewSimulationIsolation(false);
                 TestStrengthViewSimulationIsolation(true);
@@ -2672,6 +2673,35 @@ namespace SnakeClub.Tests.Editor
                 if (hadKey) PlayerPrefs.SetString(key, original); else PlayerPrefs.DeleteKey(key);
                 PlayerPrefs.Save();
             }
+        }
+
+        private static void TestBiteGuardPreviewFlow()
+        {
+            var root = new GameObject("Offline bite guard preview flow");
+            try
+            {
+                var app = root.AddComponent<SnakeGameApp>();
+                var api = root.AddComponent<GameApiClient>();
+                api.Configure(new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
+                    experimentalBiteGuard = true, apiUrl = "", serverUrl = "", allowDevLogin = false });
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name) => type.GetMethod(name, flags).Invoke(app, null);
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
+                Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
+                string pendingBefore = PlayerPrefs.GetString("snake.v3.pending", "");
+                Call("StartMain");
+                var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(world != null && world.LocalBiteGuard && world.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules &&
+                    Field("activeRun").GetValue(app) == null && !(bool)Field("online").GetValue(app), "offline main did not start v17");
+                Call("RetryMatch");
+                var retry = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(retry != world && retry.LocalBiteGuard && retry.LastBiteGuardAwardTick == -1 &&
+                    PlayerPrefs.GetString("snake.v3.pending", "") == pendingBefore, "retry did not reset offline guard or created settlement");
+                Debug.Log("PASS Unity offline bite guard preview starts and retries without settlement");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void TestFixedPvePreviewFlow()

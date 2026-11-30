@@ -80,7 +80,7 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
     def tearDown(self):
         self.temp.cleanup()
 
-    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False):
+    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False):
         capture = self.root / 'capture.json'
         output = self.root / ('internal' if include_reference else 'normal')
         command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
@@ -89,6 +89,10 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
             command.append('--include-reference-skins')
         if fixed_pve:
             command.append('--fixed-pve-preview')
+        if strength:
+            command.append('--strength-pve-preview')
+        if guard:
+            command.append('--bite-guard-preview')
         if no_graphics:
             command.append('--no-graphics')
         if graphics:
@@ -106,6 +110,7 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertEqual(result['config']['serverUrl'], '')
         self.assertFalse(result['config']['allowDevLogin'])
         self.assertFalse(result['config']['experimentalFixedPve'])
+        self.assertFalse(result['config']['experimentalBiteGuard'])
         self.assertFalse(result['config']['allowReferenceSkinPreview'])
         self.assertFalse(result['referencePresent'])
         self.assertEqual(result['referenceOptIn'], '0')
@@ -119,6 +124,31 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertEqual(result['config']['serverUrl'], '')
         self.assertFalse(result['config']['allowDevLogin'])
         self.assertFalse(result['referencePresent'])
+
+    def test_strength_preview_does_not_enable_guard_implicitly(self):
+        result = self.build(strength=True)
+        self.assertTrue(result['config']['experimentalStrengthPve'])
+        self.assertFalse(result['config']['experimentalBiteGuard'])
+
+    def test_guard_preview_requires_explicit_offline_strength_mode(self):
+        result = self.build(strength=True, guard=True)
+        config = result['config']
+        self.assertTrue(config['experimentalFixedPve'])
+        self.assertTrue(config['experimentalStrengthPve'])
+        self.assertTrue(config['experimentalBiteGuard'])
+        self.assertFalse(config['experimentalFixedPveServer'])
+        self.assertFalse(config['experimentalLocalStrengthPveServer'])
+        self.assertFalse(config['allowDevLogin'])
+        self.assertEqual(config['serverUrl'], '')
+        self.assertEqual(config['apiUrl'], '')
+
+    def test_guard_without_strength_is_rejected_before_build(self):
+        command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
+                   '--appid', 'test-appid', '--output', str(self.root / 'bad'), '--bite-guard-preview']
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('--bite-guard-preview requires --strength-pve-preview', result.stderr)
+        self.assertFalse((self.root / 'bad').exists())
 
     def test_reference_art_requires_explicit_internal_opt_in(self):
         result = self.build(include_reference=True)
