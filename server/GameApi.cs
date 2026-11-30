@@ -21,12 +21,11 @@ sealed class GameApi
     private static readonly TimeSpan China = TimeSpan.FromHours(8);
     private static readonly HttpClient Http = new();
 
-    // An unrecognised value must never silently disable production safeguards.
-    // An absent variable retains the documented local-development default.
+    // A missing or unrecognised value must never disable production safeguards.
     internal static bool IsProductionEnvironment()
     {
         string? value = Environment.GetEnvironmentVariable("SNAKE_ENV");
-        if (value == null || string.Equals(value, "development", StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.Equals(value, "development", StringComparison.OrdinalIgnoreCase)) return false;
         if (string.Equals(value, "production", StringComparison.OrdinalIgnoreCase)) return true;
         throw new InvalidOperationException("SNAKE_ENV must be development or production, without surrounding whitespace.");
     }

@@ -123,7 +123,7 @@ WebGL 指纹和客户端回放检查需要 Chrome，可用 `SNAKE_CHROME` 指定
 
 ```sh
 # 仅供本机开发，启用回环地址上的设备登录
-SNAKE_PORT=2568 SNAKE_DEV_AUTH=1 npm run server:v3
+SNAKE_ENV=development SNAKE_PORT=2568 SNAKE_DEV_AUTH=1 npm run server:v3
 ```
 
 开发服务将状态写入忽略版本管理的 `server/data/v0.0.3.json`。可用 `SNAKE_HOST`、`SNAKE_PORT` 和 `SNAKE_DATA_FILE` 修改监听地址、端口和数据文件。`SNAKE_SESSION_KEY` 应为仅在服务端配置的稳定随机密钥；不设置时每次重启随机生成，旧会话和未提交的对局凭证会失效。`SNAKE_ALLOWED_ORIGINS` 是逗号分隔的浏览器允许来源，默认只包含本机 8082 端口。开发登录仅允许回环地址，不能用于手机或公开环境。
@@ -131,7 +131,7 @@ SNAKE_PORT=2568 SNAKE_DEV_AUTH=1 npm run server:v3
 需要在本机验证 SQLite 时，可指定一个新的数据库文件；首次创建时会在事务中一次性导入 `SNAKE_DATA_FILE` 指向的现有 JSON（若存在），原文件不被修改。应先备份并在副本上验证迁移，创建后再改 JSON 不会重新导入：
 
 ```sh
-SNAKE_PORT=2568 SNAKE_DEV_AUTH=1 SNAKE_SQLITE_FILE=server/data/snake.sqlite npm run server:v3
+SNAKE_ENV=development SNAKE_PORT=2568 SNAKE_DEV_AUTH=1 SNAKE_SQLITE_FILE=server/data/snake.sqlite npm run server:v3
 ```
 
 ### 背景音乐素材
@@ -152,7 +152,7 @@ python3 scripts/backup-sqlite.py /path/to/game.sqlite /secure/backups/game-2026-
 python3 scripts/backup-sqlite.py /secure/backups/game-2026-11-17.sqlite /safe/restore/game.sqlite
 ```
 
-`SNAKE_RATE_LIMIT_PER_MIN` 可设置单进程、按直接连接 IP 的每分钟请求上限，`/health` 除外；反向代理环境需另外设计可信来源与全局限流。`SNAKE_ENV` 未设置时为开发环境；显式设置时只接受 `development` 或 `production`（不区分大小写，不允许首尾空格），其他值会拒绝启动，避免意外关闭生产保护。`SNAKE_ENV=production` 要求指定 SQLite、至少 32 字符的稳定 `SNAKE_SESSION_KEY`，以及非空的 `SNAKE_DOUYIN_APPID` 和 `SNAKE_DOUYIN_SECRET`，并禁止开发登录和开发广告模拟；缺少抖音配置时服务会在打开存储前拒绝启动。应通过部署环境的密钥管理提供密钥，切勿放入客户端或仓库。启动检查只能确认字段非空，不能验证配置正确或平台可用，也不代表服务已具备生产部署条件；升级已有部署前须先确认所需配置已就位。
+`SNAKE_RATE_LIMIT_PER_MIN` 可设置单进程、按直接连接 IP 的每分钟请求上限，`/health` 除外；反向代理环境需另外设计可信来源与全局限流。启动服务必须显式设置 `SNAKE_ENV=development` 或 `SNAKE_ENV=production`（不区分大小写，不允许首尾空格）；缺失或其他值会拒绝启动，避免意外关闭生产保护。`SNAKE_ENV=production` 要求指定 SQLite、至少 32 字符的稳定 `SNAKE_SESSION_KEY`，以及非空的 `SNAKE_DOUYIN_APPID` 和 `SNAKE_DOUYIN_SECRET`，并禁止开发登录和开发广告模拟；缺少抖音配置时服务会在打开存储前拒绝启动。应通过部署环境的密钥管理提供密钥，切勿放入客户端或仓库。启动检查只能确认字段非空，不能验证配置正确或平台可用，也不代表服务已具备生产部署条件；升级已有部署前须先确认所需配置已就位。
 
 普通 PvE 当前仅凭客户端上报的时长和操作次数结算，不能证明对局真实。因此生产模式暂不签发新的普通 PvE 对局，也不结算未完成的旧普通 PvE 对局；已完成的对局仍可凭原凭证查询回执。客户端会退回无账号奖励的练习，已操作并完成练习的账号可在当前客户端会话中进入每日挑战；练习不会改变服务端进度，切换账号不继承该入口状态。每日挑战通过服务端回放验证后才记录正式进度。开发环境保留原有联调用途。只有完成规则版本化、可信回放和目标平台验证后才可重新开放正式奖励；这一保护不代表其他功能已满足发布要求。
 

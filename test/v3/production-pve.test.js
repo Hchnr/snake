@@ -55,9 +55,11 @@ test('invalid environment values cannot silently disable production protections'
     const base = { ...process.env, SNAKE_HOST: '127.0.0.1', SNAKE_PORT: '0', SNAKE_SESSION_KEY: key,
       SNAKE_SQLITE_FILE: database, SNAKE_DATA_FILE: path.join(temp, 'legacy.json'), SNAKE_DEV_AUTH: '0', SNAKE_DEV_ADS: '0',
       SNAKE_DOUYIN_APPID: 'test-app-id', SNAKE_DOUYIN_SECRET: 'test-app-secret' };
-    for (const value of ['prod', 'production ', ' production', '', '   ', 'testing']) {
+    for (const value of [undefined, 'prod', 'production ', ' production', '', '   ', 'testing']) {
+      const env = { ...base, SNAKE_ENV: value };
+      if (value === undefined) delete env.SNAKE_ENV;
       const result = spawnSync('dotnet', [serverDll], { cwd: root, encoding: 'utf8', timeout: 15000,
-        env: { ...base, SNAKE_ENV: value } });
+        env });
       assert.equal(result.error, undefined, 'invalid-environment check did not finish');
       assert.notEqual(result.status, 0, 'invalid environment started successfully');
       assert.match((result.stdout || '') + (result.stderr || ''), /SNAKE_ENV must be development or production/);
