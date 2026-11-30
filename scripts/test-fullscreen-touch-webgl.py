@@ -26,6 +26,9 @@ Set SNAKE_TOUCH_TIMER_SCREENSHOT to inspect a display-only five-second timer.
 Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
+Set SNAKE_TOUCH_MULTI_OPENING=1 with SNAKE_GROWTH_CAPTURE_DIR to check growth
+and shrink in the isolated multi-opening scene; growth is injected.
+Set SNAKE_TOUCH_BOUNDARY_SCREENSHOT to capture a fixed position near the rail.
 Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
 Set SNAKE_TOUCH_RETRY_WAIT=1 alongside it to test waiting after the retry button.
 Set SNAKE_TOUCH_SHARE_LAYOUT=1 alongside it to inspect synthetic share feedback.
@@ -91,6 +94,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+    if os.environ.get('SNAKE_TOUCH_BOUNDARY_SCREENSHOT') and os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
+        sys.exit('Choose either boundary or growth fixture.')
+    if os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1':
+        if not os.environ.get('SNAKE_GROWTH_CAPTURE_DIR') or os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') == '1':
+            sys.exit('Multi-opening growth fixture requires SNAKE_GROWTH_CAPTURE_DIR and cannot combine with local growth.')
+        config['experimentalMultiOpening'] = True
     if os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') == '1':
         if not os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
             sys.exit('Local growth layout fixture requires SNAKE_TOUCH_COACHING_SCREENSHOT.')
@@ -381,6 +390,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
     shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    if os.environ.get('SNAKE_TOUCH_BOUNDARY_SCREENSHOT'):
+        shield_override += '''            var boundaryFighters = (PveFixedFighter[])fixedPve.Fighters;
+            boundaryFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, PveFixedMotion.Edge - 5000, 0, 16)) { shieldTicks = 100000 };
+            for (int i = 1; i < boundaryFighters.Length; i++) boundaryFighters[i].alive = false;
+            Debug.Log("SNAKE_TOUCH_BOUNDARY_FIXTURE");
+'''
     if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
         shield_override += '''            var diagnosticThreatFighters = (PveFixedFighter[])fixedPve.Fighters;
             diagnosticThreatFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
@@ -418,6 +433,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             shield_override += '''            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 700, fixedPve.Fighters[0].motion.Y + 500), 0));
             diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 700, fixedPve.Fighters[0].motion.Y - 500), 0));
 '''
+    if os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1':
+        shield_override += '''            if (!fixedPve.LocalMultiOpening) throw new InvalidOperationException("Expected multi-opening candidate");
+            Debug.Log("SNAKE_TOUCH_MULTI_OPENING_OK");
+'''
     after = shield_override + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
@@ -448,7 +467,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                 runInputs.Add(heading);''')
     if os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 40) { fixedPve.Fighters[0].motion.Grow(32); Debug.Log("SNAKE_TOUCH_GROWN"); }
-                if (fixedPve.Tick == 1 || fixedPve.Tick == 100) Debug.Log("SNAKE_TOUCH_GROWTH_ZOOM " + fixedPve.Tick + " " + Camera.main.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
+                if (fixedPve.Tick == 200) {
+                    var body = fixedPve.Fighters[0].motion; int beforeShrink = body.Length;
+                    int removed = body.RemoveBodySegments(1, 32);
+                    if (removed != 32 || body.Length != beforeShrink - 32) throw new InvalidOperationException("Shrink fixture did not remove 32 segments");
+                    Debug.Log("SNAKE_TOUCH_SHRUNK");
+                }
+                if (fixedPve.Tick == 1 || fixedPve.Tick == 100 || fixedPve.Tick == 280) Debug.Log("SNAKE_TOUCH_GROWTH_ZOOM " + fixedPve.Tick + " " + Camera.main.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
                 runInputs.Add(heading);''')
     if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 1)
