@@ -1,0 +1,26 @@
+core_sha256=0c73acb530c214acb9665506086f7deb19310681c1eb26706b1a4e812b5bb52c seeds=501..600
+Complete rounds; scripted input only; tick rate 20/s; not human or device evidence.
+rules=v16 first=True policy=straight games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=8 firstBiteMedianTicks=125.0 noBiteDeaths=0 dead15=0 deadEnd=0 wins=0 ties=1 biteSteps=12 eaten=31 lost=14
+rules=v16 first=True policy=fruit games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=47 firstBiteMedianTicks=112 noBiteDeaths=2 dead15=0 deadEnd=5 wins=66 ties=0 biteSteps=122 eaten=335 lost=401
+rules=v16 first=True policy=tail games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=100 firstBiteMedianTicks=87.5 noBiteDeaths=0 dead15=0 deadEnd=3 wins=95 ties=0 biteSteps=3439 eaten=5846 lost=394
+rules=v16 first=True policy=boost games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=8 firstBiteMedianTicks=91.0 noBiteDeaths=0 dead15=0 deadEnd=0 wins=0 ties=0 biteSteps=8 eaten=24 lost=0
+rules=v16 first=False policy=straight games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=17 firstBiteMedianTicks=62 noBiteDeaths=0 dead15=0 deadEnd=0 wins=0 ties=1 biteSteps=28 eaten=71 lost=17
+rules=v16 first=False policy=fruit games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=52 firstBiteMedianTicks=111.0 noBiteDeaths=2 dead15=0 deadEnd=7 wins=73 ties=0 biteSteps=150 eaten=395 lost=659
+rules=v16 first=False policy=tail games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=100 firstBiteMedianTicks=69.5 noBiteDeaths=0 dead15=0 deadEnd=7 wins=93 ties=0 biteSteps=4131 eaten=6920 lost=231
+rules=v16 first=False policy=boost games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=12 firstBiteMedianTicks=85.5 noBiteDeaths=0 dead15=0 deadEnd=0 wins=0 ties=2 biteSteps=14 eaten=42 lost=1
+rules=multi-growth-l1 first=True policy=straight games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=24 firstBiteMedianTicks=88.5 noBiteDeaths=0 dead15=0 deadEnd=0 wins=1 ties=1 biteSteps=59 eaten=147 lost=0
+rules=multi-growth-l1 first=True policy=fruit games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=55 firstBiteMedianTicks=158 noBiteDeaths=3 dead15=0 deadEnd=5 wins=67 ties=0 biteSteps=146 eaten=398 lost=370
+rules=multi-growth-l1 first=True policy=tail games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=100 firstBiteMedianTicks=85.0 noBiteDeaths=0 dead15=0 deadEnd=3 wins=94 ties=0 biteSteps=3386 eaten=5618 lost=429
+rules=multi-growth-l1 first=True policy=boost games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=7 firstBiteMedianTicks=89 noBiteDeaths=0 dead15=0 deadEnd=0 wins=0 ties=0 biteSteps=10 eaten=21 lost=0
+rules=multi-growth-l1 first=False policy=straight games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=54 firstBiteMedianTicks=60.0 noBiteDeaths=0 dead15=0 deadEnd=0 wins=1 ties=0 biteSteps=121 eaten=290 lost=0
+rules=multi-growth-l1 first=False policy=fruit games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=59 firstBiteMedianTicks=162 noBiteDeaths=4 dead15=0 deadEnd=6 wins=76 ties=0 biteSteps=164 eaten=445 lost=614
+rules=multi-growth-l1 first=False policy=tail games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=100 firstBiteMedianTicks=68.0 noBiteDeaths=0 dead15=0 deadEnd=4 wins=96 ties=0 biteSteps=4244 eaten=6931 lost=512
+rules=multi-growth-l1 first=False policy=boost games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=11 firstBiteMedianTicks=73 noBiteDeaths=0 dead15=0 deadEnd=0 wins=0 ties=0 biteSteps=15 eaten=38 lost=0
+rules=multi-growth-l41 first=True policy=straight games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=24 firstBiteMedianTicks=88.5 noBiteDeaths=0 dead15=0 deadEnd=0 wins=1 ties=1 biteSteps=59 eaten=147 lost=2
+rules=multi-growth-l41 first=True policy=fruit games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=54 firstBiteMedianTicks=156.0 noBiteDeaths=2 dead15=0 deadEnd=3 wins=76 ties=0 biteSteps=134 eaten=363 lost=220
+rules=multi-growth-l41 first=True policy=tail games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=100 firstBiteMedianTicks=85.0 noBiteDeaths=0 dead15=0 deadEnd=3 wins=94 ties=0 biteSteps=3297 eaten=5434 lost=268
+rules=multi-growth-l41 first=True policy=boost games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=7 firstBiteMedianTicks=89 noBiteDeaths=0 dead15=0 deadEnd=0 wins=0 ties=0 biteSteps=10 eaten=21 lost=0
+rules=multi-growth-l41 first=False policy=straight games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=54 firstBiteMedianTicks=60.0 noBiteDeaths=0 dead15=0 deadEnd=0 wins=1 ties=0 biteSteps=121 eaten=290 lost=2
+rules=multi-growth-l41 first=False policy=fruit games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=59 firstBiteMedianTicks=162 noBiteDeaths=2 dead15=0 deadEnd=3 wins=84 ties=0 biteSteps=166 eaten=454 lost=312
+rules=multi-growth-l41 first=False policy=tail games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=100 firstBiteMedianTicks=68.0 noBiteDeaths=0 dead15=0 deadEnd=1 wins=99 ties=0 biteSteps=4179 eaten=6798 lost=150
+rules=multi-growth-l41 first=False policy=boost games=100 fruitGames=100 firstFruitMedianTicks=3.0 biteGames=11 firstBiteMedianTicks=73 noBiteDeaths=0 dead15=0 deadEnd=0 wins=0 ties=0 biteSteps=15 eaten=38 lost=0

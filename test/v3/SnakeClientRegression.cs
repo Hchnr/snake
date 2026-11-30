@@ -342,6 +342,13 @@ namespace SnakeClub.Tests.Editor
                 screen.SetState(fresh, null, "", false, true, true, 0, 0, false, false, friendChallenge: true, strengthPvePreview: true);
                 Require(FindText("Primary label").text.Contains("吞食") && FindText("Primary hint").text.Contains("不计奖励"),
                     "strength entry did not explain its practice status");
+                screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, localGrowthPreview: true, multiOpeningPreview: true);
+                Require(FindText("Primary hint").text == "四向开局 · 本机成长 · 不计奖励", "combined preview was not identified on home");
+                screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, localGrowthPreview: true);
+                Require(FindText("Primary hint").text == "本机成长试玩 · 不计奖励", "local growth preview was not identified on home");
+                screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, multiOpeningPreview: true);
+                Require(FindText("Primary hint").text == "四向开局试玩 · 不计奖励", "multi-opening preview was not identified on home");
+                screen.SetState(fresh, null, "", false, true, true, 0, 0, false, false, friendChallenge: true, strengthPvePreview: true);
                 Require(FindText("Cave progress").text.Contains("旧版账号对局"),
                     "skin unlock incorrectly implied strength practice awards account progression");
                 Require(FindText("Result outcome").text == "撞上对手轨迹，被淘汰" && FindText("Result details").text == "成绩已验证 · 金币 +35",
