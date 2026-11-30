@@ -73,6 +73,12 @@ if (args.Length == 1 && args[0] == "strength-current-matches-vector")
     return;
 }
 
+if (args.Length == 1 && args[0] == "strength-bite-guard-vector")
+{
+    Console.WriteLine(SnakeClub.Tests.BiteGuardVector.Compute());
+    return;
+}
+
 if (args.Length == 1 && args[0] == "strength-opening-fruit-vector")
 {
     Console.WriteLine(SnakeClub.Tests.OpeningFruitVector.Compute());
