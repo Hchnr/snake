@@ -185,11 +185,11 @@ namespace SnakeClub.Tests.Editor
                 Text HomeText(string name) => (Text)typeof(HomeScreen).GetField(name, homeFlags).GetValue(screen);
                 screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false, accountServiceAvailable: false);
                 Require(HomeText("level").text == "试玩模式" && HomeText("coins").text == "不计奖励" &&
-                    HomeText("caveTileSubtitle").text == "试玩暂不开放" && HomeText("caveText").text == "离线试玩 · 不计账号奖励" &&
+                    HomeText("caveTileSubtitle").text == "试玩暂不开放" && HomeText("moreTileSubtitle").text == "旧版玩法" && HomeText("caveText").text == "离线试玩 · 不计账号奖励" &&
                     !FindButton("Reconnect").gameObject.activeSelf, "offline-only home promised unavailable account progress");
                 screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false, accountServiceAvailable: true);
                 Require(HomeText("level").text.StartsWith("等级 ") && HomeText("coins").text.StartsWith("金币") &&
-                    HomeText("caveTileSubtitle").text == "派遣后离线探索" && FindButton("Reconnect").gameObject.activeSelf,
+                    HomeText("caveTileSubtitle").text == "派遣后离线探索" && HomeText("moreTileSubtitle").text == "排行 · 天赋" && FindButton("Reconnect").gameObject.activeSelf,
                     "configured account service lost its reconnect or normal home state");
                 screen.SetState(new PlayerProgress(), null, "", false, true, true, 0, 4, true, false, accountServiceAvailable: true);
                 Require(!FindButton("Reconnect").gameObject.activeSelf, "connected account showed reconnect");
@@ -2774,6 +2774,13 @@ namespace SnakeClub.Tests.Editor
                 Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
                 Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
                 string pendingBefore = PlayerPrefs.GetString("snake.v3.pending", "");
+                Call("OpenBoard");
+                Require((string)Field("frontPage").GetValue(app) == "leaderboard" && (string)Field("frontNotice").GetValue(app) == "试玩版暂不开放排行榜", "offline-only board advertised unavailable connection");
+                api.Configure(new GameConfiguration { apiUrl = "https://example.invalid", serverUrl = "", allowDevLogin = false });
+                Call("OpenBoard");
+                Require((string)Field("frontNotice").GetValue(app) == "连接后可查看真人排行", "configured disconnected board lost reconnect guidance");
+                api.Configure(new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
+                    experimentalBiteGuard = true, apiUrl = "", serverUrl = "", allowDevLogin = false });
                 Call("StartMain");
                 var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(world != null && world.LocalBiteGuard && world.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules &&

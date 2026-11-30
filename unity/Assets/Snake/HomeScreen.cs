@@ -20,7 +20,7 @@ namespace SnakeClub
         private Text skinPreviewModeText, skinPreviewNotice;
         private bool skinArenaMode;
         public bool ArenaPreview => skinArenaMode;
-        private Text level, coins, notice, primaryText, primaryHint, caveText, caveTileSubtitle, soundText;
+        private Text level, coins, notice, primaryText, primaryHint, caveText, caveTileSubtitle, moreTileSubtitle, soundText;
         private Text skinName, skinDescription, skinActionText, skinNotice, skinTrialText;
         private Text resultTitle, resultStats, resultHighlight, resultOutcome, resultDetails, resultAdText, settingsSound, settingsEffects, settingsHaptics, settingsMusic, settingsMusicVolume, settingsEffectsVolume, settingsTutorial, settingsView;
         private readonly Image[] skinCards = new Image[SkinCatalog.All.Length];
@@ -108,7 +108,7 @@ namespace SnakeClub
 
             Tile("装扮", "角色与皮肤", 80, () => onSkins?.Invoke(), new Color(.30f, .39f, .72f, .94f));
             caveTileSubtitle = Tile("探洞", "派遣后离线探索", 390, () => onCaves?.Invoke(), new Color(.14f, .50f, .51f, .94f));
-            Tile("更多", "排行 · 天赋", 700, () => onMore?.Invoke(), new Color(.43f, .33f, .61f, .94f));
+            moreTileSubtitle = Tile("更多", "排行 · 天赋", 700, () => onMore?.Invoke(), new Color(.43f, .33f, .61f, .94f));
 
             Panel("Progress panel", layout, new Rect(95, 1640, 890, 120), new Color(.025f, .10f, .16f, .84f));
             caveText = MakeText("Cave progress", layout, new Rect(125, 1653, 830, 55), "派灵蛇去梦游探洞", 25, Color.white, TextAnchor.MiddleCenter);
@@ -174,6 +174,7 @@ namespace SnakeClub
             Set(level, accountServiceAvailable ? "等级 " + Progression.Level(profile.experience) : "试玩模式");
             Set(coins, accountServiceAvailable ? "金币  " + profile.coins : "不计奖励");
             Set(caveTileSubtitle, accountServiceAvailable ? "派遣后离线探索" : "试玩暂不开放");
+            Set(moreTileSubtitle, accountServiceAvailable ? "排行 · 天赋" : "旧版玩法");
             Set(primaryText, busy ? "正在准备…" : strengthPvePreview ? "开始吞食" : friendChallenge ? (tutorialReady ? "接受好友挑战" : "先完成新手练习") : "开始围猎");
             Set(primaryHint, strengthServerPreview ? "本机成长实验 · 不计奖励和排行" : strengthPvePreview ? "强弱吞食试玩 · 不计奖励和排行" : fixedPvePreview ? "整数规则试玩 · 不计奖励和排行" : !connected ? "离线练习 · 不计排行榜" : !tutorialReady ? (friendChallenge ? "新手练习后可应战好友" : "新手练习 · 学会围猎") : friendChallenge ? friendDate + " · " + friendRules + " · 好友 " + friendScore + " 分" : "今日挑战 · 同图 60 秒");
             Set(caveText, !accountServiceAvailable ? "离线试玩 · 不计账号奖励" : connected && !profile.ownedSkins.Contains(1) && profile.completedMatches < 2 ?

@@ -25,6 +25,7 @@ SNAKE_TOUCH_BITE_GUARD=1 alongside it to exercise the offline v17 guard.
 Set SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT for a controlled two-attacker hit.
 Set SNAKE_TOUCH_MUSIC_DUCK=1 alongside it to inspect real damage ducking.
 Set SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT to inspect offline account messaging.
+Set SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT to inspect offline practice and ranking.
 Set SNAKE_TOUCH_STYLE_AUDIT=1 to check label style reuse during IMGUI drawing.
 """
 from functools import partial
@@ -111,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '        private readonly MusicDucking musicDucking = new MusicDucking();'
         feedback = inject_once(feedback, before, before + '\n        internal float DiagnosticDucking => musicDucking.Gain;')
         feedback_path.write_text(feedback)
-    if os.environ.get('SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT'):
+    if os.environ.get('SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT'):
         home_path = project / 'Assets/Snake/HomeScreen.cs'
         home = home_path.read_text()
         before = '            if (reconnect.gameObject.activeSelf != showReconnect) reconnect.gameObject.SetActive(showReconnect);'
@@ -121,6 +122,18 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         front = front_path.read_text()
         before = '                Label(new Rect(150, 650, 780, 170), offline, 35, Color.white, TextAnchor.MiddleCenter, true);'
         after = '                if (!AccountServiceAvailable && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_CAVES " + offline.Replace("\\n", " | "));\n' + before
+        front_path.write_text(inject_once(front, before, after))
+    if os.environ.get('SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT'):
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '            if (Button(new Rect(130, 570, 820, 140), dailyLabel, new Color(.20f, .38f, .69f))) RequestDaily();'
+        after = '            if (!api.Connected && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_MORE " + dailyLabel);\n' + before
+        front = inject_once(front, before, after)
+        before = '            Panel(new Rect(80, 315, 920, 1110), new Color(.025f, .08f, .14f, .94f));'
+        after = '            if (!AccountServiceAvailable && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_BOARD " + frontNotice);\n' + before
+        front = inject_once(front, before, after)
+        before = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); return; }'
+        after = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); Debug.Log("SNAKE_TOUCH_OFFLINE_DAILY practice=" + (daily != null && activeRun == null) + " | " + resultNote); return; }'
         front_path.write_text(inject_once(front, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()

@@ -728,9 +728,11 @@ namespace SnakeClub
 
         private void DrawMore()
         {
-            FrontHeader("更多玩法", "成长、挑战与排行");
+            FrontHeader("更多玩法", api.Connected ? "成长、挑战与排行" : "离线练习 · 不计账号奖励或排行");
             if (Button(new Rect(130, 390, 820, 140), api.Config.StrengthPveServerPreview ? "强弱吞食  ·  成长实验" : api.Config.StrengthRulesPreview ? "强弱吞食  ·  玩家优势" : "旧版围猎  ·  属性生效", new Color(.10f, .55f, .46f))) RequestPve();
-            if (Button(new Rect(130, 570, 820, 140), (!string.IsNullOrEmpty(friendDate) && friendDate == api.Date ? "旧版好友挑战  ·  60 秒" : "旧版每日挑战  ·  60 秒"), new Color(.20f, .38f, .69f))) RequestDaily();
+            string dailyLabel = !api.Connected ? "旧版每日练习  ·  60 秒" :
+                !string.IsNullOrEmpty(friendDate) && friendDate == api.Date ? "旧版好友挑战  ·  60 秒" : "旧版每日挑战  ·  60 秒";
+            if (Button(new Rect(130, 570, 820, 140), dailyLabel, new Color(.20f, .38f, .69f))) RequestDaily();
             if (Button(new Rect(130, 750, 820, 140), "旧版每日排行榜", new Color(.34f, .31f, .62f))) OpenBoard();
             if (Button(new Rect(130, 930, 820, 140), "灵蛇天赋", new Color(.30f, .30f, .56f))) frontPage = "talents";
             int completed = DepthChallenge.CompletedMatches(CurrentProfile);
@@ -905,7 +907,7 @@ namespace SnakeClub
         {
             frontPage = "leaderboard"; board = null;
             int generation = ++boardGeneration;
-            if (!api.Connected) { frontNotice = "连接后可查看真人排行"; return; }
+            if (!api.Connected) { frontNotice = AccountServiceAvailable ? "连接后可查看真人排行" : "试玩版暂不开放排行榜"; return; }
             api.Get("challenge/leaderboard?rules=" + DailyMatch.RulesVersion, reply =>
             {
                 if (frontPage != "leaderboard" || generation != boardGeneration) return;
@@ -917,7 +919,7 @@ namespace SnakeClub
 
         private void DrawLeaderboard()
         {
-            FrontHeader("每日挑战榜", board == null ? "真实玩家 · 统一规则 · 成绩经回放验证" : board.date + " · " + DailyMatch.RulesVersion + " · 真实玩家");
+            FrontHeader("每日挑战榜", !AccountServiceAvailable ? "试玩版暂不开放排行榜" : board == null ? "真实玩家 · 统一规则 · 成绩经回放验证" : board.date + " · " + DailyMatch.RulesVersion + " · 真实玩家");
             Panel(new Rect(80, 315, 920, 1110), new Color(.025f, .08f, .14f, .94f));
             if (board == null) Label(new Rect(120, 600, 840, 100), string.IsNullOrEmpty(frontNotice) ? "正在加载…" : frontNotice, 31, Color.white, TextAnchor.MiddleCenter);
             else
@@ -933,7 +935,7 @@ namespace SnakeClub
                     Label(new Rect(700, 470 + i * 102, 180, 70), row.score.ToString(), 30, Color.white, TextAnchor.MiddleRight, true);
                 }
             }
-            if (SmallButton(new Rect(190, 1490, 700, 105), "挑战好友", new Color(.17f, .40f, .65f), 29))
+            if (AccountServiceAvailable && SmallButton(new Rect(190, 1490, 700, 105), "挑战好友", new Color(.17f, .40f, .65f), 29))
                 frontNotice = "请在已验证的每日挑战结果页分享";
             Label(new Rect(120, 1610, 840, 65), frontNotice, 22, new Color(.75f, .88f, .88f), TextAnchor.MiddleCenter);
         }

@@ -85,6 +85,26 @@ async function main() {
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `for (const type of ['touchstart','touchend','touchcancel']) document.addEventListener(type, e => console.log('SNAKE_TOUCH_DOM ' + type + ' ' + [...e.changedTouches].map(t => t.identifier).join(',') + ' ' + [...e.touches].map(t => t.identifier).join(',')), true);` });
   await call('Page.navigate', { url: process.argv[3] });
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HOME'), 'Unity home', 50000);
+  if (process.env.SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT) {
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_HOME 试玩模式 | 不计奖励')), 'offline-only home');
+    await delay(300); await tap(425, 755);
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_MORE 旧版每日练习  ·  60 秒')), 'offline daily practice label');
+    const moreShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT, Buffer.from(moreShot.data, 'base64'));
+    await tap(270, 410);
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_BOARD 试玩版暂不开放排行榜')), 'offline ranking explanation');
+    const boardShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT + '.board.png', Buffer.from(boardShot.data, 'base64'));
+    let actionIndex = events.length;
+    await tap(75, 70);
+    await waitFor(() => hasSince(actionIndex, 'SNAKE_TOUCH_OFFLINE_HOME 试玩模式 | 不计奖励'), 'return to offline home');
+    actionIndex = events.length; await tap(425, 755);
+    await waitFor(() => hasSince(actionIndex, 'SNAKE_TOUCH_OFFLINE_MORE 旧版每日练习  ·  60 秒'), 'return to offline more');
+    actionIndex = events.length; await tap(270, 320);
+    await waitFor(() => hasSince(actionIndex, 'SNAKE_TOUCH_OFFLINE_DAILY practice=True | 离线练习不计账号奖励'), 'actual offline daily practice');
+    console.log('PASS offline daily practice starts without a signed run; unavailable ranking is clearly labelled');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT) {
     await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_HOME 试玩模式 | 不计奖励 | 试玩暂不开放 | 离线试玩 · 不计账号奖励 | reconnect=False')), 'offline-only home');
     const homeShot = await call('Page.captureScreenshot', { format: 'png' });
