@@ -21,12 +21,22 @@ sealed class GameApi
     private static readonly TimeSpan China = TimeSpan.FromHours(8);
     private static readonly HttpClient Http = new();
 
+    // An unrecognised value must never silently disable production safeguards.
+    // An absent variable retains the documented local-development default.
+    internal static bool IsProductionEnvironment()
+    {
+        string? value = Environment.GetEnvironmentVariable("SNAKE_ENV");
+        if (value == null || string.Equals(value, "development", StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.Equals(value, "production", StringComparison.OrdinalIgnoreCase)) return true;
+        throw new InvalidOperationException("SNAKE_ENV must be development or production, without surrounding whitespace.");
+    }
+
     private GameApi(string root)
     {
         path = Environment.GetEnvironmentVariable("SNAKE_DATA_FILE") ?? Path.Combine(root, "data", "v0.0.3.json");
         string? key = Environment.GetEnvironmentVariable("SNAKE_SESSION_KEY");
         string? database = Environment.GetEnvironmentVariable("SNAKE_SQLITE_FILE");
-        production = string.Equals(Environment.GetEnvironmentVariable("SNAKE_ENV"), "production", StringComparison.OrdinalIgnoreCase);
+        production = IsProductionEnvironment();
         if (production && (string.IsNullOrWhiteSpace(database) || string.IsNullOrWhiteSpace(key) || key.Length < 32))
             throw new InvalidOperationException("Production requires SNAKE_SQLITE_FILE and a stable SNAKE_SESSION_KEY of at least 32 characters.");
         if (production && (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SNAKE_DOUYIN_APPID")) ||

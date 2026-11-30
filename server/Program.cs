@@ -8,7 +8,7 @@ using SnakeClub.Core;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.IncludeFields = true);
-bool production = string.Equals(Environment.GetEnvironmentVariable("SNAKE_ENV"), "production", StringComparison.OrdinalIgnoreCase);
+bool production = GameApi.IsProductionEnvironment();
 // Bound request bodies before JSON binding allocates them. Experimental local
 // endpoints retain their existing development behavior; public proxies should
 // enforce their own limits as well.

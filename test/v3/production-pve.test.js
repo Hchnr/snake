@@ -48,6 +48,26 @@ function chunkedStatus(endpoint, body) {
   });
 }
 
+test('invalid environment values cannot silently disable production protections', () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-environment-config-'));
+  try {
+    const database = path.join(temp, 'state.sqlite');
+    const base = { ...process.env, SNAKE_HOST: '127.0.0.1', SNAKE_PORT: '0', SNAKE_SESSION_KEY: key,
+      SNAKE_SQLITE_FILE: database, SNAKE_DATA_FILE: path.join(temp, 'legacy.json'), SNAKE_DEV_AUTH: '0', SNAKE_DEV_ADS: '0',
+      SNAKE_DOUYIN_APPID: 'test-app-id', SNAKE_DOUYIN_SECRET: 'test-app-secret' };
+    for (const value of ['prod', 'production ', ' production', '', '   ', 'testing']) {
+      const result = spawnSync('dotnet', [serverDll], { cwd: root, encoding: 'utf8', timeout: 15000,
+        env: { ...base, SNAKE_ENV: value } });
+      assert.equal(result.error, undefined, 'invalid-environment check did not finish');
+      assert.notEqual(result.status, 0, 'invalid environment started successfully');
+      assert.match((result.stdout || '') + (result.stderr || ''), /SNAKE_ENV must be development or production/);
+      assert.ok(!fs.existsSync(database), 'invalid environment opened storage');
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test('production refuses missing Douyin login configuration before opening storage', () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-production-auth-config-'));
   try {
@@ -86,7 +106,7 @@ test('production disables development rooms and unverified PvE while preserving 
       const socket = net.createServer(); socket.once('error', reject);
       socket.listen(0, '127.0.0.1', () => { const value = socket.address().port; socket.close(() => resolve(value)); });
     });
-    const env = { ...process.env, SNAKE_ENV: 'production', SNAKE_HOST: '127.0.0.1', SNAKE_PORT: String(port), SNAKE_SESSION_KEY: key,
+    const env = { ...process.env, SNAKE_ENV: 'PRODUCTION', SNAKE_HOST: '127.0.0.1', SNAKE_PORT: String(port), SNAKE_SESSION_KEY: key,
       SNAKE_DATA_FILE: fixture, SNAKE_SQLITE_FILE: path.join(temp, 'state.sqlite'), SNAKE_DEV_AUTH: '0', SNAKE_DEV_ADS: '0', SNAKE_FIXED_PVE_EVAL: '1', SNAKE_STRENGTH_EVAL: '1', SNAKE_LOCAL_STRENGTH_EVAL: '1', SNAKE_RATE_LIMIT_PER_MIN: '10000', SNAKE_DOUYIN_APPID: 'test-app-id', SNAKE_DOUYIN_SECRET: 'test-app-secret' };
     child = spawn('dotnet', [serverDll], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = ''; child.stdout.on('data', chunk => output += chunk); child.stderr.on('data', chunk => output += chunk);
