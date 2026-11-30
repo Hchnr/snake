@@ -100,7 +100,7 @@ pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
     def test_multi_opening_requires_isolation(self):
         base = [sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl', '--output', str(self.root / 'out'), '--multi-opening-preview']
         for extra in ([], ['--strength-pve-preview'], ['--offline-practice', '--strength-pve-preview', '--bite-guard-preview'],
-                      ['--offline-practice', '--strength-pve-preview', '--local-growth-preview']):
+                      ['--offline-practice', '--strength-pve-preview', '--opportunity-spawn-preview']):
             self.assertNotEqual(subprocess.run(base + extra, capture_output=True).returncode, 0)
         capture = self.root / 'multi.json'
         env = {**os.environ, 'UNITY_EDITOR': str(self.editor), 'SNAKE_TEST_CAPTURE': str(capture)}
@@ -110,6 +110,18 @@ pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
         self.assertTrue(config['experimentalMultiOpening'])
         self.assertFalse(config['experimentalOpportunitySpawn'])
         self.assertNotIn('experimentalMultiOpening', json.loads(self.config.read_text()))
+
+    def test_combined_opening_growth_is_offline(self):
+        capture = self.root / 'combined.json'
+        env = {**os.environ, 'UNITY_EDITOR': str(self.editor), 'SNAKE_TEST_CAPTURE': str(capture)}
+        result = subprocess.run([sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl',
+            '--output', str(self.root / 'out'), '--offline-practice', '--strength-pve-preview',
+            '--local-growth-preview', '--multi-opening-preview'], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = json.loads(capture.read_text())['config']
+        self.assertTrue(config['experimentalLocalGrowth'] and config['experimentalMultiOpening'])
+        self.assertEqual(config['apiUrl'], '')
+        self.assertNotIn('experimentalLocalGrowth', json.loads(self.config.read_text()))
 
     def test_fixed_preview_requires_offline_practice(self):
         result = subprocess.run([sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl',

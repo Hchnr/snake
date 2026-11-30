@@ -5,12 +5,12 @@ using SnakeClub.Core;
 public static class LocalGrowthRegression
 {
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
-    static PveFixedWorld World(int seed, bool first, int level, bool guard = false, bool opportunity = false) => new(seed, first, null, true,
+    static PveFixedWorld World(int seed, bool first, int level, bool guard = false, bool opportunity = false, bool multi = false) => new(seed, first, null, true,
         localAdvantage: true, localOpeningFood: true, localOpeningEncounter: true, localRecoverySupply: true,
         localSafeRecovery: true, localAlignedStart: true, localCappedStart: true, localStableBlocked: true,
         localRecoveryPriority: true, localSqueezeEscape: true, localMultiBite: true, localHeadTieAfterBite: true,
         localOpeningBoost: true, localFreeBoost: true, localOpeningDefense: true, localOpeningFruit: true,
-        localBiteGuard: guard, localOpportunitySpawn: opportunity, localGrowthLevel: level);
+        localBiteGuard: guard, localOpportunitySpawn: opportunity, localGrowthLevel: level, localMultiOpening: multi);
     public static void Run()
     {
         Check(StrengthLocalGrowth.Level(-1) == 1 && StrengthLocalGrowth.Level(49) == 1 && StrengthLocalGrowth.Level(50) == 2 &&
@@ -59,10 +59,10 @@ public static class LocalGrowthRegression
             }
             Check(original.Finished && levelOne.Finished && StrengthStateDigest.Compute(original) != StrengthStateDigest.Compute(levelOne), "level one version isolation");
         }
-        foreach (bool first in new[] { false, true }) foreach (int level in new[] { 1, 21, 41 }) for (int seed = 1; seed <= 4; seed++)
+        foreach (bool multi in new[] { false, true }) foreach (bool first in new[] { false, true }) foreach (int level in new[] { 1, 21, 41 }) for (int seed = 1; seed <= 4; seed++)
         {
-            var w = World(seed, first, level); var tape = new List<byte>();
-            Check(w.RulesVersion == PveFixedRecording.LocalStrengthGrowthRules && w.LocalGrowthLevel == level, "growth rules identity");
+            var w = World(seed, first, level, multi: multi); var tape = new List<byte>();
+            Check(w.RulesVersion == (multi ? PveFixedRecording.LocalStrengthMultiGrowthRules : PveFixedRecording.LocalStrengthGrowthRules) && w.LocalGrowthLevel == level, "growth rules identity");
             while (!w.Finished)
             {
                 byte heading = (byte)(w.Tick * 13 + seed); bool boost = w.Tick % 120 >= 95;
@@ -70,10 +70,19 @@ public static class LocalGrowthRegression
             }
             Check(PveFixedRecording.TryReplayLocalGrowth(w.RulesVersion, seed, first, level, tape.ToArray(), out var replay) &&
                 StrengthStateDigest.Compute(w) == StrengthStateDigest.Compute(replay) && StrengthStateDigest.ComputeV2(w) == StrengthStateDigest.ComputeV2(replay), "growth replay diverged");
+            var alternate = multi ? PveFixedRecording.LocalStrengthGrowthRules : PveFixedRecording.LocalStrengthMultiGrowthRules;
+            bool alternateValid = PveFixedRecording.TryReplayLocalGrowth(alternate, seed, first, level, tape.ToArray(), out var alternateReplay);
+            Check(!alternateValid || StrengthStateDigest.Compute(w) != StrengthStateDigest.Compute(alternateReplay), "combined and standalone rules were not isolated");
             Check(!PveFixedRecording.TryReplayLocalStrength(w.RulesVersion, seed, first, tape.ToArray(), out _), "growth recording accepted without its level");
             int different = level == 41 ? 1 : 41;
             bool otherValid = PveFixedRecording.TryReplayLocalGrowth(w.RulesVersion, seed, first, different, tape.ToArray(), out var other);
             Check(!otherValid || StrengthStateDigest.Compute(w) != StrengthStateDigest.Compute(other), "growth snapshot did not bind level");
+        }
+        for (int seed = 1; seed <= 128; seed++) foreach (int level in new[] { 1, 41 })
+        {
+            var world = World(seed, false, level, multi: true);
+            for (int i = 1; i < world.Fighters.Count; i++)
+                Check(OpeningSpawnGeometry.IsClear(world.Fighters[i].motion, world.Fighters, i), "combined opening spawned overlapping or outside margin");
         }
         foreach (bool guard in new[] { false, true })
         {
