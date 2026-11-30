@@ -48,6 +48,10 @@ namespace SnakeClub
         private bool paused;
         private bool appFocused = true, appPaused, platformVisible = true;
         private bool SimulationSuspended => paused || appPaused || !appFocused || !platformVisible || adShowing;
+        // The first local practice waits until an intentional gameplay input,
+        // so reading the controls cannot consume the opening protection.
+        private bool WaitingForInitialControl => inGame && (defaultStrengthPractice || (api != null && api.Config.StrengthPvePreview)) && firstRun && activeRun == null &&
+            fixedPve != null && fixedPve.Tick == 0 && !hasSteered && controlActions == 0;
         private bool pointerBoost;
         private bool reducedEffects;
         private int viewPreference;
@@ -488,7 +492,7 @@ namespace SnakeClub
 
         private void AdvanceFixedPve(float deltaTime)
         {
-            if (fixedPve == null || !inGame || SimulationSuspended) return;
+            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;
             stepTimer += Mathf.Min(Mathf.Max(0, deltaTime), .2f);
             while (stepTimer >= .05f && !fixedPve.Finished)
             {
@@ -841,6 +845,8 @@ namespace SnakeClub
             }
             string captureText = CaptureNotice.Text(state, playerId, captureVisible, fixedPve != null && fixedPve.StrengthPreview);
             string protectionText = strengthProtectionNotice.Text(fixedPve, state, playerId, SimulationSuspended);
+            if (!SimulationSuspended && WaitingForInitialControl)
+                protectionText = "拖动任意位置开始 · 保护计时未启动\n全屏拖动转向 · 双指加速";
             string recoveryText = RecoverySupplyNotice.Text(fixedPve, state != null ? state.tick : -1, SimulationSuspended);
             string squeezeText = StrengthSqueezeEscapeNotice.Text(fixedPve, state, playerId, SimulationSuspended);
             PrioritizeSqueezeGuidance(squeezeText, ref protectionText, ref recoveryText);

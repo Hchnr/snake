@@ -10,6 +10,7 @@ const openingLeft = process.env.SNAKE_STRENGTH_OPENING_LEFT === '1';
 const requireRecovery = process.env.SNAKE_STRENGTH_REQUIRE_RECOVERY !== '0';
 const requireProtectionCue = process.env.SNAKE_STRENGTH_REQUIRE_PROTECTION_CUE !== '0';
 const pinOpening = process.env.SNAKE_STRENGTH_PIN_OPENING === '1';
+const expectFirstInputGate = process.env.SNAKE_STRENGTH_EXPECT_FIRST_INPUT === '1';
 const matchTimeoutSeconds = Number(process.argv[4] || 600);
 if (!Number.isInteger(matchTimeoutSeconds) || matchTimeoutSeconds < 60 || matchTimeoutSeconds > 900) {
   throw Error('Match timeout must be an integer from 60 to 900 seconds');
@@ -107,6 +108,14 @@ async function main() {
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HOME'), 'Unity home', 50000);
   await delay(600); await capture('home'); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (expectFirstInputGate) {
+    await waitFor(() => hasSince(0, '拖动任意位置开始'), 'first-input instruction');
+    await capture('waiting-for-input');
+    await delay(1200);
+    if (hasSince(0, 'SNAKE_TOUCH_TICK')) throw Error('Match advanced before the first gameplay input');
+    await drag('first-input gate', 250, 920, 250, 840, 64);
+    console.log('PASS first-input gate preserved the opening until a real drag');
+  }
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
   await waitFor(() => events.some(e => e.includes('SNAKE_TOUCH_CUE') && e.includes('暂不能与对手互吃') && e.includes('全屏拖动转向') && e.includes('双指加速')), 'visible protection and control explanation');
   await capture('ready');

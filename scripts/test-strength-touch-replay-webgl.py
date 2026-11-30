@@ -77,6 +77,17 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    # Historical fixtures require a fixed amount of automatic movement before
+    # their first drag. Bypass only in this disposable diagnostic build; a
+    # regular unpinned run exercises the actual first-input waiting behavior.
+    legacy_opening_fixture = (pin_opening or opening_left == '1' or weak_edge_capture or body_edge_capture or
+                              os.environ.get('SNAKE_STRENGTH_CAPTURE_FRUIT') == '1' or
+                              os.environ.get('SNAKE_STRENGTH_CAPTURE_FADE') == '1')
+    if legacy_opening_fixture:
+        before = '''        private bool WaitingForInitialControl => inGame && (defaultStrengthPractice || (api != null && api.Config.StrengthPvePreview)) && firstRun && activeRun == null &&
+            fixedPve != null && fixedPve.Tick == 0 && !hasSteered && controlActions == 0;'''
+        code = inject_once(code, before, '        private bool WaitingForInitialControl => false;')
+        print('Historical diagnostic fixture: first-input waiting bypassed in the temporary build.', flush=True)
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
@@ -271,10 +282,16 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                                  'http://127.0.0.1:' + str(server.server_port) + '/', str(match_timeout)],
                                 env=dict(os.environ, SNAKE_STRENGTH_OPENING_LEFT=opening_left, SNAKE_STRENGTH_REQUIRE_RECOVERY=require_recovery,
                                          SNAKE_STRENGTH_REQUIRE_PROTECTION_CUE=require_protection_cue,
-                                         SNAKE_STRENGTH_PIN_OPENING='1' if pin_opening else '0'),
+                                         SNAKE_STRENGTH_PIN_OPENING='1' if pin_opening else '0',
+                                         SNAKE_STRENGTH_EXPECT_FIRST_INPUT='0' if legacy_opening_fixture else '1'),
                                 timeout=match_timeout + 300)
         if result.returncode:
             sys.exit('Touch replay diagnostic failed:\n' + result.stdout[-2000:] + result.stderr[-4000:])
+        if not legacy_opening_fixture:
+            gate_pass = 'PASS first-input gate preserved the opening until a real drag'
+            if gate_pass not in result.stdout:
+                sys.exit('Missing first-input waiting evidence.')
+            print(gate_pass, flush=True)
         guidance_heading = 128 if opening_left == '1' else 64
         guidance_pass = 'PASS protection guidance drag -> heading ' + str(guidance_heading)
         if guidance_pass not in result.stdout:

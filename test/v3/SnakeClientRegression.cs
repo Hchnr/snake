@@ -1608,6 +1608,7 @@ namespace SnakeClub.Tests.Editor
                 Call("SetTutorialHints", true);
                 Field("paused").SetValue(app, true); Require(!IntroVisible() && ProtectionText(true) == "", "strength cue remained visible while paused");
                 Field("paused").SetValue(app, false); Require(IntroVisible(), "strength tutorial did not return after resuming");
+                Field("controlActions").SetValue(app, 1); // Simulate an intentional boost to start this countdown fixture.
                 for (int i = 1; i < world.Fighters.Count; i++) world.Fighters[i].shieldTicks = 2000;
                 for (int i = 0; i < 20; i++) Call("AdvanceFixedPve", .2f);
                 Require(world.Tick == 80 && world.Fighters[0].shieldTicks == 0 && ProtectionText().Contains("保护结束"),
@@ -1945,20 +1946,22 @@ namespace SnakeClub.Tests.Editor
                     (bool)Field("defaultStrengthPractice").GetValue(app), "default entry did not start local strength rules");
                 Require((bool)Field("firstRun").GetValue(app) && world.RenderState().remaining == 60 && world.OpeningBoostRemaining == 300, "account tutorial changed local first run or opening boost");
                 var tape = (System.Collections.Generic.List<byte>)Field("runInputs").GetValue(app);
-                Call("AdvanceFixedPve", .05f);
-                Require(world.Tick == 1 && tape.Count == 2 && tape[1] == 0 && !world.OpeningSteeringSeen,
-                    "automatic initial movement was recorded as real steering");
+                int initialX = world.Fighters[0].motion.X, initialY = world.Fighters[0].motion.Y;
+                for (int i = 0; i < 100; i++) Call("AdvanceFixedPve", .2f);
+                Require(world.Tick == 0 && tape.Count == 0 && world.Fighters[0].motion.X == initialX && world.Fighters[0].motion.Y == initialY &&
+                    world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160,
+                    "waiting for first input consumed movement, opening protection or recording time");
                 Field("hasSteered").SetValue(app, true); Field("direction").SetValue(app, new Point(-1, 0));
                 Field("paused").SetValue(app, true); Call("AdvanceFixedPve", 1f);
-                Require(world.Tick == 1 && tape.Count == 2 && !world.OpeningSteeringSeen && world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160, "pause consumed an opening window or boost time");
+                Require(world.Tick == 0 && tape.Count == 0 && !world.OpeningSteeringSeen && world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160, "pause consumed an opening window or boost time");
                 var motion = world.Fighters[0].motion; int beforeX = motion.X, beforeY = motion.Y;
                 Field("paused").SetValue(app, false); Call("AdvanceFixedPve", .05f);
                 const int cappedLeftAngle = 65536 - 16384 - 1982;
-                Require(world.Tick == 2 && tape.Count == 4 && tape[3] == 2 && world.OpeningSteeringSeen && world.OpeningTurnAssistUsed &&
-                    motion.Angle == cappedLeftAngle && motion.X < beforeX && motion.Y < beforeY && world.OpeningBoostRemaining == 299,
+                Require(world.Tick == 1 && tape.Count == 2 && tape[1] == 2 && world.OpeningSteeringSeen && world.OpeningTurnAssistUsed &&
+                    motion.Angle == cappedLeftAngle && motion.X < beforeX && motion.Y < beforeY && world.OpeningBoostRemaining == 300,
                     "resumed steering did not record input and turn left with the bounded assist");
                 Field("pointerBoost").SetValue(app, true); Call("AdvanceFixedPve", .05f);
-                Require(world.Tick == 3 && tape.Count == 6 && tape[5] == 3 && motion.Angle == cappedLeftAngle - 1982 && world.FreeBoostRemaining == 159,
+                Require(world.Tick == 2 && tape.Count == 4 && tape[3] == 3 && motion.Angle == cappedLeftAngle - 1982 && world.FreeBoostRemaining == 159,
                     "boost, steering recording or one-time capped turn was wrong");
                 world.Fighters[0].alive = false; world.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
                 Require(account.coins == 123 && account.experience == 200 && account.completedMatches == 0 &&
@@ -1970,7 +1973,17 @@ namespace SnakeClub.Tests.Editor
                 Field("busy").SetValue(app, false); Call("RetryMatch"); world = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(world.StrengthPreview && world.LocalStrengthAdvantage && world.LocalOpeningFood && world.LocalOpeningEncounter && world.LocalRecoverySupply && world.LocalSafeRecovery && world.LocalAlignedStart && world.LocalCappedStart && world.LocalStableBlocked && world.LocalRecoveryPriority && world.LocalSqueezeEscape && world.LocalMultiBite && world.LocalHeadTieAfterBite && world.LocalOpeningBoost && world.LocalFreeBoost && world.LocalOpeningDefense && world.LocalOpeningFruit && world.FreeBoostRemaining == 160 && world.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules && Field("activeRun").GetValue(app) == null && !(bool)Field("firstRun").GetValue(app) &&
                     world.RenderState().remaining == 90, "retry did not remain in local strength practice");
+                Call("AdvanceFixedPve", .05f);
+                Require(world.Tick == 1, "completed tutorial incorrectly blocked ordinary retry");
                 Call("BackToMenu"); Require(!(bool)Field("defaultStrengthPractice").GetValue(app), "main mode leaked after returning home");
+                Field("strengthPracticeTutorialComplete").SetValue(app, false); Call("StartMain");
+                world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Field("controlActions").SetValue(app, 1); Field("pointerBoost").SetValue(app, true);
+                Call("AdvanceFixedPve", .05f);
+                var boostTape = (System.Collections.Generic.List<byte>)Field("runInputs").GetValue(app);
+                Require(world.Tick == 1 && boostTape.Count == 2 && boostTape[1] == 1 && world.FreeBoostRemaining == 159,
+                    "intentional boost did not start the first practice or preserve recorded input");
+                Call("BackToMenu");
                 Debug.Log("PASS Unity default entry and retry use isolated strength rules");
             }
             finally
