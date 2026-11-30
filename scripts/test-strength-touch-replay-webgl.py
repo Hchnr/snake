@@ -7,6 +7,8 @@ SNAKE_STRENGTH_OPENING_LEFT=1 to check the capped leftward opening.
 Set SNAKE_STRENGTH_CAPTURE_TIMER=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 inspect an actual five-second timer and count any countdown sound events.
 Set SNAKE_STRENGTH_NORMAL_BEST=1 to check the local record on a normal run.
+Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
+capture an actual same-step multi-fruit effect without freezing the match.
 This does not replace device, Douyin or multitouch hardware validation.
 """
 from functools import partial
@@ -43,6 +45,8 @@ if require_protection_cue not in ('0', '1'):
     sys.exit('SNAKE_STRENGTH_REQUIRE_PROTECTION_CUE must be 0 or 1.')
 weak_edge_capture = os.environ.get('SNAKE_WEAK_EDGE_CAPTURE_DIR', '')
 body_edge_capture = os.environ.get('SNAKE_BODY_THREAT_CAPTURE_DIR', '')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
+    sys.exit('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT requires SNAKE_STRENGTH_CAPTURE_DIR.')
 # The default recovery scenario holds the simulation at tick 9 until the
 # actual touch arrives. Custom seeds and visual capture scenarios stay natural.
 pin_opening = (require_recovery == '1' and opening_left == '0' and
@@ -118,6 +122,16 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         before = '            if (output == null || clip == null) return;'
         after = before + '\n            if (clip == countdown) Debug.Log("SNAKE_TOUCH_COUNTDOWN " + cursor.LastTick);'
         feedback_path.write_text(inject_once(feedback, before, after))
+    if os.environ.get('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT') == '1':
+        renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
+        renderer = renderer_path.read_text()
+        before = '        private LineRenderer strengthFruitRing;'
+        renderer = inject_once(renderer, before, '        private bool diagnosticMultiFruit;\n' + before)
+        before = '            var levelPlayer = state.snakes.Find(item => item.id == playerId && item.alive && item.segments.Count > 0);'
+        after = '''            if (!diagnosticMultiFruit && strengthFruitRing.enabled && additionalFruitCount > 0)
+            { diagnosticMultiFruit = true; Debug.Log("SNAKE_TOUCH_REAL_MULTI_FRUIT " + state.strengthFruitTick + " " + (additionalFruitCount + 1)); }
+''' + before
+        renderer_path.write_text(inject_once(renderer, before, after))
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool strengthDiagnosticOpeningLogged;\n' + before
     code = inject_once(code, before, after)
