@@ -5,6 +5,7 @@
 2: spawn bot-1 four units closer; 3: narrow arc + same heading through player
 protection; 4: as 3 but release ten ticks early; 5: as 4 but hold only when
 player is not boosting, aims toward a nearby target and no third head is near.
+6: as 4, but pass the held direction through the normal lethal-head avoidance.
 Use --current to compare the same candidates against default v16 rather than
 the original v13 baseline. Samples are fixed automated inputs, not estimates
 of player/device outcomes.
@@ -28,8 +29,8 @@ if not 1 <= args.seeds <= 10000: parser.error('seeds must be 1..10000')
 try:
     variants = [int(v) for v in args.variants.split(',')]
 except ValueError:
-    parser.error('variants must be a comma-separated list of numbers 0..5')
-if not variants or any(v < 0 or v > 5 for v in variants): parser.error('variants must be 0..5')
+    parser.error('variants must be a comma-separated list of numbers 0..6')
+if not variants or any(v < 0 or v > 6 for v in variants): parser.error('variants must be 0..6')
 source = args.root.resolve() / 'unity/Assets/Snake/Core'
 if not (source / 'PveFixedWorld.cs').is_file(): parser.error('missing core sources')
 program = r'''using SnakeClub.Core;
@@ -38,7 +39,7 @@ foreach (int variant in args[1].Split(',').Select(int.Parse))
 foreach (bool first in new[]{false,true})
 for (int policy=0; policy<4; policy++)
 {
-    PveFixedWorld.EvalEncounterVariant=variant;
+    PveFixedWorld.EvalEncounterVariant=variant; PveFixedWorld.EvalAvoidChanges=0;
     int expiryReached=0, expiryFinished=0, expiryPlayable=0, finishedBeforeExpiry=0, expiryKill=0, expiryHeadLoss=0, expiryPlayerDead=0;
     int targetDead=0,targetGold=0,target3=0,target6=0,target10=0,target20=0;
     int near3=0,near6=0,near10=0,near20=0,noGold=0;
@@ -138,7 +139,7 @@ for (int policy=0; policy<4; policy++)
         $"targetGold={targetGold} targetGoldWithin3/6/10/20={target3}/{target6}/{target10}/{target20} " +
         $"anyGold3/6/10/20={near3}/{near6}/{near10}/{near20} noGold={noGold} " +
         $"bite15={bite15} damage15={damage15} damageFirst={damageFirst} dead15={dead15} kills15={kills15} " +
-        $"eaten15={eaten15} lost15={lost15} bite60={bite60} dead60={dead60} kills60={kills60} eaten60={eaten60} lost60={lost60}");
+        $"eaten15={eaten15} lost15={lost15} bite60={bite60} dead60={dead60} kills60={kills60} eaten60={eaten60} lost60={lost60} avoidChanges={PveFixedWorld.EvalAvoidChanges}");
 }
 '''
 
@@ -157,7 +158,7 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
     core=folder/'Core/PveFixedWorld.cs'
     code=core.read_text()
     code=once(code,'private readonly int[] botTimer = new int[8];',
-        'public static int EvalEncounterVariant;\n        private byte evalEncounterHeading;\n        private readonly int[] botTimer = new int[8];')
+        'public static int EvalEncounterVariant, EvalAvoidChanges;\n        private byte evalEncounterHeading;\n        private readonly int[] botTimer = new int[8];')
     code=once(code,'botDirection[i] = (byte)heading;',
         'botDirection[i] = (byte)heading;\n                if (i == 1) evalEncounterHeading = (byte)heading;')
     code=once(code,'heading = HeadingAwayFromPlayer(head);',
@@ -170,7 +171,7 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
     after='''byte actualHeading = i == 0 ? heading : BotHeading(i);
                 if (i == 1 && LocalOpeningBoost && Tick <= (maxTicks == 60 * TickRate ? 80 : 60) - (EvalEncounterVariant >= 4 ? 10 : 0))
                 {
-                    bool hold = EvalEncounterVariant == 1 || ((EvalEncounterVariant == 3 || EvalEncounterVariant == 4) && fighter.motion.X < PveFixedMotion.Edge - 4000);
+                    bool hold = EvalEncounterVariant == 1 || ((EvalEncounterVariant == 3 || EvalEncounterVariant == 4 || EvalEncounterVariant == 6) && fighter.motion.X < PveFixedMotion.Edge - 4000);
                     if (EvalEncounterVariant == 5 && !boost && fighter.motion.X < PveFixedMotion.Edge - 4000)
                     {
                         int dx = fighter.motion.X - fighters[0].motion.X, dy = fighter.motion.Y - fighters[0].motion.Y;
@@ -185,7 +186,7 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
                         }
                         hold=distance>=3000 && distance<=16000 && Math.Abs(dy)<=3000 && dot>(long)distance*9238 && clear;
                     }
-                    if(hold) { actualHeading=EvalEncounterVariant==5 ? AvoidLethalHead(i,evalEncounterHeading) : evalEncounterHeading; botBoost[i]=false; }
+                    if(hold) { actualHeading=(EvalEncounterVariant==5 || EvalEncounterVariant==6) ? AvoidLethalHead(i,evalEncounterHeading) : evalEncounterHeading; if(actualHeading != evalEncounterHeading) EvalAvoidChanges++; botBoost[i]=false; }
                 }
                 fighter.motion.Step(actualHeading, i == 0 ? boost : botBoost[i],
                     i == 0 ? playerBonuses : new PveFixedBonuses(), freeBoost);'''
