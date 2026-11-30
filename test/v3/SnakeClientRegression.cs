@@ -3353,8 +3353,9 @@ namespace SnakeClub.Tests.Editor
                 FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
                 void Call(string name) => type.GetMethod(name, flags).Invoke(app, null);
                 var growthHudTitle = type.GetMethod("LocalGrowthHudTitle", BindingFlags.Static | BindingFlags.NonPublic);
-                Require((string)growthHudTitle.Invoke(null, new object[] { 2, false }) == "本机成长 2级" &&
-                    (string)growthHudTitle.Invoke(null, new object[] { 1, true }) == "读取失败 · 不保存",
+                Require((string)growthHudTitle.Invoke(null, new object[] { 2, false, false }) == "本机成长 2级" &&
+                    (string)growthHudTitle.Invoke(null, new object[] { 1, true, true }) == "读取失败 · 不保存" &&
+                    (string)growthHudTitle.Invoke(null, new object[] { 2, false, true }) == "保存异常 · 进度未确认",
                     "growth HUD did not distinguish a failed read from saved progress");
                 Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
                 Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
@@ -3423,6 +3424,50 @@ namespace SnakeClub.Tests.Editor
                         Require(PlayerPrefs.GetInt(xpKey) == 54 && PlayerPrefs.GetInt(tutorialKey) == 1 &&
                             ((string)Field("resultNote").GetValue(failed)).Contains("本机进度读取失败 · 本局未保存"),
                             "later match overwrote progress after read failure");
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(failedRoot); }
+                }
+                for (int failAt = 1; failAt <= 3; failAt++)
+                {
+                    var failedRoot = new GameObject("Local growth write failure");
+                    try
+                    {
+                        var data = new System.Collections.Generic.Dictionary<string, int> { [xpKey] = 49 };
+                        int writes = 0; bool failing = true;
+                        var failed = failedRoot.AddComponent<SnakeGameApp>();
+                        var failedApi = failedRoot.AddComponent<GameApiClient>(); failedApi.Configure(config);
+                        Field("api").SetValue(failed, failedApi);
+                        Field("arenaRenderer").SetValue(failed, failedRoot.AddComponent<ArenaRenderer>());
+                        Field("connection").SetValue(failed, failedRoot.AddComponent<RoomConnection>());
+                        Field("localGrowthRead").SetValue(failed, new Func<string, int, int>((key, fallback) => data.TryGetValue(key, out int value) ? value : fallback));
+                        Field("localGrowthWrite").SetValue(failed, new Action<string, int>((key, value) =>
+                        {
+                            if (failing && ++writes == failAt) throw new Exception("injected write failure");
+                            data[key] = value;
+                        }));
+                        Field("localGrowthSave").SetValue(failed, new Action(() =>
+                        {
+                            if (failing && ++writes == failAt) throw new Exception("injected flush failure");
+                        }));
+                        type.GetMethod("StartMain", flags).Invoke(failed, null);
+                        var failedWorld = (PveFixedWorld)Field("fixedPve").GetValue(failed);
+                        failedWorld.Fighters[0].alive = false; failedWorld.Step(0, false);
+                        Field("controlActions").SetValue(failed, 1);
+                        type.GetMethod("RecordResult", flags).Invoke(failed, null);
+                        Require((bool)Field("localGrowthSaveFailed").GetValue(failed) &&
+                            ((string)Field("resultNote").GetValue(failed)).Contains("保存异常，重启后进度不确定"), "save failure not exposed");
+                        type.GetMethod("RecordResult", flags).Invoke(failed, null);
+                        Require((int)Field("localGrowthXp").GetValue(failed) == 54, "failed save duplicated XP");
+                        type.GetMethod("StartMain", flags).Invoke(failed, null);
+                        Require((bool)Field("localGrowthSaveFailed").GetValue(failed) && ((PveFixedWorld)Field("fixedPve").GetValue(failed)).LocalGrowthLevel == 2,
+                            "save warning did not persist into next match");
+                        failing = false;
+                        var retry = (PveFixedWorld)Field("fixedPve").GetValue(failed);
+                        retry.Fighters[0].alive = false; retry.Step(0, false);
+                        Field("controlActions").SetValue(failed, 1);
+                        type.GetMethod("RecordResult", flags).Invoke(failed, null);
+                        Require(!(bool)Field("localGrowthSaveFailed").GetValue(failed) && data[xpKey] == 59 && data[tutorialKey] == 1,
+                            "later successful save did not persist the session and clear the warning");
                     }
                     finally { UnityEngine.Object.DestroyImmediate(failedRoot); }
                 }
