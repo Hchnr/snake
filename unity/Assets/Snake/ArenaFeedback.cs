@@ -10,12 +10,13 @@ namespace SnakeClub
     {
         private AudioSource output, musicOutput;
         private AudioClip homeMusic, battleMusic;
-        private bool interacted, musicPaused, homeGenerated, battleGenerated;
+        private bool interacted, musicPaused, homeGenerated, battleGenerated, initialized;
         private readonly MusicLoadRetry homeRetry = new MusicLoadRetry(), battleRetry = new MusicLoadRetry();
         private bool observedMusicEnabled = true;
         private int observedMusicScene = -1;
 #if UNITY_EDITOR
         private Func<bool, AudioClip> musicClipLoaderOverride = null;
+        private Func<string, float, float, float, AudioClip> soundClipLoaderOverride = null;
 #endif
         private AudioClip growth, rebound, elimination, capture, star, finish, strengthBite, strengthDamage, strengthLevelUp, strengthPickup;
         private int length, kills, stars;
@@ -61,7 +62,7 @@ namespace SnakeClub
 
         private void OnEnable()
         {
-            if (Application.isPlaying && (output == null || growth == null)) Initialize();
+            if (Application.isPlaying && !initialized) Initialize();
         }
 
         private void Initialize()
@@ -71,16 +72,17 @@ namespace SnakeClub
             output.playOnAwake = false; output.spatialBlend = 0; output.volume = .38f * EffectsVolume / 100f; output.mute = !Enabled;
             if (musicOutput == null) musicOutput = gameObject.AddComponent<AudioSource>();
             musicOutput.playOnAwake = false; musicOutput.spatialBlend = 0; musicOutput.loop = true; musicOutput.volume = .25f * MusicVolume / 100f * musicTransition.Gain;
-            growth = MakeClip("Growth", 700, 960, .07f);
-            rebound = MakeClip("Rebound", 300, 580, .16f);
-            elimination = MakeClip("Elimination", 440, 880, .20f);
-            capture = MakeClip("Loop closed", 520, 780, .12f);
-            star = MakeClip("Star", 620, 1180, .24f);
-            finish = MakeClip("Finish", 600, 360, .28f);
-            strengthBite = MakeClip("Body bite", 520, 1040, .10f);
-            strengthDamage = MakeClip("Body damage", 480, 190, .16f);
-            strengthLevelUp = MakeClip("Match level up", 680, 1320, .18f);
-            strengthPickup = MakeClip("Energy pickup", 740, 1180, .13f);
+            growth = LoadEffect("Growth", 700, 960, .07f);
+            rebound = LoadEffect("Rebound", 300, 580, .16f);
+            elimination = LoadEffect("Elimination", 440, 880, .20f);
+            capture = LoadEffect("Loop closed", 520, 780, .12f);
+            star = LoadEffect("Star", 620, 1180, .24f);
+            finish = LoadEffect("Finish", 600, 360, .28f);
+            strengthBite = LoadEffect("Body bite", 520, 1040, .10f);
+            strengthDamage = LoadEffect("Body damage", 480, 190, .16f);
+            strengthLevelUp = LoadEffect("Match level up", 680, 1320, .18f);
+            strengthPickup = LoadEffect("Energy pickup", 740, 1180, .13f);
+            initialized = true;
         }
 
         public void Observe(ArenaState state, string playerId, PveFixedWorld strengthWorld = null)
@@ -114,19 +116,19 @@ namespace SnakeClub
             }
             if (Enabled)
             {
-                if (!ended && state.phase == "ended") output.PlayOneShot(finish);
-                else if (boss != null && bossShield >= 0 && boss.bossShield < bossShield) output.PlayOneShot(star);
-                else if (snake.starPoints > stars) output.PlayOneShot(star);
-                else if (snake.kills > kills) output.PlayOneShot(elimination);
-                else if (strengthCue == StrengthSoundCue.Damage) output.PlayOneShot(strengthDamage);
-                else if (strengthCue == StrengthSoundCue.Bite) output.PlayOneShot(strengthBite);
-                else if (strengthCue == StrengthSoundCue.Pickup) output.PlayOneShot(strengthPickup);
-                else if (StrengthLevelNotice.NewSince(strengthWorld, previousTick, state.tick)) output.PlayOneShot(strengthLevelUp);
-                else if (state.captureOwner == playerId && state.captureTick >= 0 && state.captureTick != captureTick) output.PlayOneShot(capture);
-                else if (snake.rebound > 0 && pulse <= 0) output.PlayOneShot(rebound);
+                if (!ended && state.phase == "ended") PlayEffect(finish);
+                else if (boss != null && bossShield >= 0 && boss.bossShield < bossShield) PlayEffect(star);
+                else if (snake.starPoints > stars) PlayEffect(star);
+                else if (snake.kills > kills) PlayEffect(elimination);
+                else if (strengthCue == StrengthSoundCue.Damage) PlayEffect(strengthDamage);
+                else if (strengthCue == StrengthSoundCue.Bite) PlayEffect(strengthBite);
+                else if (strengthCue == StrengthSoundCue.Pickup) PlayEffect(strengthPickup);
+                else if (StrengthLevelNotice.NewSince(strengthWorld, previousTick, state.tick)) PlayEffect(strengthLevelUp);
+                else if (state.captureOwner == playerId && state.captureTick >= 0 && state.captureTick != captureTick) PlayEffect(capture);
+                else if (snake.rebound > 0 && pulse <= 0) PlayEffect(rebound);
                 else if (snake.segments.Count > length && Time.unscaledTime >= nextGrowth)
                 {
-                    output.PlayOneShot(growth); nextGrowth = Time.unscaledTime + .18f;
+                    PlayEffect(growth); nextGrowth = Time.unscaledTime + .18f;
                 }
             }
             length = snake.segments.Count; kills = snake.kills;
@@ -225,6 +227,25 @@ namespace SnakeClub
             if (musicOutput != null && musicOutput.isPlaying) { musicOutput.Pause(); musicPaused = true; }
         }
 
+        private void PlayEffect(AudioClip clip)
+        {
+            if (output == null || clip == null) return;
+            try { output.PlayOneShot(clip); }
+            catch (Exception) { /* Audio failure must not interrupt a match. */ }
+        }
+
+        private AudioClip LoadEffect(string name, float from, float to, float seconds)
+        {
+            try
+            {
+#if UNITY_EDITOR
+                if (soundClipLoaderOverride != null) return soundClipLoaderOverride(name, from, to, seconds);
+#endif
+                return MakeClip(name, from, to, seconds);
+            }
+            catch (Exception) { return null; }
+        }
+
         private static AudioClip MakeClip(string name, float from, float to, float seconds)
         {
             const int rate = 22050;
@@ -239,7 +260,9 @@ namespace SnakeClub
                 samples[i] = Mathf.Sin(phase) * envelope;
             }
             var clip = AudioClip.Create(name, size, 1, rate, false);
-            clip.SetData(samples, 0);
+            if (clip == null) return null;
+            try { if (!clip.SetData(samples, 0)) { Destroy(clip); return null; } }
+            catch (Exception) { Destroy(clip); throw; }
             return clip;
         }
 

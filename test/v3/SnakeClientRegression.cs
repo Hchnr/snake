@@ -50,6 +50,7 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity strength server preview requires explicit loopback configuration");
                 TestLocalStrengthServerPreview();
                 TestMusicLoadRecovery();
+                TestSoundEffectFailureIsolation();
                 TestPendingStorageProtection();
                 TestFixedPvePreviewFlow();
                 TestStrengthPracticeFirstRun();
@@ -1711,6 +1712,34 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity music recovers transient errors with bounded independent retries");
             }
             finally { PlayerPrefs.SetInt("snake.v3.music", previous); UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestSoundEffectFailureIsolation()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var root = new GameObject("Sound effect failure isolation");
+            try
+            {
+                var feedback = root.AddComponent<ArenaFeedback>();
+                var type = typeof(ArenaFeedback);
+                int calls = 0;
+                type.GetField("soundClipLoaderOverride", flags).SetValue(feedback,
+                    new Func<string, float, float, float, AudioClip>((name, from, to, seconds) => {
+                        calls++;
+                        if (name == "Growth") throw new Exception("simulated unavailable clip");
+                        if (name == "Rebound") return null;
+                        return AudioClip.Create(name, 128, 1, 22050, false);
+                    }));
+                type.GetMethod("Initialize", flags).Invoke(feedback, null);
+                Require(calls == 10 && (bool)type.GetField("initialized", flags).GetValue(feedback),
+                    "a failed effect interrupted initialization or caused a retry loop");
+                Require(type.GetField("growth", flags).GetValue(feedback) == null && type.GetField("rebound", flags).GetValue(feedback) == null &&
+                    type.GetField("strengthBite", flags).GetValue(feedback) != null && type.GetField("strengthPickup", flags).GetValue(feedback) != null &&
+                    type.GetField("musicOutput", flags).GetValue(feedback) != null, "failed effect suppressed another sound or music source");
+                type.GetMethod("PlayEffect", flags).Invoke(feedback, new object[] { null });
+                Debug.Log("PASS Unity failed sound effects do not interrupt other audio setup");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void TestStrengthViewVisibility()
