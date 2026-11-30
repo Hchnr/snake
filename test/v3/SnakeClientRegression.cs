@@ -1940,6 +1940,23 @@ namespace SnakeClub.Tests.Editor
                 feedback.Observe(world.RenderState(), "you", world); world.Step(0, false, true); feedback.Observe(world.RenderState(), "you", world);
                 Require(world.LastPlayerDamageCount == 2 && last == clip && Mathf.Abs(ducking.Gain - .62f) < .001f,
                     "real guarded damage did not play damage cue and duck music");
+                feedback.SuspendAudio(); last = null;
+                var timer = new ArenaState { tick = 1, phase = "running", remaining = 3.1f };
+                var player = new SnakeState { id = "you" }; player.segments.Add(new Point()); timer.snakes.Add(player);
+                feedback.Observe(timer, "you");
+                timer.tick++; timer.remaining = 3; feedback.Observe(timer, "you");
+                var countdownClip = (AudioClip)type.GetField("countdown", flags).GetValue(feedback);
+                Require(countdownClip != null && last == countdownClip, "last-three-second boundary did not play countdown");
+                last = null; feedback.Observe(timer, "you"); Require(last == null, "unchanged countdown repeated");
+                timer.tick++; timer.remaining = 2; player.kills++; feedback.Observe(timer, "you");
+                Require(last == (AudioClip)type.GetField("elimination", flags).GetValue(feedback), "countdown overrode elimination");
+                feedback.Enabled = false; last = null; timer.tick++; timer.remaining = 1; feedback.Observe(timer, "you");
+                feedback.Enabled = true; feedback.Observe(timer, "you"); Require(last == null, "muted countdown replayed on enable");
+                feedback.SuspendAudio(); timer.tick++; timer.remaining = .5f; feedback.RebaselineAfterSuspend(timer, "you");
+                Require(last == null, "countdown replayed after suspension");
+                timer.phase = "ended"; timer.tick++; timer.remaining = 0; feedback.Observe(timer, "you");
+                Require(last == (AudioClip)type.GetField("finish", flags).GetValue(feedback), "countdown overrode finish");
+                Debug.Log("PASS Unity countdown sound respects actual timer, combat priority and mute");
                 Debug.Log("PASS Unity important sound cues briefly duck music and respect independent preferences");
             }
             finally
@@ -2009,7 +2026,7 @@ namespace SnakeClub.Tests.Editor
                         return AudioClip.Create(name, 128, 1, 22050, false);
                     }));
                 type.GetMethod("Initialize", flags).Invoke(feedback, null);
-                Require(calls == 11 && (bool)type.GetField("initialized", flags).GetValue(feedback),
+                Require(calls == 12 && (bool)type.GetField("initialized", flags).GetValue(feedback),
                     "a failed effect interrupted initialization or caused a retry loop");
                 Require(type.GetField("growth", flags).GetValue(feedback) == null && type.GetField("rebound", flags).GetValue(feedback) == null &&
                     type.GetField("strengthBite", flags).GetValue(feedback) != null && type.GetField("strengthPickup", flags).GetValue(feedback) != null &&

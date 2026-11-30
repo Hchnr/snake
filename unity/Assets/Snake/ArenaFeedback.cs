@@ -19,7 +19,7 @@ namespace SnakeClub
         private Func<string, float, float, float, AudioClip> soundClipLoaderOverride = null;
         private Action<AudioClip> soundPlayerOverride = null;
 #endif
-        private AudioClip growth, rebound, elimination, capture, star, finish, strengthBite, strengthCombo, strengthDamage, strengthLevelUp, strengthPickup;
+        private AudioClip growth, rebound, elimination, capture, star, finish, countdown, strengthBite, strengthCombo, strengthDamage, strengthLevelUp, strengthPickup;
         private int length, kills, stars;
         private readonly FeedbackCursor cursor = new FeedbackCursor();
         private readonly MusicTransition musicTransition = new MusicTransition();
@@ -31,6 +31,7 @@ namespace SnakeClub
         private int captureTick = -1;
         private int bossShield = -1;
         private float pulse;
+        private float previousRemaining;
         private bool ended;
         private float nextGrowth, nextHaptic;
         public int MusicVolume
@@ -84,6 +85,7 @@ namespace SnakeClub
             capture = LoadEffect("Loop closed", 520, 780, .12f);
             star = LoadEffect("Star", 620, 1180, .24f);
             finish = LoadEffect("Finish", 600, 360, .28f);
+            countdown = LoadEffect("Countdown", 850, 850, .06f);
             strengthBite = LoadEffect("Body bite", 520, 1040, .10f);
             strengthCombo = LoadComboEffect();
             strengthDamage = LoadEffect("Body damage", 480, 190, .16f);
@@ -103,7 +105,7 @@ namespace SnakeClub
             {
                 length = snake.segments.Count; kills = snake.kills; stars = snake.starPoints;
                 bossShield = boss != null ? boss.bossShield : -1;
-                pulse = snake.rebound; ended = state.phase == "ended"; captureTick = state.captureTick; return;
+                pulse = snake.rebound; ended = state.phase == "ended"; captureTick = state.captureTick; previousRemaining = state.remaining; return;
             }
             bool eliminationOccurred = snake.kills > kills;
             bool captureOccurred = StrengthSoundFeedback.CaptureHaptic(strengthWorld != null && strengthWorld.StrengthPreview,
@@ -133,6 +135,7 @@ namespace SnakeClub
                 else if (StrengthLevelNotice.NewSince(strengthWorld, previousTick, state.tick)) PlayEffect(strengthLevelUp);
                 else if (state.captureOwner == playerId && state.captureTick >= 0 && state.captureTick != captureTick) PlayEffect(capture);
                 else if (snake.rebound > 0 && pulse <= 0) PlayEffect(rebound);
+                else if (RoundTimerPresentation.FinalSecondCrossed(previousRemaining, state)) PlayEffect(countdown);
                 else if (snake.segments.Count > length && Time.unscaledTime >= nextGrowth)
                 {
                     PlayEffect(growth); nextGrowth = Time.unscaledTime + .18f;
@@ -140,7 +143,7 @@ namespace SnakeClub
             }
             length = snake.segments.Count; kills = snake.kills;
             bossShield = boss != null ? boss.bossShield : -1;
-            stars = snake.starPoints; pulse = snake.rebound; ended = state.phase == "ended"; captureTick = state.captureTick;
+            stars = snake.starPoints; pulse = snake.rebound; ended = state.phase == "ended"; captureTick = state.captureTick; previousRemaining = state.remaining;
         }
 
         public void UpdateMusic(bool battle, bool focused, bool paused, bool adShowing, bool userInteraction)

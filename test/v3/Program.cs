@@ -879,6 +879,18 @@ static void RoundTimerCases()
     Check(!RoundTimerPresentation.IsUrgent(state), "zero time remained urgent");
     state.phase = "ended"; state.remaining = 5;
     Check(!RoundTimerPresentation.IsUrgent(state), "ended match appeared urgent");
+    state.phase = "running"; state.remaining = 3;
+    Check(RoundTimerPresentation.FinalSecondCrossed(3.05f, state), "three-second countdown missed");
+    Check(!RoundTimerPresentation.FinalSecondCrossed(3f, state), "unchanged timer repeated the cue");
+    state.remaining = 2.1f;
+    Check(!RoundTimerPresentation.FinalSecondCrossed(2.9f, state), "countdown sounded inside the same second");
+    state.remaining = 1.9f;
+    Check(RoundTimerPresentation.FinalSecondCrossed(3f, state), "slow frame lost the latest countdown boundary");
+    state.remaining = 0; Check(!RoundTimerPresentation.FinalSecondCrossed(1f, state), "countdown replaced the finish cue");
+    state.remaining = 1; state.phase = "ended";
+    Check(!RoundTimerPresentation.FinalSecondCrossed(2f, state), "ended round produced a countdown cue");
+    state.phase = "running";
+    Check(!RoundTimerPresentation.FinalSecondCrossed(float.NaN, state) && !RoundTimerPresentation.FinalSecondCrossed(0, state), "invalid countdown baseline accepted");
 }
 
 static void FirstRunHintsCases()

@@ -268,6 +268,16 @@ namespace SnakeClub.Core
     {
         public static bool IsUrgent(ArenaState state) => state != null && state.phase == "running" &&
             state.remaining > 0 && state.remaining <= 10;
+
+        // The latest crossed second only: do not replay a backlog after a
+        // slow frame, a pause, or a switch to a different round.
+        public static bool FinalSecondCrossed(float previous, ArenaState current)
+        {
+            if (current == null || current.phase != "running" || float.IsNaN(previous) || float.IsInfinity(previous) ||
+                float.IsNaN(current.remaining) || float.IsInfinity(current.remaining) || previous <= 0 || current.remaining <= 0 || current.remaining >= previous)
+                return false;
+            return Math.Ceiling(current.remaining) <= 3 && Math.Ceiling(previous) > Math.Ceiling(current.remaining);
+        }
     }
 
     // Presentation only: observe the player's actual shield transition on
