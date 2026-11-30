@@ -75,13 +75,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
     if os.environ.get('SNAKE_TOUCH_POWER_SCREENSHOT'):
-        before = '            if (fixedPve != null && fixedPve.StrengthPreview && (strengthBuff > 0 || loopBuff > 0 || state.strengthPickupVisible || state.strengthPickupPending))'
+        before = '            bool showPowerPanel = fixedPve != null && fixedPve.StrengthPreview && state != null &&'
         after = '''            // Diagnostic projection only; this is not a simulated pickup or buff.
             if (fixedPve != null && fixedPve.StrengthPreview && state != null)
             { loopBuff = 60; state.strengthPickupPending = false; state.strengthPickupVisible = true; }
 ''' + before
         code = inject_once(code, before, after)
-        before = '                Panel(new Rect(275, 285, 490, 96), new Color(.15f, .12f, .19f, .87f));'
+        before = '                Panel(StrengthPowerPanel, new Color(.15f, .12f, .19f, .87f));'
         after = '                if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_POWER " + powerHint.Replace("\\n", " | "));\n' + before
         # This panel is also used for depth events; instrument only its first occurrence.
         if before not in code:

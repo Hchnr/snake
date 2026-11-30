@@ -892,6 +892,16 @@ namespace SnakeClub.Tests.Editor
             }
             void Select(bool suspended) => select.Invoke(null, new object[] { projected, true, suspended, bounds, markerArea,
                 new Point(0, 0), project, obstacles, markers });
+            var addPower = typeof(SnakeGameApp).GetMethod("AppendRecoveryPowerObstacle", flags);
+            Require(addPower != null, "power obstruction fixture missing");
+            secondScreen = new Vector2(270, 793.5f);
+            Prepare(false); addPower.Invoke(null, new object[] { obstacles, false, safe, 540f, 960f }); Select(false);
+            Require(markers.Count == 0, "hidden power panel changed fruit visibility");
+            Prepare(false); addPower.Invoke(null, new object[] { obstacles, true, safe, 540f, 960f }); Select(false);
+            Require(markers.Count == 1 && markers[0] == firstScreen, "power-panel-hidden fruit suppressed the real recovery marker");
+            secondScreen = new Vector2(350, 600); Select(false);
+            Require(markers.Count == 0, "exposed fruit failed to suppress the power-panel marker");
+            secondScreen = new Vector2(270, 675);
             Prepare(false); Select(false);
             Require(markers.Count == 0, "negative control did not reproduce the hidden-panel suppression");
             Prepare(visible); Select(false);
@@ -910,6 +920,11 @@ namespace SnakeClub.Tests.Editor
             bounds = new Rect(240, 645, 60, 60); Prepare(visible); Select(false);
             Require(markers.Count == 0, "recovery marker itself was drawn below the contact panel");
             Rect inset = new Rect(30, 60, 480, 800);
+            Rect projectedPower = (Rect)uiRect.Invoke(null, new object[] { new Rect(275, 285, 490, 96), inset, 540f, 960f });
+            obstacles.Clear(); addPower.Invoke(null, new object[] { obstacles, true, inset, 540f, 960f });
+            Require(obstacles.Count == 1 && obstacles[0].Contains(projectedPower.center) &&
+                obstacles[0].xMin < projectedPower.xMin && obstacles[0].yMax > projectedPower.yMax,
+                "power panel did not use inset UI projection and full marker clearance");
             Rect projectedContact = (Rect)uiRect.Invoke(null, new object[] { new Rect(area.x, area.y, area.width, area.height), inset, 540f, 960f });
             obstacles.Clear(); addContact.Invoke(null, new object[] { obstacles, true, area, inset, 540f, 960f });
             Require(obstacles.Count == 1 && obstacles[0].Contains(projectedContact.center) &&

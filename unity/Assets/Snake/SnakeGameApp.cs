@@ -82,6 +82,7 @@ namespace SnakeClub
         private static readonly Rect GameMiniMap = new Rect(790, 285, 240, 240);
         private static readonly Rect GamePauseButton = new Rect(55, 285, 215, 76);
         private static readonly Rect StrengthGuidancePanel = new Rect(100, 1790, 880, 100);
+        private static readonly Rect StrengthPowerPanel = new Rect(275, 285, 490, 96);
         private const float RecoveryMarkerHalfSize = 23f;
         private readonly EventOutcomeNotice eventOutcome = new EventOutcomeNotice();
         private readonly EliminationFeedback eliminationFeedback = new EliminationFeedback();
@@ -701,6 +702,13 @@ namespace SnakeClub
             AddRecoveryObstacle(obstacles, GameUiScreenRect(StrengthGuidancePanel, safe, width, height), RecoveryMarkerHalfSize * scale);
         }
 
+        internal static void AppendRecoveryPowerObstacle(List<Rect> obstacles, bool visible, Rect safe, float width, float height)
+        {
+            if (!visible) return;
+            SafeUiMetrics(safe, width, height, out float scale, out _, out _);
+            AddRecoveryObstacle(obstacles, GameUiScreenRect(StrengthPowerPanel, safe, width, height), RecoveryMarkerHalfSize * scale);
+        }
+
         internal static void AppendRecoveryCharacterObstacles(List<Rect> obstacles, ArenaRenderer renderer,
             ArenaState world, string playerId, float padding)
         {
@@ -862,9 +870,13 @@ namespace SnakeClub
             Rect headlineArea = HeadlineNoticeArea(escapeActive, showKillNotice);
             string levelNotice = !paused && state != null ? StrengthLevelNotice.Text(fixedPve, state.tick) : "";
             bool showLevelNotice = !string.IsNullOrEmpty(levelNotice) && !showKillNotice;
+            int strengthBuff = fixedPve != null && fixedPve.StrengthPreview ? fixedPve.StrengthBuffTicks(playerId) : 0;
+            int loopBuff = fixedPve != null && fixedPve.StrengthPreview ? fixedPve.StrengthLoopTicks(playerId) : 0;
+            bool showPowerPanel = fixedPve != null && fixedPve.StrengthPreview && state != null &&
+                (strengthBuff > 0 || loopBuff > 0 || state.strengthPickupVisible || state.strengthPickupPending);
             // Draw first so labels, prompts and controls always cover markers.
             DrawOccludedRecoveryMarkers(showContactNotice, contactNoticeArea, showGuidance,
-                showKillNotice || showLevelNotice, headlineArea);
+                showKillNotice || showLevelNotice, headlineArea, showPowerPanel);
             Panel(GameTopBar, new Color(.035f, .065f, .12f, .90f));
             SnakeState me = state == null ? null : state.snakes.Find(s => s.id == playerId);
             Label(new Rect(88, 70, 330, 58), online ? (mode == "pvp" ? "真人对战" : "混合对战") : fixedPve != null ? (fixedPve.StrengthPreview ? "强弱吞食试玩" : "整数规则试玩") : comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照方案 " + (char)('A' + comparisonVariant) : depthMode ? "秘境深潜 " + depthRoom + "/3" : daily != null ? "每日挑战" : "单人挑战", 32, Color.white, TextAnchor.MiddleLeft, true);
@@ -893,13 +905,11 @@ namespace SnakeClub
                 Label(new Rect(300, 235, 500, 45), "造型素材不可用 · 备用显示", 19, new Color(.9f, .92f, .84f), TextAnchor.MiddleCenter);
             if (state != null) DrawMiniMap(state);
             string depthHint = depthMode ? DepthChallenge.ObjectiveHint(depthRoom, state, playerId) : "";
-            int strengthBuff = fixedPve != null && fixedPve.StrengthPreview ? fixedPve.StrengthBuffTicks(playerId) : 0;
-            int loopBuff = fixedPve != null && fixedPve.StrengthPreview ? fixedPve.StrengthLoopTicks(playerId) : 0;
-            if (fixedPve != null && fixedPve.StrengthPreview && (strengthBuff > 0 || loopBuff > 0 || state.strengthPickupVisible || state.strengthPickupPending))
+            if (showPowerPanel)
             {
                 string powerHint = StrengthPowerNotice.Text(strengthBuff, loopBuff, state.strengthPickupPending,
                     state.strengthPickupPendingSeconds, state.strengthPickupVisible);
-                Panel(new Rect(275, 285, 490, 96), new Color(.15f, .12f, .19f, .87f));
+                Panel(StrengthPowerPanel, new Color(.15f, .12f, .19f, .87f));
                 Label(new Rect(285, 292, 470, 82), powerHint, 30, new Color(1f, .87f, .55f), TextAnchor.MiddleCenter, true);
             }
             if (!string.IsNullOrEmpty(depthHint))
@@ -1093,7 +1103,7 @@ namespace SnakeClub
         }
 
         private void DrawOccludedRecoveryMarkers(bool showContactNotice, EdgeObstacle contactNoticeArea, bool showGuidance,
-            bool showHeadlineNotice, Rect headlineArea)
+            bool showHeadlineNotice, Rect headlineArea, bool showPowerPanel)
         {
             if (Event.current.type != EventType.Repaint || fixedPve == null || !fixedPve.StrengthPreview || !fixedPve.LocalRecoverySupply || state == null ||
                 arenaRenderer == null) return;
@@ -1106,6 +1116,7 @@ namespace SnakeClub
             PrepareRecoveryHudObstacles(recoveryObstacles, safe, Screen.width, Screen.height);
             AppendRecoveryContactObstacle(recoveryObstacles, showContactNotice, contactNoticeArea, safe, Screen.width, Screen.height);
             AppendRecoveryGuidanceObstacle(recoveryObstacles, showGuidance, safe, Screen.width, Screen.height);
+            AppendRecoveryPowerObstacle(recoveryObstacles, showPowerPanel, safe, Screen.width, Screen.height);
             AppendRecoveryHeadlineObstacle(recoveryObstacles, showHeadlineNotice, headlineArea, safe, Screen.width, Screen.height);
             AppendRecoveryCharacterObstacles(recoveryObstacles, arenaRenderer, state, playerId, padding);
             Rect safeMarker = RecoveryMarkerSafeArea(safe, Screen.width, Screen.height);
