@@ -37,6 +37,18 @@ namespace SnakeClub
             Uri.TryCreate(value, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps &&
             !string.IsNullOrEmpty(url.Host) && string.IsNullOrEmpty(url.UserInfo) &&
             string.IsNullOrEmpty(url.Query) && string.IsNullOrEmpty(url.Fragment);
+        public bool HasAccountService(bool douyin) => douyin ? SecureDouyinApiUrl(apiUrl) : !string.IsNullOrWhiteSpace(apiUrl);
+        public bool AccountServiceConfigured
+        {
+            get
+            {
+#if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
+                return HasAccountService(true);
+#else
+                return HasAccountService(false);
+#endif
+            }
+        }
         public bool ComparisonPreview => experimentalComparison && !allowDevLogin && !experimentalFixedPve && !experimentalFixedPveServer && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         // Explicit development-only loopback preview; no platform identity or remote host.

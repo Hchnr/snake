@@ -55,8 +55,8 @@ namespace SnakeClub
         private bool ReferencePreviewEnabled => api != null && api.Config.allowReferenceSkinPreview && SkinVisual.ReferenceAvailable;
         // This is a visual-only session preview, never an ownership or stats change.
         private bool OfflineCosmeticPreview => api != null && !api.Connected && !api.Config.allowDevLogin &&
-            string.IsNullOrWhiteSpace(api.Config.apiUrl) && string.IsNullOrWhiteSpace(api.Config.serverUrl);
-        private bool AccountServiceAvailable => api != null && !string.IsNullOrWhiteSpace(api.Config.apiUrl);
+            !api.Config.AccountServiceConfigured && string.IsNullOrWhiteSpace(api.Config.serverUrl);
+        private bool AccountServiceAvailable => api != null && api.Config.AccountServiceConfigured;
         private int EffectiveSkin => ReferencePreviewEnabled && SkinCatalog.IsReference(localVisualSkin) ? localVisualSkin :
             OfflineCosmeticPreview && SkinCatalog.IsOwnedSkin(offlineVisualSkin) ? offlineVisualSkin : CurrentProfile.selectedSkin;
         private bool ConnectedStrengthTrialAvailable => api != null && api.Connected && DefaultStrengthMain &&

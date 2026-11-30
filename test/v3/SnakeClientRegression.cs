@@ -34,6 +34,13 @@ namespace SnakeClub.Tests.Editor
                     !GameConfiguration.SecureDouyinApiUrl(" https://game.example.com") &&
                     !GameConfiguration.SecureDouyinApiUrl(""), "Douyin API URL security validation failed");
                 Debug.Log("PASS Unity Douyin API URL rejects insecure or ambiguous endpoints");
+                var endpoint = new GameConfiguration { apiUrl = "http://127.0.0.1:2568" };
+                Require(!endpoint.HasAccountService(true) && endpoint.HasAccountService(false), "insecure Douyin endpoint was shown as available or local development was disabled");
+                endpoint.apiUrl = "https://game.example.com";
+                Require(endpoint.HasAccountService(true), "secure Douyin account service was hidden");
+                endpoint.apiUrl = "";
+                Require(!endpoint.HasAccountService(true) && !endpoint.HasAccountService(false), "empty account service was shown as available");
+                Debug.Log("PASS Unity account service status follows the platform endpoint policy");
                 var config = new GameConfiguration { experimentalFixedPve = true, serverUrl = "", apiUrl = "", allowDevLogin = false };
                 Require(config.FixedPvePreview, "offline preview gate rejected isolated configuration");
                 config.apiUrl = "https://example.invalid"; Require(!config.FixedPvePreview, "preview allowed API backend");
