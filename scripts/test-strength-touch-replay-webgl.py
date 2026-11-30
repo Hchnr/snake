@@ -6,6 +6,7 @@ By default an upward first drag and a fixed seed exercise recovery. Set
 SNAKE_STRENGTH_OPENING_LEFT=1 to check the capped leftward opening.
 Set SNAKE_STRENGTH_CAPTURE_TIMER=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 inspect an actual five-second timer and count any countdown sound events.
+Set SNAKE_STRENGTH_NORMAL_BEST=1 to check the local record on a normal run.
 This does not replace device, Douyin or multitouch hardware validation.
 """
 from functools import partial
@@ -82,19 +83,24 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     # Historical fixtures require a fixed amount of automatic movement before
     # their first drag. Bypass only in this disposable diagnostic build; a
     # regular unpinned run exercises the actual first-input waiting behavior.
-    legacy_opening_fixture = (pin_opening or opening_left == '1' or weak_edge_capture or body_edge_capture or
+    normal_best = os.environ.get('SNAKE_STRENGTH_NORMAL_BEST') == '1'
+    legacy_opening_fixture = (normal_best or pin_opening or opening_left == '1' or weak_edge_capture or body_edge_capture or
                               os.environ.get('SNAKE_STRENGTH_CAPTURE_FRUIT') == '1' or
                               os.environ.get('SNAKE_STRENGTH_CAPTURE_FADE') == '1')
     if legacy_opening_fixture:
         before = '''        private bool WaitingForInitialControl => inGame && (defaultStrengthPractice || (api != null && api.Config.StrengthPvePreview)) && firstRun && activeRun == null &&
             fixedPve != null && fixedPve.Tick == 0 && !hasSteered && controlActions == 0;'''
         code = inject_once(code, before, '        private bool WaitingForInitialControl => false;')
-        print('Historical diagnostic fixture: first-input waiting bypassed in the temporary build.', flush=True)
+        print('Diagnostic run without first-input waiting; normal rounds do not use that gate.' if normal_best else 'Historical diagnostic fixture: first-input waiting bypassed in the temporary build.', flush=True)
+    if normal_best:
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // select ordinary rules; do not alter the simulation\n' + before)
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
     before = '                    if (resultVisible)\n                    {\n                        SnakeState own = state.snakes.Find(s => s.id == playerId);'
-    after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
+    home_record_log = ' Debug.Log("SNAKE_TOUCH_STORED_BEST " + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0));' if normal_best else ''
+    after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME");' + home_record_log + ' }\n' + before
     code = inject_once(code, before, after)
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private int strengthDiagnosticSeed;\n' + before
@@ -270,6 +276,10 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             }
             if (comparisonVariant >= 0"""
     front = inject_once(front, before, after)
+    if normal_best:
+        before = '                string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null);'
+        after = before + '\n                Debug.Log("SNAKE_TOUCH_REAL_BEST " + world.PlayerSegmentsEaten + " " + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0) + " " + personalBest);'
+        front = inject_once(front, before, after)
     front_path.write_text(front)
     output = temp / 'webgl'; stamp = temp / 'built'; log = temp / 'build.log'
     env = dict(os.environ, SNAKE_BUILD_OUTPUT=str(output), SNAKE_BUILD_STAMP=str(stamp), SNAKE_INCLUDE_REFERENCE_ASSETS='0')

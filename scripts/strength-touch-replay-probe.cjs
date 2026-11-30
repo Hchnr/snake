@@ -215,12 +215,27 @@ async function main() {
     console.log('PASS actual timer display: ' + timer);
   }
   await waitFor(() => hasSince(0, 'SNAKE_STRENGTH_E2E '), 'complete actual-touch match and local replay', matchTimeoutSeconds * 1000);
+  let expectedBest = 0;
+  if (process.env.SNAKE_STRENGTH_NORMAL_BEST === '1') {
+    const best = await waitFor(() => events.find(e => /SNAKE_TOUCH_REAL_BEST \d+ \d+ /.test(e)), 'actual local best');
+    const values = best.match(/SNAKE_TOUCH_REAL_BEST (\d+) (\d+) (.*)/);
+    if (!values || Number(values[1]) <= 0 || values[1] !== values[2] || !values[3].includes('本机普通局最高吞食'))
+      throw Error('Real run did not save its actual positive bite count: ' + best);
+    expectedBest = Number(values[1]);
+    console.log('PASS real normal match local best: ' + values[1] + ' segments');
+  }
   if (process.env.SNAKE_STRENGTH_CAPTURE_TIMER === '1') {
     const sounds = events.filter(e => e.includes('SNAKE_TOUCH_COUNTDOWN '));
     if (!sounds.length || sounds.length > 3) throw Error('Unexpected countdown cue count: ' + sounds.length);
     console.log('PASS actual countdown cue count: ' + sounds.length);
   }
   await delay(1000); await capture('result');
+  if (expectedBest > 0) {
+    const reloadStart = events.length;
+    await call('Page.reload');
+    await waitFor(() => events.slice(reloadStart).some(e => e.includes('SNAKE_TOUCH_STORED_BEST ' + expectedBest)), 'local best after page reload', 50000);
+    console.log('PASS local best persisted across page reload: ' + expectedBest);
+  }
   const line = events.find(e => e.includes('SNAKE_STRENGTH_E2E '));
   const match = line.match(/SNAKE_STRENGTH_E2E (?:MATCH|FAIL) -?\d+ [01] \d+ s1-[0-9a-f]{16} [A-Za-z0-9+/=]+/);
   if (!match) throw Error('Malformed strength replay result');
