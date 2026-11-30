@@ -66,6 +66,7 @@ namespace SnakeClub
         private Mesh sphere;
         private Mesh cylinder;
         private Mesh cone;
+        private Mesh crystalInlayMesh;
         private Mesh captureSweepMesh;
         private Color32 captureSweepColor = new Color32(255, 239, 146, 0);
         private MeshRenderer captureSweepRenderer;
@@ -328,22 +329,29 @@ namespace SnakeClub
                 rail.transform.localScale = i < 2 ? new Vector3(.65f, .9f, edge * 2) : new Vector3(edge * 2, .9f, .65f);
             }
 
-            var crystalMat = MakeMaterial(new Color(.12f, .58f, .62f), .25f);
-            crystalMat.EnableKeyword("_EMISSION"); crystalMat.SetColor("_EmissionColor", new Color(.015f, .09f, .095f));
+            // Decorations sit below fruit and body geometry: tall glowing
+            // crystals can visually hide objects that remain collectible.
+            var crystalMat = MakeMaterial(new Color(.08f, .23f, .27f), .05f);
+            if (crystalInlayMesh != null) Destroy(crystalInlayMesh);
+            crystalInlayMesh = new Mesh { name = "Crystal inlay" };
+            crystalInlayMesh.vertices = new[] { new Vector3(0, 0, -.5f), new Vector3(-.5f, 0, 0), new Vector3(0, 0, .5f), new Vector3(.5f, 0, 0) };
+            crystalInlayMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            crystalInlayMesh.RecalculateNormals(); crystalInlayMesh.RecalculateBounds();
+            crystals.Clear();
             var decorationRandom = new System.Random(20261116);
             for (int i = 0; i < 32; i++)
             {
                 float x = (float)(decorationRandom.NextDouble() * 194 - 97);
                 float z = (float)(decorationRandom.NextDouble() * 194 - 97);
                 if (Mathf.Abs(x) < 18 && Mathf.Abs(z) < 18) x += x < 0 ? -25 : 25;
-                var crystal = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var crystal = new GameObject("Cave crystal inlay");
                 crystal.transform.SetParent(runtimeRoot, false);
-                crystal.name = "Cave crystal"; Destroy(crystal.GetComponent<Collider>());
-                float height = 1.3f + (float)decorationRandom.NextDouble() * 1.8f;
-                crystal.transform.position = new Vector3(x, height * .45f, z);
-                crystal.transform.rotation = Quaternion.Euler(0, decorationRandom.Next(45), 45);
-                crystal.transform.localScale = new Vector3(.5f, height, .5f);
-                crystal.GetComponent<Renderer>().sharedMaterial = crystalMat;
+                crystal.AddComponent<MeshFilter>().sharedMesh = crystalInlayMesh;
+                float length = 1.3f + (float)decorationRandom.NextDouble() * 1.8f;
+                crystal.transform.position = new Vector3(x, .035f, z);
+                crystal.transform.rotation = Quaternion.Euler(0, decorationRandom.Next(45), 0);
+                crystal.transform.localScale = new Vector3(.9f, 1f, length);
+                crystal.AddComponent<MeshRenderer>().sharedMaterial = crystalMat;
                 crystals.Add(crystal.transform);
             }
 
@@ -960,6 +968,7 @@ namespace SnakeClub
             if (view != null) view.targetTexture = null;
             if (previewTexture != null) { previewTexture.Release(); Destroy(previewTexture); }
             if (captureSweepMesh != null) Destroy(captureSweepMesh);
+            if (crystalInlayMesh != null) Destroy(crystalInlayMesh);
             if (damageImpactMaterial != null) Destroy(damageImpactMaterial);
             if (trailPulseMaterial != null) Destroy(trailPulseMaterial);
             if (weakPointMaterial != null) Destroy(weakPointMaterial);

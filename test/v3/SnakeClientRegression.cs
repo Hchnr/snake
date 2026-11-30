@@ -75,6 +75,7 @@ namespace SnakeClub.Tests.Editor
                 TestBodyThreatEdgeProjection();
                 TestFallbackOpeningBoostVisual();
                 TestFallbackStrengthMarkerVisibility();
+                TestArenaInlaysStayBelowFruit();
                 TestReferenceLayers();
                 TestStrengthPickupWarningVisual();
                 TestStrengthLevelVisual();
@@ -1248,6 +1249,28 @@ namespace SnakeClub.Tests.Editor
                 var invalidPoint = (Point)project.Invoke(app, new object[] { own });
                 Require(float.IsNaN(invalidPoint.x) && float.IsNaN(invalidPoint.y), "invalid scale produced a projected target");
                 Debug.Log("PASS Unity weak-body pointer uses the real camera and safe viewport");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestArenaInlaysStayBelowFruit()
+        {
+            var root = new GameObject("Arena inlay visibility regression");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                var inlays = (System.Collections.Generic.List<Transform>)typeof(ArenaRenderer).GetField("crystals", flags).GetValue(renderer);
+                Require(inlays.Count == 32, "arena inlays were not created");
+                foreach (var inlay in inlays)
+                {
+                    var geometry = inlay.GetComponent<Renderer>();
+                    // Fruit centers are at .52; their largest animated radius is .365.
+                    Require(geometry != null && geometry.bounds.max.y < .52f - .365f,
+                        "arena decoration rises into collectible fruit geometry");
+                }
+                Debug.Log("PASS Unity arena inlays stay below collectible fruit");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
