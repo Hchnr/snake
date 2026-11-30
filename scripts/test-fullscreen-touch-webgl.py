@@ -122,6 +122,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '            GUI.Label(rect, text, ConfigureStyle(labelStyle, size, color, alignment, bold));'
         code = inject_once(code, before, '            if (++diagnosticLabelCalls == 200) Debug.Log("SNAKE_TOUCH_STYLE labels=200 creates=" + diagnosticLabelStyleCreates);\n' + before)
     if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1':
+        before = '                    Label(new Rect(88, 173, 580, 40), freeBoost, 31, new Color(.64f, .94f, .86f), TextAnchor.MiddleLeft, true);'
+        code = inject_once(code, before, '                    if (Event.current.type == EventType.Repaint && fixedPve.Tick >= 234) Debug.Log("SNAKE_TOUCH_BOOST_LINES " + primary + " | " + freeBoost);\n' + before)
         before = '                Panel(BiteGuardPanel, new Color(.08f, .25f, .38f, .92f));'
         code = inject_once(code, before, '                if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_GUARD " + fixedPve.BiteGuardRemaining + " " + guardStatus);\n' + before)
     if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):

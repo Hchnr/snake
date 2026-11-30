@@ -161,7 +161,10 @@ async function main() {
   }
   if (process.env.SNAKE_TOUCH_STREAK_SCREENSHOT) {
     const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_STREAK \d+ attack=234 .*2 连吃/.test(e)), 'actual two-bite streak', 90000);
-    if (process.env.SNAKE_TOUCH_BITE_GUARD === '1') await waitFor(() => events.find(e => /SNAKE_TOUCH_GUARD [1-9]\d* 护尾 [1-3]秒\n每位对手最多吃1节/.test(e)), 'active guard HUD');
+    if (process.env.SNAKE_TOUCH_BITE_GUARD === '1') {
+      await waitFor(() => events.find(e => /SNAKE_TOUCH_GUARD [1-9]\d* 护尾 [1-3]秒\n每位对手最多吃1节/.test(e)), 'active guard HUD');
+      await waitFor(() => events.find(e => /SNAKE_TOUCH_BOOST_LINES 吸果 · 攻防强化 [0-9]+秒 \| 免耗加速剩 [0-9]+ 秒/.test(e)), 'separate opening and free boost status');
+    }
     await delay(150);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_STREAK_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
@@ -218,6 +221,7 @@ async function main() {
     console.log('PASS actual renderer zooms out after injected growth');
   }
   await drag('top-left', 10, 20, 10, 100, 192);
+  await drag('top status text', 120, 80, 180, 80, 0);
   await drag('top-right', 530, 20, 450, 20, 128);
   await drag('bottom-left', 10, 940, 10, 860, 64);
   await drag('bottom-right', 530, 940, 450, 940, 128);
