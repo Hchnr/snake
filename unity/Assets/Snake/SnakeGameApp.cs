@@ -1272,13 +1272,17 @@ namespace SnakeClub
             }
             float visibility = minimapOcclusion.Visibility;
             Panel(map, new Color(.025f, .06f, .10f, .85f * visibility));
+            SnakeState player = null;
             foreach (var snake in world.snakes)
             {
+                // The player is drawn after all other markers below, so an
+                // overlapping opponent or objective cannot hide their position.
                 if (!snake.alive || snake.segments.Count == 0) continue;
+                if (snake.id == playerId) { player = snake; continue; }
                 Point p = snake.segments[0];
                 float x = map.x + 15 + (p.x / world.halfSize + 1) * .5f * (map.width - 30);
                 float y = map.y + 15 + (1 - (p.y / world.halfSize + 1) * .5f) * (map.height - 30);
-                float size = snake.id == playerId ? 16 : 10;
+                float size = 10;
                 Color previous = GUI.color;
                 bool target = world.eventStatus == "active" && world.eventTarget == snake.id;
                 if (target)
@@ -1286,7 +1290,7 @@ namespace SnakeClub
                     GUI.color = new Color(1f, .83f, .35f, visibility);
                     GUI.DrawTexture(new Rect(x - 10, y - 10, 20, 20), rounded);
                 }
-                GUI.color = snake.id == playerId ? Color.white : arenaRenderer.TrailColor(snake, playerId);
+                GUI.color = arenaRenderer.TrailColor(snake, playerId);
                 GUI.color = new Color(GUI.color.r, GUI.color.g, GUI.color.b, visibility);
                 GUI.DrawTexture(new Rect(x - size / 2, y - size / 2, size, size), rounded);
                 GUI.color = previous;
@@ -1300,6 +1304,23 @@ namespace SnakeClub
                 x = Mathf.Clamp(x, map.x + 8, map.xMax - 8); y = Mathf.Clamp(y, map.y + 8, map.yMax - 8);
                 Color previous = GUI.color; GUI.color = new Color(1f, .84f, .32f, visibility);
                 GUI.DrawTexture(new Rect(x - 7, y - 7, 14, 14), rounded); GUI.color = previous;
+            }
+            if (player != null && player.alive && player.segments != null && player.segments.Count > 0)
+            {
+                Point p = player.segments[0];
+                float x = map.x + 15 + (p.x / world.halfSize + 1) * .5f * (map.width - 30);
+                float y = map.y + 15 + (1 - (p.y / world.halfSize + 1) * .5f) * (map.height - 30);
+                Color previous = GUI.color;
+                if (world.eventStatus == "active" && world.eventTarget == player.id)
+                {
+                    GUI.color = new Color(1f, .83f, .35f, visibility);
+                    GUI.DrawTexture(new Rect(x - 15, y - 15, 30, 30), rounded);
+                }
+                GUI.color = new Color(.06f, .75f, .88f, visibility);
+                GUI.DrawTexture(new Rect(x - 12, y - 12, 24, 24), rounded);
+                GUI.color = new Color(1f, 1f, 1f, visibility);
+                GUI.DrawTexture(new Rect(x - 6, y - 6, 12, 12), rounded);
+                GUI.color = previous;
             }
         }
 
