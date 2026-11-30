@@ -82,6 +82,21 @@ pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
         self.assertFalse(data['originalMusic'])
         self.assertEqual((self.root / 'unity/Assets/Resources/Music/Battle.wav').read_bytes(), b'original')
 
+    def test_local_growth_requires_isolated_strength_and_does_not_modify_source(self):
+        base = [sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl', '--output', str(self.root / 'out'), '--local-growth-preview']
+        for extra in ([], ['--offline-practice'], ['--offline-practice', '--strength-pve-preview', '--bite-guard-preview'],
+                      ['--offline-practice', '--strength-pve-preview', '--opportunity-spawn-preview']):
+            self.assertNotEqual(subprocess.run(base + extra, capture_output=True).returncode, 0)
+        capture = self.root / 'growth.json'
+        env = {**os.environ, 'UNITY_EDITOR': str(self.editor), 'SNAKE_TEST_CAPTURE': str(capture)}
+        result = subprocess.run(base + ['--offline-practice', '--strength-pve-preview'], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = json.loads(capture.read_text())['config']
+        self.assertTrue(config['experimentalLocalGrowth'])
+        self.assertFalse(config['experimentalBiteGuard'])
+        self.assertEqual(config['apiUrl'], '')
+        self.assertNotIn('experimentalLocalGrowth', json.loads(self.config.read_text()))
+
     def test_fixed_preview_requires_offline_practice(self):
         result = subprocess.run([sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl',
                                  '--output', str(self.root / 'out'), '--fixed-pve-preview'], capture_output=True, text=True)

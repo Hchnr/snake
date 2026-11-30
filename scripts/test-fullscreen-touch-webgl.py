@@ -91,6 +91,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+    if os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') == '1':
+        if not os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
+            sys.exit('Local growth layout fixture requires SNAKE_TOUCH_COACHING_SCREENSHOT.')
+        config['experimentalLocalGrowth'] = True
     if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1' or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
         config['experimentalBiteGuard'] = True
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):

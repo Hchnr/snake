@@ -24,6 +24,7 @@ actual combat or recovery feedback takes priority over the recent cue.
 Set SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY=1 to require that real damage
 and recovery guidance are shown together at least once in the match.
 Set SNAKE_STRENGTH_OPPORTUNITY=1 to test the isolated spawn candidate.
+Set SNAKE_STRENGTH_LOCAL_GROWTH=1 to test the device-only growth candidate.
 This does not replace device, Douyin or multitouch hardware validation.
 """
 from functools import partial
@@ -40,6 +41,9 @@ from headless_process import run_headless
 
 opportunity = os.environ.get('SNAKE_STRENGTH_OPPORTUNITY', '0')
 if opportunity not in ('0', '1'): sys.exit('SNAKE_STRENGTH_OPPORTUNITY must be 0 or 1.')
+growth = os.environ.get('SNAKE_STRENGTH_LOCAL_GROWTH', '0')
+if growth not in ('0', '1') or (growth == '1' and opportunity == '1'):
+    sys.exit('SNAKE_STRENGTH_LOCAL_GROWTH must be 0 or 1 and cannot combine with opportunity.')
 root = Path(__file__).resolve().parent.parent
 editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/6000.0.85f2/Unity.app/Contents/MacOS/Unity'))
 chrome = Path(os.environ.get('SNAKE_CHROME', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
@@ -111,7 +115,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     config_path = project / 'Assets/Resources/GameConfig.json'
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
-                  experimentalFixedPve=True, experimentalStrengthPve=True, experimentalOpportunitySpawn=(opportunity == '1'), experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+                  experimentalFixedPve=True, experimentalStrengthPve=True, experimentalOpportunitySpawn=(opportunity == '1'), experimentalLocalGrowth=(growth == '1'), experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
@@ -177,6 +181,10 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             fixedPve != null && fixedPve.Tick == 0 && !hasSteered && controlActions == 0;'''
         code = inject_once(code, before, '        private bool WaitingForInitialControl => false;')
         print('Diagnostic run without first-input waiting for the selected normal-round fixture.' if normal_best else 'Historical diagnostic fixture: first-input waiting bypassed in the temporary build.', flush=True)
+    if growth == '1':
+        before = '            if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete; }'
+        after = '            if (!PlayerPrefs.HasKey("snake.v034.localGrowthXp")) { PlayerPrefs.SetInt("snake.v034.localGrowthXp", 1049); PlayerPrefs.SetInt("snake.v034.localGrowthTutorial", 1); }\n' + before
+        code = inject_once(code, before, after)
     if normal_best or os.environ.get('SNAKE_STRENGTH_NORMAL_WAIT') == '1':
         before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
         code = inject_once(code, before, '            firstRun = false; // select ordinary rules; do not alter the simulation\n' + before)
@@ -185,6 +193,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     code = inject_once(code, before, after)
     before = '                    if (resultVisible)\n                    {\n                        SnakeState own = state.snakes.Find(s => s.id == playerId);'
     home_record_log = ' Debug.Log("SNAKE_TOUCH_STORED_BEST " + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0));' if normal_best else ''
+    if growth == '1': home_record_log += ' Debug.Log("SNAKE_TOUCH_STORED_GROWTH " + PlayerPrefs.GetInt("snake.v034.localGrowthXp", 0));'
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME");' + home_record_log + ' }\n' + before
     code = inject_once(code, before, after)
     before = '        [NonSerialized] private bool initializedInDomain;'
@@ -317,7 +326,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
 ''' + before
         code = inject_once(code, before, after)
     before = '            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    expected_rules = 'LocalStrengthOpportunityRules' if opportunity == '1' else 'LocalStrengthOpeningFruitRules'
+    expected_rules = 'LocalStrengthGrowthRules' if growth == '1' else 'LocalStrengthOpportunityRules' if opportunity == '1' else 'LocalStrengthOpeningFruitRules'
     after = before + '\n            if (fixedPve.RulesVersion != PveFixedRecording.' + expected_rules + ') throw new InvalidOperationException("Unexpected strength practice rules");\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
@@ -366,13 +375,17 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             {
                 byte[] tape = runInputs.ToArray();
                 string live = SnakeClub.Tests.StrengthPveReplayVector.Terminal(fixedPve);
-                bool valid = PveFixedRecording.TryReplayStrength(strengthDiagnosticSeed, firstRun, tape, out var replay, fixedPve.LocalStrengthAdvantage, fixedPve.LocalOpeningFood, fixedPve.LocalOpeningEncounter, fixedPve.LocalRecoverySupply, fixedPve.LocalSafeRecovery, fixedPve.LocalAlignedStart, fixedPve.LocalCappedStart, fixedPve.LocalStableBlocked, fixedPve.LocalRecoveryPriority, fixedPve.LocalSqueezeEscape, fixedPve.LocalMultiBite, fixedPve.LocalHeadTieAfterBite, fixedPve.LocalOpeningBoost, fixedPve.LocalFreeBoost, fixedPve.LocalOpeningDefense, fixedPve.LocalOpeningFruit, fixedPve.LocalBiteGuard, fixedPve.LocalOpportunitySpawn);
+                bool valid = PveFixedRecording.TryReplayStrength(strengthDiagnosticSeed, firstRun, tape, out var replay, fixedPve.LocalStrengthAdvantage, fixedPve.LocalOpeningFood, fixedPve.LocalOpeningEncounter, fixedPve.LocalRecoverySupply, fixedPve.LocalSafeRecovery, fixedPve.LocalAlignedStart, fixedPve.LocalCappedStart, fixedPve.LocalStableBlocked, fixedPve.LocalRecoveryPriority, fixedPve.LocalSqueezeEscape, fixedPve.LocalMultiBite, fixedPve.LocalHeadTieAfterBite, fixedPve.LocalOpeningBoost, fixedPve.LocalFreeBoost, fixedPve.LocalOpeningDefense, fixedPve.LocalOpeningFruit, fixedPve.LocalBiteGuard, fixedPve.LocalOpportunitySpawn, fixedPve.LocalGrowthLevel);
                 bool match = valid && SnakeClub.Tests.StrengthPveReplayVector.Terminal(replay) == live;
                 Debug.Log("SNAKE_STRENGTH_E2E " + (match ? "MATCH" : "FAIL") + " " + strengthDiagnosticSeed + " " +
                     (firstRun ? 1 : 0) + " " + fixedPve.Tick + " " + live + " " + Convert.ToBase64String(tape));
             }
             if (comparisonVariant >= 0"""
     front = inject_once(front, before, after)
+    if growth == '1':
+        before = '                    string growth = RecordLocalGrowth(world, controlActions);'
+        after = before + '\n                    Debug.Log("SNAKE_TOUCH_GROWTH_RESULT " + world.LocalGrowthLevel + " " + PlayerPrefs.GetInt("snake.v034.localGrowthXp", 0) + " " + growth);'
+        front = inject_once(front, before, after)
     if normal_best:
         before = '                string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null);'
         after = before + '\n                Debug.Log("SNAKE_TOUCH_REAL_BEST " + world.PlayerSegmentsEaten + " " + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0) + " " + personalBest);'
@@ -424,6 +437,11 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             if gate_pass not in result.stdout:
                 sys.exit('Missing first-input waiting evidence.')
             print(gate_pass, flush=True)
+        if growth == '1':
+            for prefix in ('PASS actual match settled local growth: ', 'PASS local growth persisted across page reload: '):
+                evidence = next((line for line in result.stdout.splitlines() if line.startswith(prefix)), '')
+                if not evidence: sys.exit('Missing local growth evidence: ' + prefix)
+                print(evidence, flush=True)
         guidance_heading = 128 if opening_left == '1' else 64
         guidance_pass = 'PASS protection guidance drag -> heading ' + str(guidance_heading)
         if guidance_pass not in result.stdout:
@@ -529,8 +547,10 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             any(flag > 3 for flag in flags) or any((flags[i - 1] & 2) and not (flags[i] & 2) for i in range(1, len(flags)))):
             sys.exit('Recording did not include valid persistent steering and boost input.')
         print('Replaying the actual recorded inputs in desktop .NET...', flush=True)
-        ref = subprocess.run(['dotnet', 'run', '--project', str(root / 'test/v3/Snake.V3.Core.Tests.csproj'), '--',
-                              'strength-opportunity-replay-terminal' if opportunity == '1' else 'strength-opening-fruit-replay-terminal', seed, first, tape], capture_output=True, text=True, timeout=180, check=True)
+        replay_args = (['strength-local-growth-replay-terminal', seed, first, '21', tape] if growth == '1' else
+                       ['strength-opportunity-replay-terminal' if opportunity == '1' else 'strength-opening-fruit-replay-terminal', seed, first, tape])
+        ref = subprocess.run(['dotnet', 'run', '--project', str(root / 'test/v3/Snake.V3.Core.Tests.csproj'), '--'] + replay_args,
+                             capture_output=True, text=True, timeout=180, check=True)
         try:
             terminal = json.loads(ref.stdout.strip().splitlines()[-1])
         except (IndexError, json.JSONDecodeError):

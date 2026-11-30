@@ -25,6 +25,7 @@ namespace SnakeClub
         public bool experimentalStrengthPve;
         public bool experimentalBiteGuard;
         public bool experimentalOpportunitySpawn;
+        public bool experimentalLocalGrowth;
         public bool experimentalFixedPveServer;
         public bool experimentalStrengthPveServer;
         public bool experimentalLocalStrengthPveServer;
@@ -108,10 +109,11 @@ namespace SnakeClub
         public bool FixedPvePreview => experimentalFixedPve && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer && !allowDevLogin &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthPvePreview => experimentalStrengthPve && FixedPvePreview && !experimentalFixedPveServer && !experimentalComparison;
-        public bool BiteGuardPreview => experimentalBiteGuard && StrengthPvePreview;
-        public bool OpportunitySpawnPreview => experimentalOpportunitySpawn && StrengthPvePreview && !experimentalBiteGuard && !experimentalGuardComparison;
+        public bool BiteGuardPreview => experimentalBiteGuard && StrengthPvePreview && !experimentalLocalGrowth;
+        public bool OpportunitySpawnPreview => experimentalOpportunitySpawn && StrengthPvePreview && !experimentalBiteGuard && !experimentalGuardComparison && !experimentalLocalGrowth;
+        public bool LocalGrowthPreview => experimentalLocalGrowth && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison;
         public bool GuardComparisonPreview => experimentalGuardComparison && !experimentalComparison && !experimentalFixedPve &&
-            !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
+            !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalLocalGrowth && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
             !experimentalLocalStrengthPveServer && !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 &&
             !allowDevLogin && string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthRulesPreview => StrengthPvePreview || StrengthPveServerPreview || LocalStrengthPveServerPreview;

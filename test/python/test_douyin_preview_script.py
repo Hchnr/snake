@@ -88,11 +88,13 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
     def tearDown(self):
         self.temp.cleanup()
 
-    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False, candidate_music=False):
+    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False, candidate_music=False, local_growth=False):
         capture = self.root / 'capture.json'
         output = self.root / ('internal' if include_reference else 'normal')
         command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
                    '--appid', 'test-appid', '--output', str(output)]
+        if local_growth:
+            command.append('--local-growth-preview')
         if candidate_music:
             command.append('--candidate-battle-music')
         if include_reference:
@@ -125,6 +127,7 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertFalse(result['config']['allowDevLogin'])
         self.assertFalse(result['config']['experimentalFixedPve'])
         self.assertFalse(result['config']['experimentalBiteGuard'])
+        self.assertFalse(result['config']['experimentalLocalGrowth'])
         self.assertFalse(result['config']['experimentalGuardComparison'])
         self.assertFalse(result['config']['allowReferenceSkinPreview'])
         self.assertFalse(result['referencePresent'])
@@ -165,6 +168,18 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertEqual(second['battle_music_candidate'], 'flowerbed-fields-loop-26s')
         self.assertNotEqual(first['staged_project_sha256'], second['staged_project_sha256'])
         self.assertEqual((self.root / 'unity/Assets/Resources/Music/Battle.wav').read_bytes(), b'original')
+
+    def test_local_growth_requires_offline_strength_and_is_recorded(self):
+        result = self.build(strength=True, local_growth=True)
+        self.assertTrue(result['config']['experimentalLocalGrowth'])
+        self.assertFalse(result['config']['experimentalBiteGuard'])
+        self.assertFalse(result['config']['experimentalOpportunitySpawn'])
+        self.assertEqual(result['config']['apiUrl'], '')
+        self.assertTrue(json.loads((self.root / 'normal/snake-preview-build.json').read_text())['local_growth_preview'])
+        base = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'), '--appid', 'test-appid',
+                '--output', str(self.root / 'conflict'), '--local-growth-preview']
+        for extra in ([], ['--strength-pve-preview', '--bite-guard-preview'], ['--strength-pve-preview', '--opportunity-spawn-preview']):
+            self.assertNotEqual(subprocess.run(base + extra, capture_output=True).returncode, 0)
 
     def test_fixed_pve_preview_is_explicit_and_offline(self):
         result = self.build(fixed_pve=True)

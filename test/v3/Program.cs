@@ -20,6 +20,16 @@ if ((args.Length == 3 && args[0] == "strength-replay") || (args.Length == 4 && a
     return;
 }
 
+if (args.Length == 5 && args[0] == "strength-local-growth-replay-terminal")
+{
+    int seed = int.Parse(args[1]); bool first = args[2] == "1"; int level = int.Parse(args[3]);
+    byte[] tape = Convert.FromBase64String(args[4]);
+    if (!PveFixedRecording.TryReplayLocalGrowth(PveFixedRecording.LocalStrengthGrowthRules, seed, first, level, tape, out var replay))
+        throw new InvalidOperationException("Invalid growth recording");
+    Console.WriteLine(JsonSerializer.Serialize(new { ticks = replay.Tick, hash = SnakeClub.Tests.StrengthPveReplayVector.Terminal(replay) }));
+    return;
+}
+
 // Deterministic development fixture matching v13's recorded steering semantics.
 if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "strength-local-v16-replay" || args[0] == "strength-local-v17-replay"))
 {
@@ -247,6 +257,7 @@ var cases = new (string name, Action run)[]
     ("multi-bite retains snapshot ordering, event totals and replay", StrengthMultiBiteRegression.Run),
     ("bite guard caps real damage and preserves offline replays", BiteGuardRegression.Run),
     ("opening opportunity stays isolated and replays", OpportunitySpawnRegression.Run),
+    ("local strength growth is bounded and replayable", LocalGrowthRegression.Run),
     ("body bounds preserve precise and blocked contact boundaries", BodyBoundsRegression.Run),
     ("head tie handles simultaneous bites and safe separation", StrengthHeadTieRegression.Run),
     ("opening boost expires, reports correctly and replays by version", SnakeClub.Tests.OpeningBoostRegression.Run),

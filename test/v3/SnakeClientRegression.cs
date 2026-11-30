@@ -88,6 +88,7 @@ namespace SnakeClub.Tests.Editor
                 TestFixedPvePreviewFlow();
                 TestBiteGuardPreviewFlow();
                 TestOpportunitySpawnPreviewFlow();
+                TestLocalGrowthPreviewFlow();
                 TestStrengthPracticeFirstRun();
                 TestStrengthViewSimulationIsolation(false);
                 TestStrengthViewSimulationIsolation(true);
@@ -3291,6 +3292,69 @@ namespace SnakeClub.Tests.Editor
             {
                 if (hadKey) PlayerPrefs.SetString(key, original); else PlayerPrefs.DeleteKey(key);
                 PlayerPrefs.Save();
+            }
+        }
+
+        private static void TestLocalGrowthPreviewFlow()
+        {
+            const string xpKey = "snake.v034.localGrowthXp", tutorialKey = "snake.v034.localGrowthTutorial", normalKey = "snake.v033.strengthPracticeTutorial";
+            bool hadXp = PlayerPrefs.HasKey(xpKey), hadTutorial = PlayerPrefs.HasKey(tutorialKey);
+            int oldXp = PlayerPrefs.GetInt(xpKey, 0), oldTutorial = PlayerPrefs.GetInt(tutorialKey, 0), normal = PlayerPrefs.GetInt(normalKey, 0);
+            string pending = PlayerPrefs.GetString("snake.v3.pending", "");
+            var root = new GameObject("Local growth preview flow");
+            try
+            {
+                PlayerPrefs.SetInt(xpKey, 49); PlayerPrefs.DeleteKey(tutorialKey);
+                var config = new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
+                    experimentalLocalGrowth = true, apiUrl = "", serverUrl = "", allowDevLogin = false };
+                Require(config.LocalGrowthPreview, "isolated local growth unavailable");
+                config.experimentalBiteGuard = true; Require(!config.LocalGrowthPreview && !config.BiteGuardPreview, "growth combined with guard");
+                config.experimentalBiteGuard = false; config.experimentalOpportunitySpawn = true;
+                Require(!config.LocalGrowthPreview && !config.OpportunitySpawnPreview, "growth combined with opening candidate");
+                config.experimentalOpportunitySpawn = false; config.apiUrl = "https://example.invalid";
+                Require(!config.LocalGrowthPreview, "growth allowed a server"); config.apiUrl = "";
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>(); api.Configure(config);
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name) => type.GetMethod(name, flags).Invoke(app, null);
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
+                Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
+                Call("StartMain"); var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(world != null && world.LocalGrowthLevel == 1 && world.RulesVersion == PveFixedRecording.LocalStrengthGrowthRules &&
+                    (bool)Field("firstRun").GetValue(app) && Field("activeRun").GetValue(app) == null && !(bool)Field("online").GetValue(app),
+                    "growth preview did not freeze its offline starting level");
+                Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                Require(PlayerPrefs.GetInt(xpKey) == 49 && !PlayerPrefs.HasKey(tutorialKey), "unfinished game received growth");
+                Call("StartMain"); world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                world.Fighters[0].alive = false; world.Step(0, false);
+                Call("RecordResult"); Require(PlayerPrefs.GetInt(xpKey) == 49, "unattended game received growth");
+                Call("StartMain"); world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                world.Fighters[0].alive = false; world.Step(0, false); Field("controlActions").SetValue(app, 1);
+                Call("RecordResult");
+                Require(PlayerPrefs.GetInt(xpKey) == 54 && PlayerPrefs.GetInt(tutorialKey) == 1 && PlayerPrefs.GetInt(normalKey, 0) == normal &&
+                    PlayerPrefs.GetString("snake.v3.pending", "") == pending && ((string)Field("resultNote").GetValue(app)).Contains("本机经验 +5"),
+                    "growth did not persist locally or affected account/normal progress");
+                Call("RecordResult"); Require(PlayerPrefs.GetInt(xpKey) == 54, "duplicate completion awarded growth twice");
+                Require(world.LocalGrowthLevel == 1, "a completed match changed its frozen starting level");
+                Call("StartMain"); var next = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(next.LocalGrowthLevel == 2 && !(bool)Field("firstRun").GetValue(app), "next match did not apply local progression");
+                var root2 = new GameObject("Reload local growth");
+                try
+                {
+                    var second = root2.AddComponent<SnakeGameApp>(); var secondApi = root2.AddComponent<GameApiClient>(); secondApi.Configure(config);
+                    Field("api").SetValue(second, secondApi); Field("arenaRenderer").SetValue(second, root2.AddComponent<ArenaRenderer>());
+                    Field("connection").SetValue(second, root2.AddComponent<RoomConnection>());
+                    type.GetMethod("StartMain", flags).Invoke(second, null);
+                    Require(((PveFixedWorld)Field("fixedPve").GetValue(second)).LocalGrowthLevel == 2, "growth did not reload");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(root2); }
+                Debug.Log("PASS Unity local growth stays offline, persists and settles once");
+            }
+            finally
+            {
+                if (hadXp) PlayerPrefs.SetInt(xpKey, oldXp); else PlayerPrefs.DeleteKey(xpKey);
+                if (hadTutorial) PlayerPrefs.SetInt(tutorialKey, oldTutorial); else PlayerPrefs.DeleteKey(tutorialKey);
+                PlayerPrefs.Save(); UnityEngine.Object.DestroyImmediate(root);
             }
         }
 
