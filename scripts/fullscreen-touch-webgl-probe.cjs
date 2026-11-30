@@ -111,6 +111,11 @@ async function main() {
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 0'), 'restore default view');
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  // First-time practice intentionally waits for real gameplay input. Start
+  // at the physical corner, including any margin outside the centered UI.
+  await drag('first-input physical top-left', (8 - viewportLeft) / viewportScale,
+    (8 - viewportTop) / viewportScale, (8 - viewportLeft) / viewportScale,
+    (58 - viewportTop) / viewportScale, 192);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
   if (process.env.SNAKE_TOUCH_NAMEPLATE_CHECK === '1') {
     try { await waitFor(() => hasSince(0, 'SNAKE_TOUCH_NAMEPLATE_AVOID '), 'player nameplate avoids moved opponent artwork'); }
