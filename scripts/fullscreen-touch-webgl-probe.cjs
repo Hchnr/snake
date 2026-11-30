@@ -117,6 +117,12 @@ async function main() {
     (8 - viewportTop) / viewportScale, (8 - viewportLeft) / viewportScale,
     (58 - viewportTop) / viewportScale, 192);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
+  if (process.env.SNAKE_TOUCH_POWER_SCREENSHOT) {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_POWER 围猎 +10% 3秒 | 能量出现 · 拾取后攻防强化'), 'forced power notice');
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_POWER_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS controlled loop buff and pickup notice rendered');
+  }
   if (process.env.SNAKE_TOUCH_NAMEPLATE_CHECK === '1') {
     try { await waitFor(() => hasSince(0, 'SNAKE_TOUCH_NAMEPLATE_AVOID '), 'player nameplate avoids moved opponent artwork'); }
     catch (error) { throw Error(error.message + '; geometry: ' + events.filter(e => e.includes('SNAKE_TOUCH_NAMEPLATE_PROBE ')).slice(-3).join(' | ')); }

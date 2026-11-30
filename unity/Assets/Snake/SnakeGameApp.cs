@@ -900,7 +900,7 @@ namespace SnakeClub
                 string powerHint = StrengthPowerNotice.Text(strengthBuff, loopBuff, state.strengthPickupPending,
                     state.strengthPickupPendingSeconds, state.strengthPickupVisible);
                 Panel(new Rect(275, 285, 490, 96), new Color(.15f, .12f, .19f, .87f));
-                Label(new Rect(285, 292, 470, 82), powerHint, 23, new Color(1f, .87f, .55f), TextAnchor.MiddleCenter, true);
+                Label(new Rect(285, 292, 470, 82), powerHint, 30, new Color(1f, .87f, .55f), TextAnchor.MiddleCenter, true);
             }
             if (!string.IsNullOrEmpty(depthHint))
             {

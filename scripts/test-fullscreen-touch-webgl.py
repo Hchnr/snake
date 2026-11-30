@@ -10,6 +10,8 @@ also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
 Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
 check a disposable scene with opponent artwork moved over the natural label.
+Set SNAKE_TOUCH_POWER_SCREENSHOT to capture a forced display-only combination
+of an active loop buff and a visible energy pickup.
 """
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -72,6 +74,19 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         core_path.write_text(inject_once(core, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_POWER_SCREENSHOT'):
+        before = '            if (fixedPve != null && fixedPve.StrengthPreview && (strengthBuff > 0 || loopBuff > 0 || state.strengthPickupVisible || state.strengthPickupPending))'
+        after = '''            // Diagnostic projection only; this is not a simulated pickup or buff.
+            if (fixedPve != null && fixedPve.StrengthPreview && state != null)
+            { loopBuff = 60; state.strengthPickupPending = false; state.strengthPickupVisible = true; }
+''' + before
+        code = inject_once(code, before, after)
+        before = '                Panel(new Rect(275, 285, 490, 96), new Color(.15f, .12f, .19f, .87f));'
+        after = '                if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_POWER " + powerHint.Replace("\\n", " | "));\n' + before
+        # This panel is also used for depth events; instrument only its first occurrence.
+        if before not in code:
+            sys.exit('Power panel hook changed')
+        code = code.replace(before, after, 1)
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
