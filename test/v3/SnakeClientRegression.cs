@@ -312,14 +312,14 @@ namespace SnakeClub.Tests.Editor
                 Canvas.ForceUpdateCanvases();
                 Require(coachingDetails.text.Contains("<color=#FFE28A>新纪录</color>") &&
                     coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height, "new record was not highlighted or did not fit");
-                screen.SetResult("吞食结束", "最长 16", "正面碰撞时攻防处于劣势，被淘汰",
+                screen.SetResult("吞食结束", "最长 16", "正面攻防较弱，被淘汰",
                     "试玩 · 不计账号奖励或排行\n本机普通局最高吞食 9 节\n下局试试：避开正面，寻找尾巴", false, false, 0);
                 Canvas.ForceUpdateCanvases();
                 Require(coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height &&
                     coachingDetails.text.Contains("不计账号奖励") && coachingDetails.text.Contains("最高吞食") && coachingDetails.text.Contains("寻找尾巴"),
                     "head-loss guidance, local record, and reward notice did not fit together: preferred=" + coachingDetails.preferredHeight + " height=" + coachingDetails.rectTransform.rect.height);
                 var headLossOutcome = FindText("Result outcome");
-                Require(headLossOutcome.resizeTextForBestFit && headLossOutcome.resizeTextMaxSize >= 32 &&
+                Require(headLossOutcome.resizeTextForBestFit && headLossOutcome.resizeTextMaxSize >= 40 &&
                     headLossOutcome.preferredWidth <= headLossOutcome.rectTransform.rect.width,
                     "head-loss explanation was not readable or did not fit the result card");
                 screen.SetResult("围猎结束", "最长 16 · 淘汰 0", "本局已出局", "离线练习 · 不计账号奖励", false, false, 0);

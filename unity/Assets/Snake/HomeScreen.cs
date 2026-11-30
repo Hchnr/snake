@@ -302,9 +302,9 @@ namespace SnakeClub
             resultPortrait = MakeRaw("Result character", resultCard, new Rect(205, 135, 520, 520), null); resultPortrait.raycastTarget = false;
             resultStats = MakeText("Result stats", resultCard, new Rect(75, 600, 780, 100), "", 34, Color.white, TextAnchor.MiddleCenter, true);
             resultHighlight = MakeText("Result highlight", resultCard, new Rect(95, 700, 740, 48), "", 25, new Color(1f, .88f, .56f), TextAnchor.MiddleCenter, true);
-            resultOutcome = MakeText("Result outcome", resultCard, new Rect(95, 748, 740, 48), "", 32, Color.white, TextAnchor.MiddleCenter);
-            resultOutcome.resizeTextForBestFit = true; resultOutcome.resizeTextMinSize = 22; resultOutcome.resizeTextMaxSize = 32;
-            resultDetails = MakeText("Result details", resultCard, new Rect(95, 795, 740, 170), "", 40, new Color(.78f, .93f, .90f), TextAnchor.MiddleCenter);
+            resultOutcome = MakeText("Result outcome", resultCard, new Rect(95, 748, 740, 54), "", 40, Color.white, TextAnchor.MiddleCenter);
+            resultOutcome.resizeTextForBestFit = true; resultOutcome.resizeTextMinSize = 22; resultOutcome.resizeTextMaxSize = 40;
+            resultDetails = MakeText("Result details", resultCard, new Rect(95, 802, 740, 170), "", 40, new Color(.78f, .93f, .90f), TextAnchor.MiddleCenter);
             resultDetails.resizeTextForBestFit = true; resultDetails.resizeTextMinSize = 21; resultDetails.resizeTextMaxSize = 40;
             resultRetry = MakeButton("Result retry", resultCard, new Rect(125, 980, 680, 120), new Color(.08f, .72f, .56f, 1f), () => onResultRetry?.Invoke());
             resultRetryRect = resultRetry.GetComponent<RectTransform>();

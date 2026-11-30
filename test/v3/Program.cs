@@ -1195,7 +1195,7 @@ static void ResultMotionCases()
     Check(StrengthMatchOutcome.Explain(world, "you") == "你赢得了本局", "early victory was described as a timeout");
     world.remaining = 0; player.alive = false; player.eliminationReason = "strength_head";
     Check(!StrengthMatchOutcome.IsVictory(world, "you"), "eliminated player was called shared first");
-    Check(StrengthMatchOutcome.Explain(world, "you").Contains("攻防处于劣势"), "elimination reason was lost");
+    Check(StrengthMatchOutcome.Explain(world, "you") == "正面攻防较弱，被淘汰", "elimination reason was lost");
     player.eliminationReason = ""; world.winner = "you";
     player.alive = false; Check(!MatchOutcome.IsVictory(world, "you"), "eliminated player was called a winner");
     player.alive = true; world.winner = "other";
