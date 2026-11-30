@@ -9,6 +9,8 @@ inspect an actual five-second timer and count any countdown sound events.
 Set SNAKE_STRENGTH_NORMAL_BEST=1 to check the local record on a normal run.
 Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 capture an actual same-step multi-fruit effect without freezing the match.
+Set SNAKE_STRENGTH_CAPTURE_FIRST_BITE=1 and SNAKE_STRENGTH_CAPTURE_DIR to
+capture an actual first-bite guide without freezing or repositioning snakes.
 This does not replace device, Douyin or multitouch hardware validation.
 """
 from functools import partial
@@ -47,6 +49,8 @@ weak_edge_capture = os.environ.get('SNAKE_WEAK_EDGE_CAPTURE_DIR', '')
 body_edge_capture = os.environ.get('SNAKE_BODY_THREAT_CAPTURE_DIR', '')
 if os.environ.get('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
     sys.exit('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT requires SNAKE_STRENGTH_CAPTURE_DIR.')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
+    sys.exit('SNAKE_STRENGTH_CAPTURE_FIRST_BITE requires SNAKE_STRENGTH_CAPTURE_DIR.')
 # The default recovery scenario holds the simulation at tick 9 until the
 # actual touch arrives. Custom seeds and visual capture scenarios stay natural.
 pin_opening = (require_recovery == '1' and opening_left == '0' and
@@ -68,7 +72,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def inject_once(code, before, after):
     if code.count(before) != 1:
-        sys.exit('Input diagnostic hook changed; inspect and update the fixture.')
+        sys.exit('Input diagnostic hook changed; inspect and update the fixture: ' + repr(before[:140]))
     return code.replace(before, after, 1)
 
 with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
@@ -84,6 +88,14 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticFirstBiteCoachLogged;\n' + before)
+        before = '            if (showFirstBiteCoach) showStrengthIntro = false;'
+        after = '''            if (showFirstBiteCoach && !diagnosticFirstBiteCoachLogged && Event.current.type == EventType.Repaint)
+            { diagnosticFirstBiteCoachLogged = true; Debug.Log("SNAKE_TOUCH_REAL_FIRST_BITE " + state.tick + " " + arenaRenderer.FirstBiteTarget(state)); }
+''' + before
+        code = inject_once(code, before, after)
     # Historical fixtures require a fixed amount of automatic movement before
     # their first drag. Bypass only in this disposable diagnostic build; a
     # regular unpinned run exercises the actual first-input waiting behavior.
@@ -247,7 +259,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));
                 runInputs.Add(heading);'''
     code = inject_once(code, before, after)
-    before = '            if (showProtection || showRecovery || showStrengthIntro)\n'
+    before = '            if (showGuidance)\n'
     after = '''            string visibleProtectionCue = showProtection ? protectionText :
                 showRecovery && recoveryText.Contains("出生保护结束") ? "出生保护结束 · 回追并行" : "";
             if (visibleProtectionCue != strengthDiagnosticCue)
@@ -378,6 +390,11 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             if not fruit_evidence:
                 sys.exit('Missing evidence of the v16 actual fruit attraction.')
             print(fruit_evidence, flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1':
+            first_bite_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual first-bite guide:')), '')
+            if not first_bite_evidence:
+                sys.exit('Missing evidence of first-bite guidance.')
+            print(first_bite_evidence, flush=True)
         if os.environ.get('SNAKE_STRENGTH_CAPTURE_FADE') == '1':
             fade_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual opening defense fade notice')), '')
             if not fade_evidence:

@@ -22,7 +22,7 @@ const chrome = spawn(process.argv[2], [
   '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'
 ], { stdio: 'ignore' });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-let ws, cdp, events = [], failure, multiFruitCapture;
+let ws, cdp, events = [], failure, multiFruitCapture, firstBiteCapture;
 chrome.on('error', error => { failure = 'Chrome failed to start: ' + error.message; if (cdp) cdp.fail(Error(failure)); });
 function stopChrome() {
   if (chrome.exitCode !== null || chrome.signalCode !== null) return;
@@ -97,6 +97,8 @@ async function main() {
       if (text.includes('SNAKE_TOUCH_') || text.includes('SNAKE_STRENGTH_E2E ')) events.push(text);
       if (process.env.SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT === '1' && text.includes('SNAKE_TOUCH_REAL_MULTI_FRUIT ') && !multiFruitCapture)
         multiFruitCapture = (async () => { await delay(40); await capture('actual-multi-fruit'); })();
+      if (process.env.SNAKE_STRENGTH_CAPTURE_FIRST_BITE === '1' && text.includes('SNAKE_TOUCH_REAL_FIRST_BITE ') && !firstBiteCapture)
+        firstBiteCapture = (async () => { await delay(40); await capture('actual-first-bite-guide'); })();
     }
   };
   await call('Page.enable'); await call('Runtime.enable');
@@ -217,6 +219,12 @@ async function main() {
     console.log('PASS actual timer display: ' + timer);
   }
   await waitFor(() => hasSince(0, 'SNAKE_STRENGTH_E2E '), 'complete actual-touch match and local replay', matchTimeoutSeconds * 1000);
+  if (process.env.SNAKE_STRENGTH_CAPTURE_FIRST_BITE === '1') {
+    const firstBite = events.find(e => /SNAKE_TOUCH_REAL_FIRST_BITE \d+ \S+/.test(e));
+    if (!firstBite || !firstBiteCapture) throw Error('No actual first-bite guide observed');
+    await firstBiteCapture;
+    console.log('PASS actual first-bite guide: ' + firstBite);
+  }
   if (process.env.SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT === '1') {
     const multi = events.find(e => /SNAKE_TOUCH_REAL_MULTI_FRUIT \d+ [23]/.test(e));
     if (!multi || !multiFruitCapture) throw Error('No actual same-step multi-fruit effect observed');
