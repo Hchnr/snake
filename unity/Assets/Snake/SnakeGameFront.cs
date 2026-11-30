@@ -48,7 +48,8 @@ namespace SnakeClub
         private const string StrengthPracticeTutorialKey = "snake.v033.strengthPracticeTutorial";
         private bool strengthPracticeTutorialComplete;
         private bool opportunityPracticeCompleted;
-        private const string LocalGrowthXpKey = "snake.v034.localGrowthXp", LocalGrowthTutorialKey = "snake.v034.localGrowthTutorial";
+        private const string LocalGrowthXpKey = "snake.v034.localGrowthXp", LocalGrowthTutorialKey = "snake.v034.localGrowthTutorial", ProtectedBiteTutorialKey = "snake.v034.protectedBiteTutorial";
+        private string LocalGrowthTutorialStorageKey => api != null && api.Config.ProtectedBitePreview ? ProtectedBiteTutorialKey : LocalGrowthTutorialKey;
         private bool localGrowthLoaded, localGrowthReadFailed, localGrowthSaveFailed, localGrowthTutorialComplete;
         private int localGrowthXp;
         private Func<string, int, int> localGrowthRead = PlayerPrefs.GetInt;
@@ -474,7 +475,7 @@ namespace SnakeClub
             try
             {
                 int xp = StrengthLocalGrowth.ClampExperience(localGrowthRead(LocalGrowthXpKey, 0));
-                bool tutorialComplete = localGrowthRead(LocalGrowthTutorialKey, 0) == 1;
+                bool tutorialComplete = localGrowthRead(LocalGrowthTutorialStorageKey, 0) == 1;
                 localGrowthXp = xp;
                 localGrowthTutorialComplete = tutorialComplete;
             }
@@ -503,7 +504,7 @@ namespace SnakeClub
             try
             {
                 localGrowthWrite(LocalGrowthXpKey, localGrowthXp);
-                localGrowthWrite(LocalGrowthTutorialKey, 1);
+                localGrowthWrite(LocalGrowthTutorialStorageKey, 1);
                 localGrowthSave();
                 localGrowthSaveFailed = false;
             }

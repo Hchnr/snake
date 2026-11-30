@@ -27,6 +27,7 @@ namespace SnakeClub
         public bool experimentalOpportunitySpawn;
         public bool experimentalMultiOpening;
         public bool experimentalLocalGrowth;
+        public bool experimentalProtectedBite;
         public bool experimentalFixedPveServer;
         public bool experimentalStrengthPveServer;
         public bool experimentalLocalStrengthPveServer;
@@ -114,6 +115,7 @@ namespace SnakeClub
         public bool OpportunitySpawnPreview => experimentalOpportunitySpawn && StrengthPvePreview && !experimentalBiteGuard && !experimentalGuardComparison && !experimentalLocalGrowth && !experimentalMultiOpening;
         public bool LocalGrowthPreview => experimentalLocalGrowth && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison;
         public bool MultiOpeningPreview => experimentalMultiOpening && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison;
+        public bool ProtectedBitePreview => experimentalProtectedBite && LocalGrowthPreview && MultiOpeningPreview;
         public bool GuardComparisonPreview => experimentalGuardComparison && !experimentalComparison && !experimentalFixedPve &&
             !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalLocalGrowth && !experimentalMultiOpening && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
             !experimentalLocalStrengthPveServer && !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 &&

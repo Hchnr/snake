@@ -92,6 +92,7 @@ namespace SnakeClub.Core
         public List<Point> capturePolygon = new List<Point>();
         // Local strength-practice presentation only; not a network event.
         internal string strengthHeadThreat = "";
+        internal bool strengthBirthProtectedBite;
         internal int strengthLevelUpTick = -1, strengthLevelUp;
         internal int strengthAttackTick = -1, strengthDamageTick = -1;
         internal int strengthFruitTick = -1;
@@ -332,7 +333,8 @@ namespace SnakeClub.Core
             if (player == null || !player.alive) return "";
             float shield = BirthShield(world, player, playerId);
             if (shield > 0)
-                return "保护 " + (int)Math.Ceiling(shield) + " 秒 · 暂不能与对手互吃\n先吃果实 · 全屏拖动转向 · 双指加速";
+                return world.BirthProtectedBiteActive ? "保护 " + (int)Math.Ceiling(shield) + " 秒 · 可吃无保护弱身体\n全屏拖动转向 · 双指加速" :
+                    "保护 " + (int)Math.Ceiling(shield) + " 秒 · 暂不能与对手互吃\n先吃果实 · 全屏拖动转向 · 双指加速";
             return IsExpiryActive(world, state, playerId, suspended) ? EndedText : "";
         }
     }
@@ -848,7 +850,7 @@ namespace SnakeClub.Core
                 viewport.right <= viewport.left || viewport.bottom <= viewport.top) return false;
             SnakeState player = null;
             foreach (var snake in world.snakes) if (snake != null && snake.id == playerId) { player = snake; break; }
-            if (player == null || !player.alive || !Finite(player.shield) || player.shield > 0 ||
+            if (player == null || !player.alive || !Finite(player.shield) || (player.shield > 0 && !world.strengthBirthProtectedBite) ||
                 player.segments == null || player.segments.Count == 0) return false;
             Point head = player.segments[0];
             if (!Finite(head.x) || !Finite(head.y)) return false;

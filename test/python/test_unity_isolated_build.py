@@ -123,6 +123,19 @@ pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
         self.assertEqual(config['apiUrl'], '')
         self.assertNotIn('experimentalLocalGrowth', json.loads(self.config.read_text()))
 
+    def test_protected_bite_requires_combined_offline_preview(self):
+        base = [sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl', '--output', str(self.root / 'out'), '--protected-bite-preview']
+        for extra in ([], ['--offline-practice', '--strength-pve-preview'],
+                      ['--offline-practice', '--strength-pve-preview', '--local-growth-preview'],
+                      ['--offline-practice', '--strength-pve-preview', '--multi-opening-preview']):
+            self.assertNotEqual(subprocess.run(base + extra, capture_output=True).returncode, 0)
+        capture = self.root / 'protected.json'
+        env = {**os.environ, 'UNITY_EDITOR': str(self.editor), 'SNAKE_TEST_CAPTURE': str(capture)}
+        result = subprocess.run(base + ['--offline-practice', '--strength-pve-preview', '--local-growth-preview', '--multi-opening-preview'], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(json.loads(capture.read_text())['config']['experimentalProtectedBite'])
+        self.assertNotIn('experimentalProtectedBite', json.loads(self.config.read_text()))
+
     def test_fixed_preview_requires_offline_practice(self):
         result = subprocess.run([sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl',
                                  '--output', str(self.root / 'out'), '--fixed-pve-preview'], capture_output=True, text=True)

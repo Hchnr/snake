@@ -88,11 +88,13 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
     def tearDown(self):
         self.temp.cleanup()
 
-    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False, candidate_music=False, local_growth=False, multi_opening=False):
+    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False, candidate_music=False, local_growth=False, multi_opening=False, protected_bite=False):
         capture = self.root / 'capture.json'
         output = self.root / ('internal' if include_reference else 'normal')
         command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
                    '--appid', 'test-appid', '--output', str(output)]
+        if protected_bite:
+            command.append('--protected-bite-preview')
         if local_growth:
             command.append('--local-growth-preview')
         if multi_opening:
@@ -201,6 +203,16 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         manifest = json.loads((self.root / 'normal/snake-preview-build.json').read_text())
         self.assertTrue(manifest['multi_opening_preview'] and manifest['local_growth_preview'])
         self.assertEqual(result['config']['apiUrl'], '')
+
+    def test_protected_bite_requires_combined_offline_preview(self):
+        result = self.build(strength=True, local_growth=True, multi_opening=True, protected_bite=True)
+        self.assertTrue(result['config']['experimentalProtectedBite'])
+        self.assertTrue(json.loads((self.root / 'normal/snake-preview-build.json').read_text())['protected_bite_preview'])
+        base = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'), '--appid', 'test-appid',
+                '--output', str(self.root / 'conflict'), '--protected-bite-preview']
+        for extra in ([], ['--strength-pve-preview'], ['--strength-pve-preview', '--local-growth-preview'],
+                      ['--strength-pve-preview', '--multi-opening-preview']):
+            self.assertNotEqual(subprocess.run(base + extra, capture_output=True).returncode, 0)
 
     def test_fixed_pve_preview_is_explicit_and_offline(self):
         result = self.build(fixed_pve=True)

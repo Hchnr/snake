@@ -91,6 +91,7 @@ namespace SnakeClub.Tests.Editor
                 TestMultiOpeningPreviewFlow();
                 TestLocalGrowthPreviewFlow(false);
                 TestLocalGrowthPreviewFlow(true);
+                TestLocalGrowthPreviewFlow(true, true);
                 TestStrengthPracticeFirstRun();
                 TestStrengthViewSimulationIsolation(false);
                 TestStrengthViewSimulationIsolation(true);
@@ -344,6 +345,8 @@ namespace SnakeClub.Tests.Editor
                     "strength entry did not explain its practice status");
                 screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, localGrowthPreview: true, multiOpeningPreview: true);
                 Require(FindText("Primary hint").text == "四向开局 · 本机成长 · 不计奖励", "combined preview was not identified on home");
+                screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, localGrowthPreview: true, multiOpeningPreview: true, protectedBitePreview: true);
+                Require(FindText("Primary hint").text == "首局保护可吃弱体 · 本机成长 · 不计奖励", "protected bite preview was not identified on home");
                 screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, localGrowthPreview: true);
                 Require(FindText("Primary hint").text == "本机成长试玩 · 不计奖励", "local growth preview was not identified on home");
                 screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, multiOpeningPreview: true);
@@ -3371,9 +3374,13 @@ namespace SnakeClub.Tests.Editor
             }
         }
 
-        private static void TestLocalGrowthPreviewFlow(bool multi)
+        private static void TestLocalGrowthPreviewFlow(bool multi, bool protectedBite = false)
         {
-            const string xpKey = "snake.v034.localGrowthXp", tutorialKey = "snake.v034.localGrowthTutorial", normalKey = "snake.v033.strengthPracticeTutorial";
+            const string xpKey = "snake.v034.localGrowthXp", normalKey = "snake.v033.strengthPracticeTutorial";
+            const string baseTutorialKey = "snake.v034.localGrowthTutorial";
+            string tutorialKey = protectedBite ? "snake.v034.protectedBiteTutorial" : baseTutorialKey;
+            bool hadBaseTutorial = PlayerPrefs.HasKey(baseTutorialKey);
+            int oldBaseTutorial = PlayerPrefs.GetInt(baseTutorialKey, 0);
             bool hadXp = PlayerPrefs.HasKey(xpKey), hadTutorial = PlayerPrefs.HasKey(tutorialKey);
             int oldXp = PlayerPrefs.GetInt(xpKey, 0), oldTutorial = PlayerPrefs.GetInt(tutorialKey, 0), normal = PlayerPrefs.GetInt(normalKey, 0);
             string pending = PlayerPrefs.GetString("snake.v3.pending", "");
@@ -3381,8 +3388,9 @@ namespace SnakeClub.Tests.Editor
             try
             {
                 PlayerPrefs.SetInt(xpKey, 49); PlayerPrefs.DeleteKey(tutorialKey);
+                if (protectedBite) PlayerPrefs.SetInt(baseTutorialKey, 1);
                 var config = new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
-                    experimentalLocalGrowth = true, experimentalMultiOpening = multi, apiUrl = "", serverUrl = "", allowDevLogin = false };
+                    experimentalLocalGrowth = true, experimentalMultiOpening = multi, experimentalProtectedBite = protectedBite, apiUrl = "", serverUrl = "", allowDevLogin = false };
                 Require(config.LocalGrowthPreview, "isolated local growth unavailable");
                 config.experimentalBiteGuard = true; Require(!config.LocalGrowthPreview && !config.BiteGuardPreview, "growth combined with guard");
                 config.experimentalBiteGuard = false; config.experimentalOpportunitySpawn = true;
@@ -3401,7 +3409,7 @@ namespace SnakeClub.Tests.Editor
                 Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
                 Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
                 Call("StartMain"); var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
-                Require(world != null && world.LocalGrowthLevel == 1 && world.RulesVersion == (multi ? PveFixedRecording.LocalStrengthMultiGrowthRules : PveFixedRecording.LocalStrengthGrowthRules) && world.LocalMultiOpening == multi &&
+                Require(world != null && world.LocalGrowthLevel == 1 && world.RulesVersion == (protectedBite ? PveFixedRecording.LocalStrengthProtectedBiteRules : multi ? PveFixedRecording.LocalStrengthMultiGrowthRules : PveFixedRecording.LocalStrengthGrowthRules) && world.LocalMultiOpening == multi && world.LocalProtectedBite == protectedBite &&
                     (bool)Field("firstRun").GetValue(app) && Field("activeRun").GetValue(app) == null && !(bool)Field("online").GetValue(app),
                     "growth preview did not freeze its offline starting level");
                 Field("controlActions").SetValue(app, 1); Call("RecordResult");
@@ -3413,7 +3421,7 @@ namespace SnakeClub.Tests.Editor
                 world.Fighters[0].alive = false; world.Step(0, false); Field("controlActions").SetValue(app, 1);
                 Call("RecordResult");
                 Require(PlayerPrefs.GetInt(xpKey) == 54 && PlayerPrefs.GetInt(tutorialKey) == 1 && PlayerPrefs.GetInt(normalKey, 0) == normal &&
-                    PlayerPrefs.GetString("snake.v3.pending", "") == pending && !(bool)Field("opportunityPracticeCompleted").GetValue(app) && ((string)Field("resultNote").GetValue(app)).Contains("本机经验 +5"),
+                    PlayerPrefs.GetString("snake.v3.pending", "") == pending && (!protectedBite || PlayerPrefs.GetInt(baseTutorialKey, 0) == 1) && !(bool)Field("opportunityPracticeCompleted").GetValue(app) && ((string)Field("resultNote").GetValue(app)).Contains("本机经验 +5"),
                     "growth did not persist locally or affected account/normal progress");
                 Call("RecordResult"); Require(PlayerPrefs.GetInt(xpKey) == 54, "duplicate completion awarded growth twice");
                 Require(world.LocalGrowthLevel == 1, "a completed match changed its frozen starting level");
@@ -3518,6 +3526,7 @@ namespace SnakeClub.Tests.Editor
             {
                 if (hadXp) PlayerPrefs.SetInt(xpKey, oldXp); else PlayerPrefs.DeleteKey(xpKey);
                 if (hadTutorial) PlayerPrefs.SetInt(tutorialKey, oldTutorial); else PlayerPrefs.DeleteKey(tutorialKey);
+                if (protectedBite) { if (hadBaseTutorial) PlayerPrefs.SetInt(baseTutorialKey, oldBaseTutorial); else PlayerPrefs.DeleteKey(baseTutorialKey); }
                 PlayerPrefs.Save(); UnityEngine.Object.DestroyImmediate(root);
             }
         }
@@ -3567,6 +3576,11 @@ namespace SnakeClub.Tests.Editor
             var config = new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
                 experimentalMultiOpening = true, apiUrl = "", serverUrl = "", allowDevLogin = false };
             Require(config.MultiOpeningPreview, "isolated multi-opening unavailable");
+            config.experimentalProtectedBite = true;
+            Require(!config.ProtectedBitePreview, "protected bite lacked growth isolation");
+            config.experimentalLocalGrowth = true; Require(config.ProtectedBitePreview, "protected bite combined preview unavailable");
+            config.apiUrl = "https://example.invalid"; Require(!config.ProtectedBitePreview, "protected bite allowed a server");
+            config.apiUrl = ""; config.experimentalLocalGrowth = false; config.experimentalProtectedBite = false;
             config.experimentalBiteGuard = true; Require(!config.MultiOpeningPreview && !config.BiteGuardPreview, "multi-opening combined with guard");
             config.experimentalBiteGuard = false; config.experimentalOpportunitySpawn = true;
             Require(!config.MultiOpeningPreview && !config.OpportunitySpawnPreview, "opening candidates combined");

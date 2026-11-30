@@ -48,6 +48,9 @@ if growth not in ('0', '1') or (growth == '1' and opportunity == '1'):
 multi_opening = os.environ.get('SNAKE_STRENGTH_MULTI_OPENING', '0')
 if multi_opening not in ('0', '1') or (multi_opening == '1' and opportunity == '1'):
     sys.exit('SNAKE_STRENGTH_MULTI_OPENING must be 0 or 1 and cannot combine with opportunity.')
+protected_bite = os.environ.get('SNAKE_STRENGTH_PROTECTED_BITE', '0')
+if protected_bite not in ('0', '1') or (protected_bite == '1' and (growth != '1' or multi_opening != '1')):
+    sys.exit('Protected bite requires the local-growth and multi-opening candidates.')
 root = Path(__file__).resolve().parent.parent
 editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/6000.0.85f2/Unity.app/Contents/MacOS/Unity'))
 chrome = Path(os.environ.get('SNAKE_CHROME', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
@@ -119,7 +122,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     config_path = project / 'Assets/Resources/GameConfig.json'
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
-                  experimentalFixedPve=True, experimentalStrengthPve=True, experimentalOpportunitySpawn=(opportunity == '1'), experimentalLocalGrowth=(growth == '1'), experimentalMultiOpening=(multi_opening == '1'), experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+                  experimentalFixedPve=True, experimentalStrengthPve=True, experimentalOpportunitySpawn=(opportunity == '1'), experimentalLocalGrowth=(growth == '1'), experimentalMultiOpening=(multi_opening == '1'), experimentalProtectedBite=(protected_bite == '1'), experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
@@ -331,7 +334,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
 ''' + before
         code = inject_once(code, before, after)
     before = '            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    expected_rules = 'LocalStrengthMultiGrowthRules' if growth == '1' and multi_opening == '1' else 'LocalStrengthGrowthRules' if growth == '1' else 'LocalStrengthOpportunityRules' if opportunity == '1' else 'LocalStrengthMultiOpeningRules' if multi_opening == '1' else 'LocalStrengthOpeningFruitRules'
+    expected_rules = 'LocalStrengthProtectedBiteRules' if protected_bite == '1' else 'LocalStrengthMultiGrowthRules' if growth == '1' and multi_opening == '1' else 'LocalStrengthGrowthRules' if growth == '1' else 'LocalStrengthOpportunityRules' if opportunity == '1' else 'LocalStrengthMultiOpeningRules' if multi_opening == '1' else 'LocalStrengthOpeningFruitRules'
     after = before + '\n            if (fixedPve.RulesVersion != PveFixedRecording.' + expected_rules + ') throw new InvalidOperationException("Unexpected strength practice rules");\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
@@ -380,7 +383,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             {
                 byte[] tape = runInputs.ToArray();
                 string live = SnakeClub.Tests.StrengthPveReplayVector.Terminal(fixedPve);
-                bool valid = PveFixedRecording.TryReplayStrength(strengthDiagnosticSeed, firstRun, tape, out var replay, fixedPve.LocalStrengthAdvantage, fixedPve.LocalOpeningFood, fixedPve.LocalOpeningEncounter, fixedPve.LocalRecoverySupply, fixedPve.LocalSafeRecovery, fixedPve.LocalAlignedStart, fixedPve.LocalCappedStart, fixedPve.LocalStableBlocked, fixedPve.LocalRecoveryPriority, fixedPve.LocalSqueezeEscape, fixedPve.LocalMultiBite, fixedPve.LocalHeadTieAfterBite, fixedPve.LocalOpeningBoost, fixedPve.LocalFreeBoost, fixedPve.LocalOpeningDefense, fixedPve.LocalOpeningFruit, fixedPve.LocalBiteGuard, fixedPve.LocalOpportunitySpawn, fixedPve.LocalGrowthLevel, fixedPve.LocalMultiOpening);
+                bool valid = PveFixedRecording.TryReplayStrength(strengthDiagnosticSeed, firstRun, tape, out var replay, fixedPve.LocalStrengthAdvantage, fixedPve.LocalOpeningFood, fixedPve.LocalOpeningEncounter, fixedPve.LocalRecoverySupply, fixedPve.LocalSafeRecovery, fixedPve.LocalAlignedStart, fixedPve.LocalCappedStart, fixedPve.LocalStableBlocked, fixedPve.LocalRecoveryPriority, fixedPve.LocalSqueezeEscape, fixedPve.LocalMultiBite, fixedPve.LocalHeadTieAfterBite, fixedPve.LocalOpeningBoost, fixedPve.LocalFreeBoost, fixedPve.LocalOpeningDefense, fixedPve.LocalOpeningFruit, fixedPve.LocalBiteGuard, fixedPve.LocalOpportunitySpawn, fixedPve.LocalGrowthLevel, fixedPve.LocalMultiOpening, fixedPve.LocalProtectedBite);
                 bool match = valid && SnakeClub.Tests.StrengthPveReplayVector.Terminal(replay) == live;
                 Debug.Log("SNAKE_STRENGTH_E2E " + (match ? "MATCH" : "FAIL") + " " + strengthDiagnosticSeed + " " +
                     (firstRun ? 1 : 0) + " " + fixedPve.Tick + " " + live + " " + Convert.ToBase64String(tape));
@@ -557,7 +560,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             any(flag > 3 for flag in flags) or any((flags[i - 1] & 2) and not (flags[i] & 2) for i in range(1, len(flags)))):
             sys.exit('Recording did not include valid persistent steering and boost input.')
         print('Replaying the actual recorded inputs in desktop .NET...', flush=True)
-        replay_args = (['strength-multi-growth-replay-terminal' if multi_opening == '1' else 'strength-local-growth-replay-terminal', seed, first, '21', tape] if growth == '1' else
+        replay_args = (['strength-protected-bite-replay-terminal' if protected_bite == '1' else 'strength-multi-growth-replay-terminal' if multi_opening == '1' else 'strength-local-growth-replay-terminal', seed, first, '21', tape] if growth == '1' else
                        ['strength-opportunity-replay-terminal' if opportunity == '1' else 'strength-multi-opening-replay-terminal' if multi_opening == '1' else 'strength-opening-fruit-replay-terminal', seed, first, tape])
         ref = subprocess.run(['dotnet', 'run', '--project', str(root / 'test/v3/Snake.V3.Core.Tests.csproj'), '--'] + replay_args,
                              capture_output=True, text=True, timeout=180, check=True)
