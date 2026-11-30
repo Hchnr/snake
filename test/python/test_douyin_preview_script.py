@@ -88,13 +88,15 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
     def tearDown(self):
         self.temp.cleanup()
 
-    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False, candidate_music=False, local_growth=False):
+    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False, candidate_music=False, local_growth=False, multi_opening=False):
         capture = self.root / 'capture.json'
         output = self.root / ('internal' if include_reference else 'normal')
         command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
                    '--appid', 'test-appid', '--output', str(output)]
         if local_growth:
             command.append('--local-growth-preview')
+        if multi_opening:
+            command.append('--multi-opening-preview')
         if candidate_music:
             command.append('--candidate-battle-music')
         if include_reference:
@@ -179,6 +181,17 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         base = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'), '--appid', 'test-appid',
                 '--output', str(self.root / 'conflict'), '--local-growth-preview']
         for extra in ([], ['--strength-pve-preview', '--bite-guard-preview'], ['--strength-pve-preview', '--opportunity-spawn-preview']):
+            self.assertNotEqual(subprocess.run(base + extra, capture_output=True).returncode, 0)
+
+    def test_multi_opening_requires_offline_strength_and_is_recorded(self):
+        result = self.build(strength=True, multi_opening=True)
+        self.assertTrue(result['config']['experimentalMultiOpening'])
+        self.assertFalse(result['config']['experimentalOpportunitySpawn'])
+        self.assertTrue(json.loads((self.root / 'normal/snake-preview-build.json').read_text())['multi_opening_preview'])
+        base = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'), '--appid', 'test-appid',
+                '--output', str(self.root / 'conflict'), '--multi-opening-preview']
+        for extra in ([], ['--strength-pve-preview', '--bite-guard-preview'],
+                      ['--strength-pve-preview', '--opportunity-spawn-preview'], ['--strength-pve-preview', '--local-growth-preview']):
             self.assertNotEqual(subprocess.run(base + extra, capture_output=True).returncode, 0)
 
     def test_fixed_pve_preview_is_explicit_and_offline(self):

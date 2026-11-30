@@ -19,6 +19,7 @@ the AI's chosen heading differs by 45 degrees or more.
 15: as 14, but the opponent behind the player initially faces sideways to
     avoid laying its body on the player's starting tail.
 16: as 15, with bounded full-body placement checks for remaining opponents.
+17: run the actual opt-in multidirectional opening implementation.
 Use --current to compare the same candidates against default v16 rather than
 the original v13 baseline. Samples are fixed automated inputs, not estimates
 of player/device outcomes.
@@ -47,9 +48,9 @@ if not 1 <= args.seed_start <= 2147483647 - args.seeds: parser.error('seed-start
 try:
     variants = [int(v) for v in args.variants.split(',')]
 except ValueError:
-    parser.error('variants must be a comma-separated list of numbers 0..16')
-if not variants or any(v < 0 or v > 16 for v in variants): parser.error('variants must be 0..16')
-if any(v in (13, 14, 15, 16) for v in variants) and not args.current: parser.error('variants 13 to 16 require --current')
+    parser.error('variants must be a comma-separated list of numbers 0..17')
+if not variants or any(v < 0 or v > 17 for v in variants): parser.error('variants must be 0..17')
+if any(v in (13, 14, 15, 16, 17) for v in variants) and not args.current: parser.error('variants 13 to 17 require --current')
 source = args.root.resolve() / 'unity/Assets/Snake/Core'
 if not (source / 'PveFixedWorld.cs').is_file(): parser.error('missing core sources')
 program = r'''using SnakeClub.Core;
@@ -75,8 +76,8 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
             localOpeningEncounter:true,localRecoverySupply:true,localSafeRecovery:true,localAlignedStart:true,
             localCappedStart:true,localStableBlocked:true,localRecoveryPriority:true,localSqueezeEscape:true,
             localMultiBite:true,localHeadTieAfterBite:true,localOpeningBoost:true,
-            localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13);
-        if (w.RulesVersion != (variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
+            localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13,localMultiOpening:variant==17);
+        if (w.RulesVersion != (variant == 17 ? PveFixedRecording.LocalStrengthMultiOpeningRules : variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
             throw new InvalidOperationException("Unexpected baseline configuration");
         bool headBody=false, headHead=false, bodyOverlap=false;
         foreach (var attacker in w.Fighters)
