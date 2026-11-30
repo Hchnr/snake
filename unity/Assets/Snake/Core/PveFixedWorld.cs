@@ -724,11 +724,11 @@ namespace SnakeClub.Core
                 target.segments.Clear(); target.strengthWeakSegments.Clear(); target.strengthThreatSegments.Clear();
                 bool eligible = canCompare && i != 0 && source.alive && source.ProtectionTicks <= 0 &&
                     source.motion.Length > PveFixedMotion.MinimumLength && !strengthCombat.IsPairCoolingDown(Tick + 1L, viewer.id, source.id);
-                var defendingPower = eligible ? StrengthFor(source) : default;
+                int firstWeak = eligible ? BodyStrength.FirstEdibleBodySegment(StrengthFor(source), viewerPower.attack) : source.motion.Length;
                 for (int j = 0; j < source.motion.Length; j++)
                 {
                     target.segments.Add(ToPoint(source.motion.Segments[j]));
-                    bool weak = eligible && j > 0 && BodyStrength.TryCalculate(defendingPower, j, out var part) && BodyStrength.CanEat(viewerPower.attack, part.defense);
+                    bool weak = j >= firstWeak;
                     if (StrengthPreview) { target.strengthWeakSegments.Add(weak); target.strengthThreatSegments.Add(false); }
                 }
             }

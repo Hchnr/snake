@@ -4033,6 +4033,24 @@ static void BodyStrengthCases()
     Check(!BodyStrength.TryCalculate(baseline, 16, out _) && !BodyStrength.TryCalculate(baseline, -1, out _), "invalid body segment accepted");
     baseline.baseSpeed = 0; Check(!BodyStrength.TryCalculate(baseline, 0, out _), "zero reference speed accepted");
     Check(BodyStrength.CanEat(int.MaxValue, 0) && !BodyStrength.CanEat(-1, 0), "comparison overflowed or accepted negative power");
+    var random = new Random(330317);
+    for (int sample = 0; sample < 10000; sample++)
+    {
+        var input = new StrengthInputs { length = random.Next(1, 81), basePower = random.Next(-100, 401),
+            matchLevel = random.Next(-10, 31), hardness = random.Next(-100, 401), speed = random.Next(0, 3001),
+            baseSpeed = random.Next(1, 3001), boosting = random.Next(2) == 0,
+            randomFactor = random.Next(500, 1501), operationFactor = random.Next(500, 1501) };
+        int attack = random.Next(-1, 501), expected = input.length, last = int.MaxValue;
+        for (int i = 1; i < input.length; i++)
+        {
+            Check(BodyStrength.TryCalculate(input, i, out var part) && part.defense <= last, "random body defense increased toward tail");
+            last = part.defense;
+            if (expected == input.length && BodyStrength.CanEat(attack, part.defense)) expected = i;
+        }
+        Check(BodyStrength.FirstEdibleBodySegment(input, attack) == expected, "weak segment search differs from exhaustive calculation");
+    }
+    baseline.baseSpeed = 0;
+    Check(BodyStrength.FirstEdibleBodySegment(baseline, int.MaxValue) == baseline.length, "invalid strength produced a weak segment");
 }
 
 static void CompletedPveRecordingCases()

@@ -10,6 +10,8 @@ parser = argparse.ArgumentParser()
 group = parser.add_mutually_exclusive_group()
 group.add_argument('--strength', action='store_true', help='measure the experimental strength rules')
 group.add_argument('--local-strength', action='store_true', help='measure the default offline v16 strength practice')
+parser.add_argument('--render-state', action='store_true', help='also build the presentation state once per tick')
+parser.add_argument('--long-projection', action='store_true', help='measure a static full-length multiplayer projection stress fixture')
 args = parser.parse_args()
 root = Path(__file__).resolve().parent.parent
 sources = escape(str(root / 'unity/Assets/Snake/Core/*.cs'))
@@ -29,6 +31,7 @@ for (int pass = 0; pass < 2; pass++)
         while (!world.Finished && world.Tick < 1800)
         {
             world.Step((byte)(world.Tick / 80 * 31 + seed), world.Tick % 120 >= 100);
+            if (RENDER) world.RenderState();
             ticks++;
         }
     }
@@ -36,10 +39,22 @@ for (int pass = 0; pass < 2; pass++)
     long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
     Console.WriteLine($"{(pass == 0 ? "warmup" : "measured")}: ticks={ticks} bytes={bytes} bytes_per_tick={(ticks == 0 ? 0 : bytes / ticks)} elapsed_ms={timer.ElapsedMilliseconds}");
 }'''
-program = program.replace('STRENGTH', str(args.strength or args.local_strength).lower()).replace('LOCAL', str(args.local_strength).lower())
+program = program.replace('STRENGTH', str(args.strength or args.local_strength).lower()).replace('LOCAL', str(args.local_strength).lower()).replace('RENDER', str(args.render_state).lower())
+if args.long_projection:
+    program = '''using SnakeClub.Core;
+var world = new PveFixedWorld(1, false, new PlayerProgress(), strengthPreview: true);
+foreach (var fighter in world.Fighters) { fighter.motion.Grow(80); fighter.shieldTicks = 0; }
+for (int pass = 0; pass < 3; pass++)
+{
+    int weak = 0; var timer = System.Diagnostics.Stopwatch.StartNew();
+    for (int i = 0; i < 100000; i++)
+        foreach (var snake in world.RenderState().snakes)
+            foreach (bool value in snake.strengthWeakSegments) if (value) weak++;
+    timer.Stop(); Console.WriteLine($"pass={pass} elapsed_ms={timer.ElapsedMilliseconds} weak={weak}");
+}'''
 with tempfile.TemporaryDirectory(prefix='snake-fixed-pve-benchmark-') as directory:
     path = Path(directory)
     (path / 'Benchmark.csproj').write_text(project, encoding='utf-8')
     (path / 'Program.cs').write_text(program, encoding='utf-8')
-    print(f'Desktop .NET benchmark (strength={args.strength}, local_v16={args.local_strength}); includes match setup and excludes Unity rendering.', flush=True)
+    print(f'Desktop .NET benchmark (strength={args.strength}, local_v16={args.local_strength}, render_state={args.render_state}, long_projection={args.long_projection}); excludes Unity rendering.', flush=True)
     raise SystemExit(subprocess.run(['dotnet', 'run', '--project', str(path / 'Benchmark.csproj'), '-c', 'Release', '--verbosity', 'quiet'], check=False).returncode)
