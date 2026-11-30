@@ -1580,6 +1580,20 @@ namespace SnakeClub.Tests.Editor
                 actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(20000, 0, 0, 40));
                 for (int i = 2; i < actors.Length; i++) actors[i].alive = false;
                 renderer.Draw(world.RenderState(), "you");
+                var priorityCoverage = typeof(SnakeGameApp).GetMethod("TopBarCoversPriorityCharacter", BindingFlags.Static | BindingFlags.NonPublic);
+                Require(priorityCoverage != null, "priority HUD coverage fixture missing");
+                if (renderer.TryCharacterScreenBounds("bot-1", out Rect priorityBounds) ||
+                    renderer.TryFallbackHeadScreenBounds(world.RenderState().snakes.Find(s => s.id == "bot-1").segments[0], out priorityBounds))
+                {
+                    var snapshot = world.RenderState();
+                    bool Priority(Rect panel, string weakId, string threatId) => (bool)priorityCoverage.Invoke(null, new object[] { snapshot, renderer, panel, weakId, threatId });
+                    Require(Priority(priorityBounds, "bot-1", "") && Priority(priorityBounds, "", "bot-1") &&
+                        !Priority(priorityBounds, "unknown", "") && !Priority(new Rect(-100000, -100000, 10, 10), "bot-1", ""),
+                        "top HUD did not isolate covered weak or dangerous opponents");
+                    var bot = snapshot.snakes.Find(s => s.id == "bot-1");
+                    bot.alive = false; Require(!Priority(priorityBounds, "bot-1", ""), "dead opponent faded the top HUD");
+                    bot.alive = true;
+                }
                 // Controlled projection: the head is outside the map but an
                 // actual marked body segment is under the map's opaque panel.
                 var markedState = new ArenaState();

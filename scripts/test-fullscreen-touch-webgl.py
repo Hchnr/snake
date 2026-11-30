@@ -14,6 +14,8 @@ Set SNAKE_TOUCH_FRUIT_SCREENSHOT to capture a real pickup in a controlled scene.
 Set SNAKE_TOUCH_FRUIT_MULTIPLE=1 with that option to exercise a same-step burst.
 Set SNAKE_TOUCH_FIRST_BITE_SCREENSHOT to capture an eligible weak-body guide
 in a controlled scene with protection removed and other opponents disabled.
+Set SNAKE_TOUCH_TOPBAR_PRIORITY=1 alongside it to place the target's head
+under the top bar and check that the bar background fades.
 Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
 check a disposable scene with opponent artwork moved over the natural label.
 Set SNAKE_TOUCH_POWER_SCREENSHOT to capture a forced display-only combination
@@ -162,6 +164,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, after)
         before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
         code = inject_once(code, before, before + '\n            if (hasSteered) return; // keep the staged weak segment in place after real input')
+        if os.environ.get('SNAKE_TOUCH_TOPBAR_PRIORITY') == '1':
+            before = '            Panel(GameTopBar, new Color(.035f, .065f, .12f, .90f * TopBarVisibility(state)));'
+            after = '''            if (Event.current.type == EventType.Repaint && TopBarVisibility(state) <= .21f)
+                Debug.Log("SNAKE_TOUCH_TOPBAR_PRIORITY " + TopBarVisibility(state));
+''' + before
+            code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
         code = inject_once(code, '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();',
                            '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();\n            api.DiagnosticConnectedTrial();')
@@ -352,6 +360,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             diagnosticFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(5000, 0, 0, 16));
             for (int i = 2; i < diagnosticFighters.Length; i++) diagnosticFighters[i].alive = false;
 '''
+        if os.environ.get('SNAKE_TOUCH_TOPBAR_PRIORITY') == '1':
+            shield_override = shield_override.replace('new PveFixedMotion(5000, 0, 0, 16)', 'new PveFixedMotion(0, 15000, 16384, 16)')
     if os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT'):
         shield_override += '''            var diagnosticFruit = (System.Collections.Generic.List<PveFixedFruit>)fixedPve.Fruit;
             diagnosticFruit.Clear();

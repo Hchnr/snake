@@ -60,8 +60,11 @@ namespace SnakeClub
         private readonly StrengthBiteStreak biteStreak = new StrengthBiteStreak();
         private readonly NameplateLayout nameplates = new NameplateLayout();
         private readonly MinimapOcclusion minimapOcclusion = new MinimapOcclusion();
+        private readonly MinimapOcclusion topBarOcclusion = new MinimapOcclusion();
         private ArenaState minimapWorld;
         private int minimapFrame = -1;
+        private ArenaState topBarWorld;
+        private int topBarFrame = -1;
         private string opponentEdgeId = "";
         private ArenaState weakEdgeWorld;
         private int weakEdgeFrame = -1, weakEdgeSegment = -1;
@@ -920,7 +923,7 @@ namespace SnakeClub
             // Draw first so labels, prompts and controls always cover markers.
             DrawOccludedRecoveryMarkers(showContactNotice, contactNoticeArea, showGuidance,
                 showKillNotice || showLevelNotice, headlineArea, showPowerPanel);
-            Panel(GameTopBar, new Color(.035f, .065f, .12f, .90f));
+            Panel(GameTopBar, new Color(.035f, .065f, .12f, .90f * TopBarVisibility(state)));
             SnakeState me = state == null ? null : state.snakes.Find(s => s.id == playerId);
             Label(new Rect(88, 70, 330, 58), online ? (mode == "pvp" ? "真人对战" : "混合对战") : fixedPve != null ? (fixedPve.StrengthPreview ? "强弱吞食试玩" : "整数规则试玩") : comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照方案 " + (char)('A' + comparisonVariant) : depthMode ? "秘境深潜 " + depthRoom + "/3" : daily != null ? "每日挑战" : "单人挑战", 32, Color.white, TextAnchor.MiddleLeft, true);
             if (online && !string.IsNullOrEmpty(room)) Label(new Rect(88, 135, 410, 52), "房间  " + room, 28, new Color(.42f, .94f, .80f), TextAnchor.MiddleLeft);
@@ -1258,6 +1261,35 @@ namespace SnakeClub
             string boostHelp = fixedPve != null && fixedPve.LocalFreeBoost && fixedPve.FreeBoostRemaining > 0
                 ? "双指累计8秒加速免耗" : "双指加速消耗长度";
             Label(new Rect(105, 1795, 870, 70), "全屏拖动转向  ·  " + boostHelp + "  ·  撞墙反弹", 24, new Color(.80f, .87f, .90f), TextAnchor.MiddleCenter);
+        }
+
+        // Only priority targets fade the bar; labels and timer stay visible.
+        // Sprite bounds are conservative and include transparent pixels.
+        internal static bool TopBarCoversPriorityCharacter(ArenaState world, ArenaRenderer renderer, Rect barPixels, string weakId, string threatId)
+        {
+            if (world == null || renderer == null || barPixels.width <= 0 || barPixels.height <= 0) return false;
+            foreach (var snake in world.snakes)
+            {
+                if (snake == null || !snake.alive || snake.segments == null || snake.segments.Count == 0 ||
+                    (snake.id != weakId && snake.id != threatId) || string.IsNullOrEmpty(snake.id)) continue;
+                if ((renderer.TryCharacterScreenBounds(snake.id, out Rect bounds) ||
+                     renderer.TryFallbackHeadScreenBounds(snake.segments[0], out bounds)) && barPixels.Overlaps(bounds)) return true;
+            }
+            return false;
+        }
+
+        private float TopBarVisibility(ArenaState world)
+        {
+            if (!ReferenceEquals(topBarWorld, world)) { topBarWorld = world; topBarFrame = -1; topBarOcclusion.Reset(); }
+            if (world == null || fixedPve == null || !fixedPve.StrengthPreview) { topBarOcclusion.Reset(); return 1f; }
+            if (topBarFrame != Time.frameCount)
+            {
+                topBarFrame = Time.frameCount;
+                Rect pixels = GameUiScreenRect(GameTopBar, Screen.safeArea, Screen.width, Screen.height);
+                bool covered = TopBarCoversPriorityCharacter(world, arenaRenderer, pixels, arenaRenderer.FirstBiteTarget(world), world.strengthHeadThreat);
+                topBarOcclusion.Advance(world.tick, covered, Time.unscaledDeltaTime, SimulationSuspended, reducedEffects);
+            }
+            return topBarOcclusion.Visibility;
         }
 
         // Gold weak points and red danger crosses can fall beneath the map
