@@ -152,7 +152,7 @@ python3 scripts/backup-sqlite.py /path/to/game.sqlite /secure/backups/game-2026-
 python3 scripts/backup-sqlite.py /secure/backups/game-2026-11-17.sqlite /safe/restore/game.sqlite
 ```
 
-`SNAKE_RATE_LIMIT_PER_MIN` 可设置单进程、按直接连接 IP 的每分钟请求上限，`/health` 除外；反向代理环境需另外设计可信来源与全局限流。`SNAKE_ENV=production` 要求指定 SQLite 和至少 32 字符的稳定 `SNAKE_SESSION_KEY`，并禁止开发登录和开发广告模拟；这些启动检查不代表服务已具备生产部署条件。
+`SNAKE_RATE_LIMIT_PER_MIN` 可设置单进程、按直接连接 IP 的每分钟请求上限，`/health` 除外；反向代理环境需另外设计可信来源与全局限流。`SNAKE_ENV=production` 要求指定 SQLite、至少 32 字符的稳定 `SNAKE_SESSION_KEY`，以及非空的 `SNAKE_DOUYIN_APPID` 和 `SNAKE_DOUYIN_SECRET`，并禁止开发登录和开发广告模拟；缺少抖音配置时服务会在打开存储前拒绝启动。应通过部署环境的密钥管理提供密钥，切勿放入客户端或仓库。启动检查只能确认字段非空，不能验证配置正确或平台可用，也不代表服务已具备生产部署条件；升级已有部署前须先确认所需配置已就位。
 
 普通 PvE 当前仅凭客户端上报的时长和操作次数结算，不能证明对局真实。因此生产模式暂不签发新的普通 PvE 对局，也不结算未完成的旧普通 PvE 对局；已完成的对局仍可凭原凭证查询回执。客户端会退回无账号奖励的练习，已操作并完成练习的账号可在当前客户端会话中进入每日挑战；练习不会改变服务端进度，切换账号不继承该入口状态。每日挑战通过服务端回放验证后才记录正式进度。开发环境保留原有联调用途。只有完成规则版本化、可信回放和目标平台验证后才可重新开放正式奖励；这一保护不代表其他功能已满足发布要求。
 

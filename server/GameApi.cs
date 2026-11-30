@@ -29,6 +29,9 @@ sealed class GameApi
         production = string.Equals(Environment.GetEnvironmentVariable("SNAKE_ENV"), "production", StringComparison.OrdinalIgnoreCase);
         if (production && (string.IsNullOrWhiteSpace(database) || string.IsNullOrWhiteSpace(key) || key.Length < 32))
             throw new InvalidOperationException("Production requires SNAKE_SQLITE_FILE and a stable SNAKE_SESSION_KEY of at least 32 characters.");
+        if (production && (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SNAKE_DOUYIN_APPID")) ||
+                           string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SNAKE_DOUYIN_SECRET"))))
+            throw new InvalidOperationException("Production requires SNAKE_DOUYIN_APPID and SNAKE_DOUYIN_SECRET for account login.");
         if (production && (Environment.GetEnvironmentVariable("SNAKE_DEV_AUTH") == "1" || Environment.GetEnvironmentVariable("SNAKE_DEV_ADS") == "1"))
             throw new InvalidOperationException("Development authentication and ad simulation cannot be enabled in production.");
         secret = string.IsNullOrEmpty(key) ? RandomNumberGenerator.GetBytes(32) : SHA256.HashData(Encoding.UTF8.GetBytes(key));
