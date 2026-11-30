@@ -49,6 +49,9 @@ multi_opening = os.environ.get('SNAKE_STRENGTH_MULTI_OPENING', '0')
 if multi_opening not in ('0', '1') or (multi_opening == '1' and opportunity == '1'):
     sys.exit('SNAKE_STRENGTH_MULTI_OPENING must be 0 or 1 and cannot combine with opportunity.')
 protected_bite = os.environ.get('SNAKE_STRENGTH_PROTECTED_BITE', '0')
+replay_protected = os.environ.get('SNAKE_STRENGTH_REPLAY_PROTECTED', '0')
+if replay_protected not in ('0', '1') or (replay_protected == '1' and protected_bite != '1'):
+    sys.exit('Protected replay requires the protected-bite candidate.')
 if protected_bite not in ('0', '1') or (protected_bite == '1' and (growth != '1' or multi_opening != '1')):
     sys.exit('Protected bite requires the local-growth and multi-opening candidates.')
 root = Path(__file__).resolve().parent.parent
@@ -189,8 +192,8 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         code = inject_once(code, before, '        private bool WaitingForInitialControl => false;')
         print('Diagnostic run without first-input waiting for the selected normal-round fixture.' if normal_best else 'Historical diagnostic fixture: first-input waiting bypassed in the temporary build.', flush=True)
     if growth == '1':
-        before = '            if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete; }'
-        after = '            if (!PlayerPrefs.HasKey("snake.v034.localGrowthXp")) { PlayerPrefs.SetInt("snake.v034.localGrowthXp", 1049); PlayerPrefs.SetInt("snake.v034.localGrowthTutorial", 1); }\n' + before
+        before = '            if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete || (api.Config.ProtectedBitePreview && protectedFirstReplayArmed); }'
+        after = '            if (!PlayerPrefs.HasKey("snake.v034.localGrowthXp")) { PlayerPrefs.SetInt("snake.v034.localGrowthXp", 1049); PlayerPrefs.SetInt("snake.v034.localGrowthTutorial", 1); ' + ('PlayerPrefs.SetInt("snake.v034.protectedBiteTutorial", 1); ' if replay_protected == '1' else '') + '}\n' + before
         code = inject_once(code, before, after)
     if normal_best or os.environ.get('SNAKE_STRENGTH_NORMAL_WAIT') == '1':
         before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
@@ -335,7 +338,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         code = inject_once(code, before, after)
     before = '            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
     expected_rules = 'LocalStrengthProtectedBiteRules' if protected_bite == '1' else 'LocalStrengthMultiGrowthRules' if growth == '1' and multi_opening == '1' else 'LocalStrengthGrowthRules' if growth == '1' else 'LocalStrengthOpportunityRules' if opportunity == '1' else 'LocalStrengthMultiOpeningRules' if multi_opening == '1' else 'LocalStrengthOpeningFruitRules'
-    after = before + '\n            if (fixedPve.RulesVersion != PveFixedRecording.' + expected_rules + ') throw new InvalidOperationException("Unexpected strength practice rules");\n            Debug.Log("SNAKE_TOUCH_READY");'
+    after = before + '\n            if (fixedPve.RulesVersion != PveFixedRecording.' + expected_rules + ') throw new InvalidOperationException("Unexpected strength practice rules");\n' + ('            if (!firstRun || !ReferenceEquals(protectedFirstReplayWorld, fixedPve)) throw new InvalidOperationException("Replay did not start first-run practice");\n            Debug.Log("SNAKE_TOUCH_REPLAY_READY");\n' if replay_protected == '1' else '') + '            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
     after = '''                fixedPve.Step(heading, pointerBoost, recordedSteering);
@@ -377,6 +380,9 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     shutil.copy2(root / 'test/v3/StrengthPveReplayVector.cs', project / 'Assets/Snake/StrengthPveReplayVector.cs')
     front_path = project / 'Assets/Snake/SnakeGameFront.cs'
     front = front_path.read_text()
+    if replay_protected == '1':
+        before = '            protectedFirstReplayArmed = !protectedFirstReplayArmed;'
+        front = inject_once(front, before, before + '\n            Debug.Log("SNAKE_TOUCH_REPLAY_ARM " + protectedFirstReplayArmed);')
     before = '            resultRecorded = true;\n            if (comparisonVariant >= 0'
     after = """            resultRecorded = true;
             if (fixedPve != null && fixedPve.StrengthPreview)
@@ -446,7 +452,8 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 sys.exit('Missing first-input waiting evidence.')
             print(gate_pass, flush=True)
         if growth == '1':
-            for prefix in ('PASS actual match settled local growth: ', 'PASS local growth persisted across page reload: '):
+            first_prefix = 'PASS first-run practice preserved local experience: ' if replay_protected == '1' else 'PASS actual match settled local growth: '
+            for prefix in (first_prefix, 'PASS local growth persisted across page reload: '):
                 evidence = next((line for line in result.stdout.splitlines() if line.startswith(prefix)), '')
                 if not evidence: sys.exit('Missing local growth evidence: ' + prefix)
                 print(evidence, flush=True)

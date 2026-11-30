@@ -272,7 +272,7 @@ namespace SnakeClub
             firstRun = run == null ? ((defaultStrength || api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview) ? !strengthPracticeTutorialComplete : !practiceProfile.tutorialComplete) :
                 localStrengthRun ? run.localStrengthStartConfig.firstRun : strengthRun ? run.strengthStartConfig.firstRun : run.startConfig.firstRun;
             if (run == null && (api.Config.OpportunitySpawnPreview || api.Config.MultiOpeningPreview)) firstRun = !strengthPracticeTutorialComplete && !opportunityPracticeCompleted;
-            if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete; }
+            if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete || (api.Config.ProtectedBitePreview && protectedFirstReplayArmed); }
             bool guardComparison = run == null && defaultStrength && api.Config.GuardComparisonPreview && guardComparisonVariant >= 0;
             if (guardComparison) firstRun = guardComparisonFirstRun;
             var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;
@@ -290,6 +290,8 @@ namespace SnakeClub
                 localGrowthLevel: run == null && api.Config.LocalGrowthPreview ? StrengthLocalGrowth.Level(localGrowthXp) : 0,
                 localMultiOpening: run == null && api.Config.MultiOpeningPreview,
                 localProtectedBite: run == null && api.Config.ProtectedBitePreview);
+            protectedFirstReplayWorld = run == null && api.Config.ProtectedBitePreview && protectedFirstReplayArmed ? fixedPve : null;
+            protectedFirstReplayArmed = false;
             state = fixedPve.RenderState();
             strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);
             matchHighlights.Reset(); matchHighlights.Observe(state, playerId);
@@ -417,7 +419,7 @@ namespace SnakeClub
                     bool trial = !DefaultStrengthMain && CurrentProfile.tutorialComplete && !CurrentProfile.dailyTrialUsed && GamePlatform.HasRewardedAds(api);
                     homeScreen.SetState(CurrentProfile, homeAvatar != null ? homeAvatar.Texture : null, frontNotice, busy, api.Connected,
                         feedback.Enabled, EffectiveSkin, previewSkin, ReferencePreviewEnabled, trial,
-                        !string.IsNullOrEmpty(friendDate) && friendDate == api.Date, reducedEffects, feedback.HapticsEnabled, GamePlatform.SupportsHaptics, feedback.MusicEnabled, feedback.MusicVolume, feedback.EffectsVolume, friendScore, friendRules, friendDate, tutorialHints, api.Config.FixedPvePreview || api.Config.FixedPveServerPreview, TutorialReady, api.Config.StrengthRulesPreview || DefaultStrengthMain, api.Config.StrengthPveServerPreview, OfflineCosmeticPreview, viewPreference, ConnectedStrengthTrialAvailable, ActiveStrengthTrial, AccountServiceAvailable, api.Config.LocalGrowthPreview, api.Config.MultiOpeningPreview, api.Config.ProtectedBitePreview);
+                        !string.IsNullOrEmpty(friendDate) && friendDate == api.Date, reducedEffects, feedback.HapticsEnabled, GamePlatform.SupportsHaptics, feedback.MusicEnabled, feedback.MusicVolume, feedback.EffectsVolume, friendScore, friendRules, friendDate, tutorialHints, api.Config.FixedPvePreview || api.Config.FixedPveServerPreview, TutorialReady, api.Config.StrengthRulesPreview || DefaultStrengthMain, api.Config.StrengthPveServerPreview, OfflineCosmeticPreview, viewPreference, ConnectedStrengthTrialAvailable, ActiveStrengthTrial, AccountServiceAvailable, api.Config.LocalGrowthPreview, api.Config.MultiOpeningPreview, api.Config.ProtectedBitePreview, protectedFirstReplayArmed);
                     if (resultVisible)
                     {
                         SnakeState own = state.snakes.Find(s => s.id == playerId);

@@ -116,8 +116,15 @@ async function main() {
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `for (const type of ['touchstart','touchend','touchcancel']) document.addEventListener(type, e => console.log('SNAKE_TOUCH_DOM ' + type + ' ' + [...e.changedTouches].map(t => t.identifier).join(',') + ' ' + [...e.touches].map(t => t.identifier).join(',')), true);` });
   await call('Page.navigate', { url: process.argv[3] });
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HOME'), 'Unity home', 50000);
-  await delay(600); await capture('home'); await tap(270, 640);
+  await delay(600); await capture('home');
+  if (process.env.SNAKE_STRENGTH_REPLAY_PROTECTED === '1') {
+    await tap(270, 912); await delay(400); await capture('first-replay-settings');
+    await tap(270, 650); await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REPLAY_ARM True'), 'arm first-run practice');
+    await delay(200); await capture('first-replay-armed'); await tap(270, 710);
+  }
+  await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (process.env.SNAKE_STRENGTH_REPLAY_PROTECTED === '1') await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REPLAY_READY'), 'first-run practice selected');
   if (expectFirstInputGate) {
     await waitFor(() => hasSince(0, '拖动任意位置开始'), 'first-input instruction');
     await capture('waiting-for-input');
@@ -288,9 +295,15 @@ async function main() {
     const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_GROWTH_RESULT 21 \d+ /.test(e)), 'actual local growth settlement');
     const values = line.match(/SNAKE_TOUCH_GROWTH_RESULT 21 (\d+) (.*)/);
     expectedGrowth = values ? Number(values[1]) : 0;
-    if (!values || expectedGrowth < 1054 || expectedGrowth > 1089 || !values[2].includes('本机经验 +') || !values[2].includes('22级'))
-      throw Error('Actual match did not apply bounded local growth: ' + line);
-    console.log('PASS actual match settled local growth: ' + expectedGrowth);
+    if (process.env.SNAKE_STRENGTH_REPLAY_PROTECTED === '1') {
+      if (!values || expectedGrowth !== 1049 || !values[2].includes('首局练习 · 不增加本机经验'))
+        throw Error('First-run practice did not preserve local experience: ' + line);
+      console.log('PASS first-run practice preserved local experience: ' + expectedGrowth);
+    } else {
+      if (!values || expectedGrowth < 1054 || expectedGrowth > 1089 || !values[2].includes('本机经验 +') || !values[2].includes('22级'))
+        throw Error('Actual match did not apply bounded local growth: ' + line);
+      console.log('PASS actual match settled local growth: ' + expectedGrowth);
+    }
   }
   if (process.env.SNAKE_STRENGTH_CAPTURE_TIMER === '1') {
     const sounds = events.filter(e => e.includes('SNAKE_TOUCH_COUNTDOWN '));

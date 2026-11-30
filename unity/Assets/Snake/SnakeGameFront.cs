@@ -52,6 +52,8 @@ namespace SnakeClub
         private string LocalGrowthTutorialStorageKey => api != null && api.Config.ProtectedBitePreview ? ProtectedBiteTutorialKey : LocalGrowthTutorialKey;
         private bool localGrowthLoaded, localGrowthReadFailed, localGrowthSaveFailed, localGrowthTutorialComplete;
         private int localGrowthXp;
+        private bool protectedFirstReplayArmed;
+        private PveFixedWorld protectedFirstReplayWorld;
         private Func<string, int, int> localGrowthRead = PlayerPrefs.GetInt;
         private Action<string, int> localGrowthWrite = PlayerPrefs.SetInt;
         private Action localGrowthSave = PlayerPrefs.Save;
@@ -95,7 +97,7 @@ namespace SnakeClub
                 () => feedback.MusicEnabled = !feedback.MusicEnabled,
                 () => feedback.MusicVolume = AudioLevels.Next(feedback.MusicVolume),
                 () => feedback.EffectsVolume = AudioLevels.Next(feedback.EffectsVolume),
-                () => SetTutorialHints(!tutorialHints), CycleViewPreference);
+                () => SetTutorialHints(!tutorialHints), CycleViewPreference, ToggleProtectedFirstReplay);
             homeScreen.SetupResults(
                 RetryMatch, BackToMenu,
                 ShareCurrentChallenge,
@@ -191,6 +193,12 @@ namespace SnakeClub
             viewPreference = GrowthView.NextPreference(viewPreference);
             PlayerPrefs.SetInt("snake.v034.viewPreference", viewPreference);
             PlayerPrefs.Save();
+        }
+
+        private void ToggleProtectedFirstReplay()
+        {
+            if (inGame || api == null || !api.Config.ProtectedBitePreview) return;
+            protectedFirstReplayArmed = !protectedFirstReplayArmed;
         }
 
         private void SetTutorialHints(bool enabled)
@@ -486,6 +494,11 @@ namespace SnakeClub
         {
             if (world == null || world.LocalGrowthLevel <= 0 || !world.Finished || actions <= 0) return "";
             if (ReferenceEquals(localGrowthRecordedWorld, world)) return localGrowthRecordedText;
+            if (ReferenceEquals(protectedFirstReplayWorld, world))
+            {
+                localGrowthRecordedWorld = world;
+                return localGrowthRecordedText = "首局练习 · 不增加本机经验";
+            }
             LoadLocalGrowthOnce();
             if (localGrowthReadFailed)
             {

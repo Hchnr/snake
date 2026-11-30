@@ -259,8 +259,8 @@ namespace SnakeClub.Tests.Editor
                 Require(font != null, "UI font is missing");
                 screen.Setup(font, () => started++, () => { }, () => { }, () => { }, () => { }, () => backed++,
                     index => selected = index, index => equipped = index, () => { });
-                int viewChoice = 0;
-                screen.SetupPreferences(null, null, null, null, null, null, () => viewChoice = GrowthView.NextPreference(viewChoice));
+                int viewChoice = 0, replayChoice = 0;
+                screen.SetupPreferences(null, null, null, null, null, null, () => viewChoice = GrowthView.NextPreference(viewChoice), () => replayChoice++);
                 screen.SetupResults(() => retried++, () => { }, () => { }, () => { });
                 screen.Visible = true; screen.SetPage(true);
                 screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false);
@@ -347,8 +347,14 @@ namespace SnakeClub.Tests.Editor
                 Require(FindText("Primary hint").text == "四向开局 · 本机成长 · 不计奖励", "combined preview was not identified on home");
                 screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, localGrowthPreview: true, multiOpeningPreview: true, protectedBitePreview: true);
                 Require(FindText("Primary hint").text == "首局保护可吃弱体 · 本机成长 · 不计奖励", "protected bite preview was not identified on home");
+                Require(FindButton("Settings protected first replay").gameObject.activeSelf && FindText("Settings protected first replay label").text.Contains("不增加经验"),
+                    "protected replay option missing or did not disclose practice-only growth");
+                FindButton("Settings protected first replay").onClick.Invoke(); Require(replayChoice == 1, "protected replay control not wired");
+                screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, localGrowthPreview: true, multiOpeningPreview: true, protectedBitePreview: true, protectedFirstReplayArmed: true);
+                Require(FindText("Settings protected first replay label").text.Contains("不加经验") && FindText("Settings protected first replay label").text.Contains("取消"), "armed replay could not be identified");
                 screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, localGrowthPreview: true);
                 Require(FindText("Primary hint").text == "本机成长试玩 · 不计奖励", "local growth preview was not identified on home");
+                Require(!FindButton("Settings protected first replay").gameObject.activeSelf, "replay control leaked into another mode");
                 screen.SetState(fresh, null, "", false, false, true, 0, 0, false, false, strengthPvePreview: true, multiOpeningPreview: true);
                 Require(FindText("Primary hint").text == "四向开局试玩 · 不计奖励", "multi-opening preview was not identified on home");
                 screen.SetState(fresh, null, "", false, true, true, 0, 0, false, false, friendChallenge: true, strengthPvePreview: true);
@@ -3427,6 +3433,21 @@ namespace SnakeClub.Tests.Editor
                 Require(world.LocalGrowthLevel == 1, "a completed match changed its frozen starting level");
                 Call("StartMain"); var next = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(next.LocalGrowthLevel == 2 && next.LocalMultiOpening == multi && !(bool)Field("firstRun").GetValue(app), "next match did not apply local progression");
+                if (protectedBite)
+                {
+                    Field("inGame").SetValue(app, false);
+                    Call("ToggleProtectedFirstReplay"); Require((bool)Field("protectedFirstReplayArmed").GetValue(app), "replay option not armed");
+                    Call("ToggleProtectedFirstReplay"); Require(!(bool)Field("protectedFirstReplayArmed").GetValue(app), "replay option could not be cancelled");
+                    Call("ToggleProtectedFirstReplay"); Call("StartMain");
+                    var practice = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                    Require((bool)Field("firstRun").GetValue(app) && practice.LocalProtectedBite && practice.LocalGrowthLevel == 2 &&
+                        !(bool)Field("protectedFirstReplayArmed").GetValue(app), "replay did not start once with existing level");
+                    practice.Fighters[0].alive = false; practice.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                    Require(PlayerPrefs.GetInt(xpKey) == 54 && PlayerPrefs.GetInt(tutorialKey) == 1 &&
+                        ((string)Field("resultNote").GetValue(app)).Contains("首局练习 · 不增加本机经验"), "replay changed stored progress or omitted its explanation");
+                    Call("RecordResult"); Require(PlayerPrefs.GetInt(xpKey) == 54, "replay awarded experience on repeated settlement");
+                    Call("StartMain"); Require(!(bool)Field("firstRun").GetValue(app), "replay affected subsequent ordinary matches");
+                }
                 var root2 = new GameObject("Reload local growth");
                 try
                 {
