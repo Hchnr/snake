@@ -191,8 +191,16 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         base = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'), '--appid', 'test-appid',
                 '--output', str(self.root / 'conflict'), '--multi-opening-preview']
         for extra in ([], ['--strength-pve-preview', '--bite-guard-preview'],
-                      ['--strength-pve-preview', '--opportunity-spawn-preview'], ['--strength-pve-preview', '--local-growth-preview']):
+                      ['--strength-pve-preview', '--opportunity-spawn-preview']):
             self.assertNotEqual(subprocess.run(base + extra, capture_output=True).returncode, 0)
+
+    def test_combined_opening_growth_is_explicit_and_recorded(self):
+        result = self.build(strength=True, local_growth=True, multi_opening=True)
+        self.assertTrue(result['config']['experimentalMultiOpening'])
+        self.assertTrue(result['config']['experimentalLocalGrowth'])
+        manifest = json.loads((self.root / 'normal/snake-preview-build.json').read_text())
+        self.assertTrue(manifest['multi_opening_preview'] and manifest['local_growth_preview'])
+        self.assertEqual(result['config']['apiUrl'], '')
 
     def test_fixed_pve_preview_is_explicit_and_offline(self):
         result = self.build(fixed_pve=True)

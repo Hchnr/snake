@@ -20,11 +20,11 @@ if ((args.Length == 3 && args[0] == "strength-replay") || (args.Length == 4 && a
     return;
 }
 
-if (args.Length == 5 && args[0] == "strength-local-growth-replay-terminal")
+if (args.Length == 5 && (args[0] == "strength-local-growth-replay-terminal" || args[0] == "strength-multi-growth-replay-terminal"))
 {
     int seed = int.Parse(args[1]); bool first = args[2] == "1"; int level = int.Parse(args[3]);
     byte[] tape = Convert.FromBase64String(args[4]);
-    if (!PveFixedRecording.TryReplayLocalGrowth(PveFixedRecording.LocalStrengthGrowthRules, seed, first, level, tape, out var replay))
+    if (!PveFixedRecording.TryReplayLocalGrowth(args[0] == "strength-multi-growth-replay-terminal" ? PveFixedRecording.LocalStrengthMultiGrowthRules : PveFixedRecording.LocalStrengthGrowthRules, seed, first, level, tape, out var replay))
         throw new InvalidOperationException("Invalid growth recording");
     Console.WriteLine(JsonSerializer.Serialize(new { ticks = replay.Tick, hash = SnakeClub.Tests.StrengthPveReplayVector.Terminal(replay) }));
     return;

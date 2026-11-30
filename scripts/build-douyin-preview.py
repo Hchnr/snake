@@ -46,8 +46,8 @@ graphics.add_argument('--no-graphics', dest='no_graphics', action='store_true', 
 graphics.add_argument('--graphics', dest='no_graphics', action='store_false', help='allow graphics if the installed TTSDK needs them')
 parser.set_defaults(no_graphics=True)
 args = parser.parse_args()
-if args.multi_opening_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview or args.local_growth_preview or args.guard_comparison_preview):
-    parser.error('--multi-opening-preview requires --strength-pve-preview and cannot combine with other candidates')
+if args.multi_opening_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview or args.guard_comparison_preview):
+    parser.error('--multi-opening-preview requires --strength-pve-preview and cannot combine with guard or opportunity candidates')
 if args.bite_guard_preview and not args.strength_pve_preview:
     parser.error('--bite-guard-preview requires --strength-pve-preview')
 if args.local_growth_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview):

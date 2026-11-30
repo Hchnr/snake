@@ -35,8 +35,8 @@ if args.candidate_battle_music and not args.offline_practice:
     parser.error('--candidate-battle-music requires --offline-practice')
 if args.guard_comparison_preview and (not args.offline_practice or args.comparison_preview or args.fixed_pve_preview or args.strength_pve_preview or args.bite_guard_preview or args.fixed_pve_local_api or args.local_strength_pve_api):
     parser.error('--guard-comparison-preview requires offline practice and cannot be combined with another preview or verifier')
-if args.multi_opening_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview or args.local_growth_preview or args.guard_comparison_preview):
-    parser.error('--multi-opening-preview requires --strength-pve-preview and cannot combine with other candidates')
+if args.multi_opening_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview or args.guard_comparison_preview):
+    parser.error('--multi-opening-preview requires --strength-pve-preview and cannot combine with guard or opportunity candidates')
 if args.bite_guard_preview and not args.strength_pve_preview:
     parser.error('--bite-guard-preview requires --strength-pve-preview')
 if args.local_growth_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview):
