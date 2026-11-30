@@ -41,6 +41,7 @@ opening_boost_pattern = re.compile(r'v13-steps=([0-9a-f,]+)')
 free_boost_pattern = re.compile(r'v14-steps=([0-9a-f,]+)')
 opening_defense_pattern = re.compile(r'v15-steps=([0-9a-f,]+)')
 opening_fruit_pattern = re.compile(r'v16-steps=([0-9a-f,]+)')
+current_matches_pattern = re.compile(r'v16-matches=([0-9a-f:,]+)')
 stable_fixture_pattern = re.compile(r'stable-fixture=([0-9a-f]{16})')
 print('Computing the desktop .NET reference...', flush=True)
 reference = subprocess.run(['dotnet', 'run', '--project', str(root / 'test/v3/Snake.V3.Core.Tests.csproj'), '--', 'strength-pve-vector'],
@@ -350,6 +351,14 @@ expected_fruit = fruit_match.group(1)
 if hashlib.sha256(expected_fruit.encode('ascii')).hexdigest() != '036c467455f559edbaf282a616ca2b58c2087568a4f19bfb2efbaeab872f9a13':
     sys.exit('MISMATCH: v16 per-tick fixture changed from the preserved reference.')
 
+current_reference = subprocess.run(['dotnet', 'run', '--project', str(root / 'test/v3/Snake.V3.Core.Tests.csproj'), '--', 'strength-current-matches-vector'], text=True, capture_output=True, check=True, timeout=180).stdout
+current_match = current_matches_pattern.search(current_reference)
+if not current_match or len(current_match.group(1).split(',')) != 48:
+    sys.exit('Desktop v16 complete-match matrix is incomplete.')
+expected_current = current_match.group(1)
+if hashlib.sha256(expected_current.encode('ascii')).hexdigest() != '564614f6420ae0196b2f0fe000fc6fe61e342e013171dd868d5681726d5c80e6':
+    sys.exit('MISMATCH: v16 complete-match matrix changed from its baseline.')
+
 squeeze_coverage = 0
 for case in expected_squeeze.split(','):
     fields = case.split(':')
@@ -393,7 +402,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-webgl-') as directory:
 using SnakeClub.Tests;
 internal static class FixedVectorDiagnostic {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Run() { if (Application.absoluteURL.Contains("opening-fruit=1")) Debug.Log("SNAKE_FIXED_VECTOR " + OpeningFruitVector.Compute()); else if (Application.absoluteURL.Contains("opening-defense=1")) Debug.Log("SNAKE_FIXED_VECTOR " + OpeningDefenseVector.Compute()); else if (Application.absoluteURL.Contains("free-boost=1")) Debug.Log("SNAKE_FIXED_VECTOR " + FreeBoostVector.Compute()); else if (Application.absoluteURL.Contains("opening-boost=1")) Debug.Log("SNAKE_FIXED_VECTOR " + OpeningBoostVector.Compute()); else if (Application.absoluteURL.Contains("headtie=1")) Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.ComputeHeadTie()); else if (Application.absoluteURL.Contains("multi=1")) Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.ComputeMultiBite()); else if (Application.absoluteURL.Contains("squeeze=1")) Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.ComputeSqueezeEscape()); else if (Application.absoluteURL.Contains("priority=1")) Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.ComputeRecoveryPriority()); else Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.Compute() + "|" + StrengthPveReplayVector.ComputeRecovery() + "|" + StrengthPveReplayVector.ComputeSafeRecovery() + "|" + StrengthPveReplayVector.ComputeAlignedStart() + "|" + StrengthPveReplayVector.ComputeCappedStart() + "|" + StrengthPveReplayVector.ComputeStableBlocked()); }
+    private static void Run() { if (Application.absoluteURL.Contains("current-matches=1")) Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.ComputeCurrent()); else if (Application.absoluteURL.Contains("opening-fruit=1")) Debug.Log("SNAKE_FIXED_VECTOR " + OpeningFruitVector.Compute()); else if (Application.absoluteURL.Contains("opening-defense=1")) Debug.Log("SNAKE_FIXED_VECTOR " + OpeningDefenseVector.Compute()); else if (Application.absoluteURL.Contains("free-boost=1")) Debug.Log("SNAKE_FIXED_VECTOR " + FreeBoostVector.Compute()); else if (Application.absoluteURL.Contains("opening-boost=1")) Debug.Log("SNAKE_FIXED_VECTOR " + OpeningBoostVector.Compute()); else if (Application.absoluteURL.Contains("headtie=1")) Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.ComputeHeadTie()); else if (Application.absoluteURL.Contains("multi=1")) Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.ComputeMultiBite()); else if (Application.absoluteURL.Contains("squeeze=1")) Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.ComputeSqueezeEscape()); else if (Application.absoluteURL.Contains("priority=1")) Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.ComputeRecoveryPriority()); else Debug.Log("SNAKE_FIXED_VECTOR " + StrengthPveReplayVector.Compute() + "|" + StrengthPveReplayVector.ComputeRecovery() + "|" + StrengthPveReplayVector.ComputeSafeRecovery() + "|" + StrengthPveReplayVector.ComputeAlignedStart() + "|" + StrengthPveReplayVector.ComputeCappedStart() + "|" + StrengthPveReplayVector.ComputeStableBlocked()); }
 }
 ''')
     output = temp / 'webgl'; stamp = temp / 'built'; log = temp / 'build.log'
@@ -551,6 +560,21 @@ internal static class FixedVectorDiagnostic {
                     print('First differing v16 tick: ' + str(tick) + ': .NET ' + desktop + ' / WebGL ' + webgl)
                     break
             sys.exit('MISMATCH: v16 per-tick state differs across runtimes.')
+        print('Running 48 full v16 matches in a tenth muted headless browser...', flush=True)
+        current_result = subprocess.run(['node', str(root / 'scripts/fixed-pve-webgl-probe.cjs'), str(chrome),
+                                         'http://127.0.0.1:' + str(server.server_port) + '/?current-matches=1'],
+                                        capture_output=True, text=True, timeout=240, check=False)
+        if current_result.returncode:
+            sys.exit('Headless v16 complete-match diagnostic failed: ' + current_result.stderr[-3000:])
+        actual_current = current_matches_pattern.search(current_result.stdout)
+        if not actual_current or len(actual_current.group(1).split(',')) != 48:
+            sys.exit('WebGL v16 complete-match matrix is incomplete.')
+        if actual_current.group(1) != expected_current:
+            for desktop, webgl in zip(expected_current.split(','), actual_current.group(1).split(',')):
+                if desktop != webgl:
+                    print('First differing v16 match: .NET ' + desktop + ' / WebGL ' + webgl)
+                    break
+            sys.exit('MISMATCH: v16 complete matches differ across runtimes.')
         print('.NET:  ' + expected + '\nWebGL: ' + actual)
         if actual != expected:
             for desktop, webgl in zip(expected.split(','), actual.split(',')):
@@ -610,6 +634,6 @@ internal static class FixedVectorDiagnostic {
             sys.exit('MISMATCH: squeeze-escape simulation differs across runtimes.')
         if actual_squeeze_fixture_match.group(1) != expected_squeeze_fixture:
             sys.exit('MISMATCH: squeeze lifecycle fixture differs across runtimes.')
-        print('MATCH: 18 strength, 16 v4, 24 v5, 40 v6, 70 v7, 70 v8, 96 v9, 112 v10, 112 v11, 112 v12 matches, 400 v13, 230 controlled v14, 400 v15 and 400 v16 ticks plus collision and recovery fixtures; selected hidden state only; Douyin devices, arbitrary inputs and rewards remain unverified.')
+        print('MATCH: 18 strength, 16 v4, 24 v5, 40 v6, 70 v7, 70 v8, 96 v9, 112 v10, 112 v11, 112 v12 matches, 400 v13, 230 controlled v14, 400 v15 and 400 v16 ticks, 48 complete v16 matches plus collision and recovery fixtures; selected hidden state only; Douyin devices, arbitrary inputs and rewards remain unverified.')
     finally:
         server.shutdown(); server.server_close(); thread.join(timeout=5)
