@@ -31,8 +31,12 @@ namespace SnakeClub.Tests
         {
             var current = Controlled(true); var legacy = Controlled(false);
             Check(current.FreeBoostRemaining == 160 && legacy.FreeBoostRemaining == 0, "initial and legacy allowances");
+            Check(StrengthBoostNotice.Available(null) == "" && StrengthBoostNotice.Available(legacy) == "", "allowance appeared in another mode");
+            var waited = Controlled(true);
+            for (int i = 0; i < 180; i++) waited.Step(0, false, true);
+            Check(!waited.Finished && StrengthBoostNotice.Available(waited) == "免耗加速剩 8 秒", "allowance expired with match time rather than use");
             for (int i = 0; i < 4; i++) { current.Step(0, false, true); legacy.Step(0, false, true); }
-            Check(current.FreeBoostRemaining == 160 && current.LastFreeBoostTick == -1, "unboosted movement spent allowance");
+            Check(current.FreeBoostRemaining == 160 && current.LastFreeBoostTick == -1 && StrengthBoostNotice.Available(current) == "免耗加速剩 8 秒", "unboosted movement spent allowance or hid the available time");
             for (int i = 1; i <= 160; i++)
             {
                 current.Step(0, true, true); legacy.Step(0, true, true);
@@ -42,9 +46,11 @@ namespace SnakeClub.Tests
                     current.Fighters[0].motion.Angle == legacy.Fighters[0].motion.Angle, "free boost changed speed or turning");
                 Check(current.FreeBoostRemaining == 160 - i, "actual use did not consume exactly one tick");
                 if (i == 1) Check(StrengthBoostNotice.Text(current, current.RenderState(), "you", true, false).Contains("剩余 8 秒"), "active allowance missing");
+                if (i == 21) Check(StrengthBoostNotice.Available(current) == "免耗加速剩 7 秒", "remaining allowance did not update when partly used");
+                if (i == 159) Check(StrengthBoostNotice.Available(current) == "免耗加速剩 1 秒", "final fraction of a second was hidden");
             }
             Check(current.Fighters[0].motion.Length == 16 && legacy.Fighters[0].motion.Length == 13, "free steps did not preserve the expected body");
-            Check(StrengthBoostNotice.Text(current, current.RenderState(), "you", true, false).Contains("已用完"), "final free step was not explained");
+            Check(StrengthBoostNotice.Text(current, current.RenderState(), "you", true, false).Contains("已用完") && StrengthBoostNotice.Available(current) == "", "final free step was not explained");
             Check(StrengthBoostNotice.Text(current, current.RenderState(), "you", false, false) == "" &&
                 StrengthBoostNotice.Text(current, current.RenderState(), "you", true, true) == "", "notice persisted when released or suspended");
             for (int i = 0; i < 50; i++) current.Step(0, true, true);
@@ -54,7 +60,7 @@ namespace SnakeClub.Tests
             var shortWorld = Controlled(true, PveFixedMotion.MinimumLength);
             shortWorld.Step(0, true, true);
             Check(shortWorld.FreeBoostRemaining == 160 && shortWorld.LastFreeBoostTick == -1 &&
-                StrengthBoostNotice.Text(shortWorld, shortWorld.RenderState(), "you", true, false).Contains("吃果实恢复"), "minimum length consumed allowance or hid restriction");
+                StrengthBoostNotice.Text(shortWorld, shortWorld.RenderState(), "you", true, false).Contains("吃果实恢复") && StrengthBoostNotice.Available(shortWorld) == "免耗加速剩 8 秒", "minimum length consumed allowance or hid restriction");
             shortWorld.Fighters[0].motion.Grow(1); shortWorld.Step(0, true, true);
             Check(shortWorld.FreeBoostRemaining == 159, "growth did not restore actual boosting");
             shortWorld.Fighters[0].alive = false;
