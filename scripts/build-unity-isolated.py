@@ -24,6 +24,7 @@ parser.add_argument('--bite-guard-preview', action='store_true', help='enable of
 parser.add_argument('--local-growth-preview', action='store_true', help='enable isolated device-only growth candidate; requires --strength-pve-preview')
 parser.add_argument('--opportunity-spawn-preview', action='store_true', help='enable isolated ordinary-round opening spawn candidate; requires --strength-pve-preview')
 parser.add_argument('--multi-opening-preview', action='store_true', help='enable isolated multidirectional opening candidate; requires --strength-pve-preview')
+parser.add_argument('--protected-bite-preview', action='store_true', help='allow first-run shielded bites in isolated multi-opening growth preview')
 parser.add_argument('--guard-comparison-preview', action='store_true', help='offer isolated v16/v17 guard comparison')
 parser.add_argument('--fixed-pve-local-api', help='enable local fixed PvE verification against http://127.0.0.1:PORT')
 parser.add_argument('--local-strength-pve-api', help='enable local strength verification against http://127.0.0.1:PORT (v13 by default)')
@@ -31,6 +32,8 @@ parser.add_argument('--local-strength-pve-v16', action='store_true', help='use t
 parser.add_argument('--local-strength-pve-v17', action='store_true', help='use the v17 local verifier with --local-strength-pve-api')
 parser.add_argument('--no-graphics', action='store_true', help='run the build with Unity -nographics (availability depends on build target)')
 args = parser.parse_args()
+if args.protected_bite_preview and not (args.strength_pve_preview and args.local_growth_preview and args.multi_opening_preview):
+    parser.error('--protected-bite-preview requires strength, local-growth and multi-opening preview flags')
 if args.candidate_battle_music and not args.offline_practice:
     parser.error('--candidate-battle-music requires --offline-practice')
 if args.guard_comparison_preview and (not args.offline_practice or args.comparison_preview or args.fixed_pve_preview or args.strength_pve_preview or args.bite_guard_preview or args.fixed_pve_local_api or args.local_strength_pve_api):
@@ -97,6 +100,7 @@ with tempfile.TemporaryDirectory(prefix='snake-unity-build-') as directory:
         config['experimentalOpportunitySpawn'] = args.opportunity_spawn_preview
         config['experimentalMultiOpening'] = args.multi_opening_preview
         config['experimentalLocalGrowth'] = args.local_growth_preview
+        config['experimentalProtectedBite'] = args.protected_bite_preview
         config['experimentalComparison'] = args.comparison_preview
         config['experimentalGuardComparison'] = args.guard_comparison_preview
         config['experimentalStrengthPveServer'] = False

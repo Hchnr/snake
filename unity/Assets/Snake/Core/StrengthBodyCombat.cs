@@ -305,7 +305,7 @@ namespace SnakeClub.Core
             => new List<BodyBite>(ResolveBuffered(tick, fighters, inputs));
 
         // The result belongs to this match and remains valid until its next step.
-        internal List<BodyBite> ResolveBuffered(long tick, PveFixedFighter[] fighters, StrengthInputs[] inputs, bool collectAllBlocked = false, bool multi = false, string guardedDefender = null)
+        internal List<BodyBite> ResolveBuffered(long tick, PveFixedFighter[] fighters, StrengthInputs[] inputs, bool collectAllBlocked = false, bool multi = false, string guardedDefender = null, bool allowProtectedPlayer = false)
         {
             if (tick < 0 || tick <= lastTick || tick > long.MaxValue - CooldownTicks) throw new ArgumentOutOfRangeException(nameof(tick));
             if (fighters == null || inputs == null || fighters.Length != inputs.Length) throw new ArgumentException("Fighters and strengths must have matching lengths");
@@ -346,7 +346,7 @@ namespace SnakeClub.Core
             var candidates = candidatesBuffer; candidates.Clear();
             for (int i = 0; i < fighters.Length; i++)
             {
-                var attacker = fighters[i]; if (!attacker.alive || attacker.ProtectionTicks > 0) continue;
+                var attacker = fighters[i]; if (!attacker.alive || (attacker.ProtectionTicks > 0 && !(allowProtectedPlayer && attacker.id == "you" && attacker.shieldTicks > 0 && attacker.squeezeEscapeTicks == 0))) continue;
                 BodyStrength.TryCalculate(powers[i], 0, out var attackingPower);
                 for (int j = 0; j < fighters.Length; j++)
                 {

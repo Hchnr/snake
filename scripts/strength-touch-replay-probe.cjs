@@ -127,7 +127,7 @@ async function main() {
     console.log('PASS first-input gate preserved the opening until a real drag');
   }
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
-  await waitFor(() => events.some(e => e.includes('SNAKE_TOUCH_CUE') && e.includes('暂不能与对手互吃') && e.includes('全屏拖动转向') && e.includes('双指加速')), 'visible protection and control explanation');
+  await waitFor(() => events.some(e => e.includes('SNAKE_TOUCH_CUE') && e.includes(process.env.SNAKE_STRENGTH_PROTECTED_BITE === '1' ? '可吃无保护弱身体' : '暂不能与对手互吃') && e.includes('全屏拖动转向') && e.includes('双指加速')), 'visible protection and control explanation');
   await capture('ready');
   if (process.env.SNAKE_STRENGTH_CAPTURE_FRUIT === '1') {
     const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_FRUIT \d+ \d+/.test(e)), 'actual attracted fruit', 60000);

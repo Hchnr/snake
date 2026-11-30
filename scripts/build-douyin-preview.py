@@ -40,12 +40,15 @@ parser.add_argument('--bite-guard-preview', action='store_true', help='enable of
 parser.add_argument('--local-growth-preview', action='store_true', help='enable isolated device-only growth candidate; requires --strength-pve-preview')
 parser.add_argument('--opportunity-spawn-preview', action='store_true', help='enable isolated ordinary-round opening spawn candidate; requires --strength-pve-preview')
 parser.add_argument('--multi-opening-preview', action='store_true', help='enable isolated multidirectional opening candidate; requires --strength-pve-preview')
+parser.add_argument('--protected-bite-preview', action='store_true', help='allow first-run shielded bites in isolated multi-opening growth preview')
 parser.add_argument('--guard-comparison-preview', action='store_true', help='offer isolated v16/v17 comparison with a shared initial seed')
 graphics = parser.add_mutually_exclusive_group()
 graphics.add_argument('--no-graphics', dest='no_graphics', action='store_true', help='run Unity without graphics (default)')
 graphics.add_argument('--graphics', dest='no_graphics', action='store_false', help='allow graphics if the installed TTSDK needs them')
 parser.set_defaults(no_graphics=True)
 args = parser.parse_args()
+if args.protected_bite_preview and not (args.strength_pve_preview and args.local_growth_preview and args.multi_opening_preview):
+    parser.error('--protected-bite-preview requires strength, local-growth and multi-opening preview flags')
 if args.multi_opening_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview or args.guard_comparison_preview):
     parser.error('--multi-opening-preview requires --strength-pve-preview and cannot combine with guard or opportunity candidates')
 if args.bite_guard_preview and not args.strength_pve_preview:
@@ -94,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
     config = dict(serverUrl='', apiUrl='', rewardedAdUnitId='', allowDevLogin=False, allowReferenceSkinPreview=args.include_reference_skins,
                   experimentalFixedPve=args.fixed_pve_preview or args.strength_pve_preview, experimentalStrengthPve=args.strength_pve_preview,
                   experimentalBiteGuard=args.bite_guard_preview,
-                  experimentalOpportunitySpawn=args.opportunity_spawn_preview, experimentalLocalGrowth=args.local_growth_preview, experimentalMultiOpening=args.multi_opening_preview,
+                  experimentalOpportunitySpawn=args.opportunity_spawn_preview, experimentalLocalGrowth=args.local_growth_preview, experimentalMultiOpening=args.multi_opening_preview, experimentalProtectedBite=args.protected_bite_preview,
                   experimentalGuardComparison=args.guard_comparison_preview,
                   experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalLocalStrengthPveServer=False, experimentalLocalStrengthPveV16=False, experimentalLocalStrengthPveV17=False, experimentalComparison=False)
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
@@ -181,6 +184,7 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
             'opportunity_spawn_preview': args.opportunity_spawn_preview,
             'multi_opening_preview': args.multi_opening_preview,
             'local_growth_preview': args.local_growth_preview,
+            'protected_bite_preview': args.protected_bite_preview,
             'fixed_pve_preview': args.fixed_pve_preview,
             'reference_skins': args.include_reference_skins,
             'battle_music_candidate': CANDIDATE_ID if args.candidate_battle_music else None,

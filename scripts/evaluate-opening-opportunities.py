@@ -24,6 +24,7 @@ the AI's chosen heading differs by 45 degrees or more.
 19: diagnostic-only: all four first-run opponents begin perpendicular.
 20: diagnostic-only: first-run player can bite while personally protected.
 21: as 20, also in ordinary rounds. Defenders remain protected normally.
+22: actual opt-in protected-bite implementation at device growth level 1.
 Use --current to compare the same candidates against default v16 rather than
 the original v13 baseline. Samples are fixed automated inputs, not estimates
 of player/device outcomes.
@@ -52,9 +53,9 @@ if not 1 <= args.seed_start <= 2147483647 - args.seeds: parser.error('seed-start
 try:
     variants = [int(v) for v in args.variants.split(',')]
 except ValueError:
-    parser.error('variants must be a comma-separated list of numbers 0..21')
-if not variants or any(v < 0 or v > 21 for v in variants): parser.error('variants must be 0..21')
-if any(v in (13, 14, 15, 16, 17, 18, 19, 20, 21) for v in variants) and not args.current: parser.error('variants 13 to 21 require --current')
+    parser.error('variants must be a comma-separated list of numbers 0..22')
+if not variants or any(v < 0 or v > 22 for v in variants): parser.error('variants must be 0..22')
+if any(v in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22) for v in variants) and not args.current: parser.error('variants 13 to 22 require --current')
 source = args.root.resolve() / 'unity/Assets/Snake/Core'
 if not (source / 'PveFixedWorld.cs').is_file(): parser.error('missing core sources')
 program = r'''using SnakeClub.Core;
@@ -93,8 +94,8 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
             localOpeningEncounter:true,localRecoverySupply:true,localSafeRecovery:true,localAlignedStart:true,
             localCappedStart:true,localStableBlocked:true,localRecoveryPriority:true,localSqueezeEscape:true,
             localMultiBite:true,localHeadTieAfterBite:true,localOpeningBoost:true,
-            localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13,localMultiOpening:variant>=17);
-        if (w.RulesVersion != (variant >= 17 ? PveFixedRecording.LocalStrengthMultiOpeningRules : variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
+            localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13,localGrowthLevel:variant==22?1:0,localMultiOpening:variant>=17,localProtectedBite:variant==22);
+        if (w.RulesVersion != (variant == 22 ? PveFixedRecording.LocalStrengthProtectedBiteRules : variant >= 17 ? PveFixedRecording.LocalStrengthMultiOpeningRules : variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
             throw new InvalidOperationException("Unexpected baseline configuration");
         bool headBody=false, headHead=false, bodyOverlap=false;
         foreach (var attacker in w.Fighters)
@@ -358,8 +359,8 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
     core.write_text(code)
     combat = folder/'Core/StrengthBodyCombat.cs'
     combatCode = combat.read_text()
-    combatCode = once(combatCode, 'var attacker = fighters[i]; if (!attacker.alive || attacker.ProtectionTicks > 0) continue;',
-        'var attacker = fighters[i]; if (!attacker.alive || (attacker.ProtectionTicks > 0 && !(PveFixedWorld.EvalAllowShieldBite && attacker.id == "you" && attacker.shieldTicks > 0 && attacker.squeezeEscapeTicks == 0))) continue;')
+    combatCode = once(combatCode, 'allowProtectedPlayer && attacker.id == "you"',
+        '(allowProtectedPlayer || PveFixedWorld.EvalAllowShieldBite) && attacker.id == "you"')
     combat.write_text(combatCode)
     (folder/'Program.cs').write_text(program)
     (folder/'Eval.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include="Program.cs"/><Compile Include="Core/*.cs"/></ItemGroup></Project>')

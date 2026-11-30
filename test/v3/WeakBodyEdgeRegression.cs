@@ -61,7 +61,10 @@ namespace SnakeClub.Tests
             Check(Select("", -1, out _), "distance boundary excluded a real target");
 
             a.shield = 1; Check(!Select("", -1, out _), "protected target retained a pointer"); a.shield = 0;
-            me.shield = 1; Check(!Select("", -1, out _), "protected player received a pointer"); me.shield = 0;
+            me.shield = 1; Check(!Select("", -1, out _), "protected player received a pointer");
+            world.strengthBirthProtectedBite = true;
+            Check(Select("", -1, out _), "birth protected bite did not expose its eligible offscreen target");
+            world.strengthBirthProtectedBite = false; me.shield = 0;
             world.strengthHeadThreat = "b"; Check(!Select("", -1, out _), "nearby lethal head warning did not take precedence"); world.strengthHeadThreat = "";
             a.alive = false; Check(!Select("a", 3, out _), "dead target retained a pointer"); a.alive = true;
             me.alive = false; Check(!Select("a", 3, out _), "dead player retained a pointer"); me.alive = true;
