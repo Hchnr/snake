@@ -1195,6 +1195,14 @@ namespace SnakeClub.Tests.Editor
             var addGuidance = typeof(SnakeGameApp).GetMethod("AppendRecoveryGuidanceObstacle", flags);
             var guidanceChoice = typeof(SnakeGameApp).GetMethod("ResolveStrengthGuidance", flags);
             Require(addGuidance != null && guidanceChoice != null, "guidance obstruction fixture missing");
+            var firstBiteCoach = typeof(SnakeGameApp).GetMethod("FirstBiteCoachVisible", flags);
+            Require(firstBiteCoach != null, "first-bite coaching choice missing");
+            bool Coach(bool protection, bool recovery, string contact, string capture, string target) =>
+                (bool)firstBiteCoach.Invoke(null, new object[] { protection, recovery, contact, capture, target });
+            Require(Coach(false, false, "", "", "bot-1") && !Coach(false, false, "", "", "") &&
+                !Coach(true, false, "", "", "bot-1") && !Coach(false, true, "", "", "bot-1") &&
+                !Coach(false, false, "受伤", "", "bot-1") && !Coach(false, false, "", "围猎", "bot-1"),
+                "first-bite coaching ignored target or higher-priority feedback");
             bool[] Choose(string protection, string contact, string capture, string recovery, bool intro, bool parallelExpiry = false)
             {
                 object[] args = { protection, contact, capture, recovery, intro, parallelExpiry, false, false, false };

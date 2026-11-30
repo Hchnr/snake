@@ -716,6 +716,9 @@ namespace SnakeClub
             showIntro = !showProtection && !showRecovery && intro;
         }
 
+        internal static bool FirstBiteCoachVisible(bool protection, bool recovery, string contact, string capture, string target)
+            => !protection && !recovery && string.IsNullOrEmpty(contact) && string.IsNullOrEmpty(capture) && !string.IsNullOrEmpty(target);
+
         internal static void AppendRecoveryHeadlineObstacle(List<Rect> obstacles, bool visible, Rect headline, Rect safe, float width, float height)
         {
             if (!visible) return;
@@ -896,7 +899,12 @@ namespace SnakeClub
             recoveryText = RecoveryWithBirthExpiry(recoveryText, squeezeText, parallelExpiry);
             ResolveStrengthGuidance(protectionText, strengthNotice, captureText, recoveryText, StrengthIntroVisible(), parallelExpiry,
                 out bool showProtection, out bool showRecovery, out bool showStrengthIntro);
-            bool showGuidance = showProtection || showRecovery || showStrengthIntro;
+            // Explain the nearby real weak segment while it is available. Do
+            // not compete with protection, recovery or actual combat feedback.
+            bool showFirstBiteCoach = FirstBiteCoachVisible(showProtection, showRecovery, strengthNotice, captureText,
+                state == null ? "" : arenaRenderer.FirstBiteTarget(state));
+            if (showFirstBiteCoach) showStrengthIntro = false;
+            bool showGuidance = showProtection || showRecovery || showStrengthIntro || showFirstBiteCoach;
             ContactNoticeLayout.TryGetArea(showContactNotice, false, out var contactNoticeArea);
             string killMessage = killFeedback.Current(state);
             bool showKillNotice = !string.IsNullOrEmpty(killMessage);
@@ -1038,12 +1046,12 @@ namespace SnakeClub
                 Label(new Rect(contactNoticeArea.x + 15, contactNoticeArea.y, contactNoticeArea.width - 30, contactNoticeArea.height), strengthNotice, contactSize,
                     strengthWarning ? new Color(1f, .88f, .65f) : new Color(.85f, 1f, .70f), TextAnchor.MiddleCenter, true);
             }
-            if (showProtection || showRecovery || showStrengthIntro)
+            if (showGuidance)
             {
                 Panel(StrengthGuidancePanel, new Color(.025f, .08f, .14f, .90f));
                 Label(new Rect(StrengthGuidancePanel.x + 25, StrengthGuidancePanel.y + 10, StrengthGuidancePanel.width - 50, StrengthGuidancePanel.height - 20),
-                    showProtection ? protectionText : showRecovery ? recoveryText : StrengthTutorialHints.Select(state.tick, hasSteered, tutorialBoosted, fixedPve.LocalOpeningFood, fixedPve.LocalFreeBoost),
-                    showProtection || showRecovery ? 30 : 25, new Color(.75f, .97f, .88f), TextAnchor.MiddleCenter, true);
+                    showProtection ? protectionText : showRecovery ? recoveryText : showFirstBiteCoach ? "金圈是弱点 · 碰身体可尝试吃\n小心对手头部" : StrengthTutorialHints.Select(state.tick, hasSteered, tutorialBoosted, fixedPve.LocalOpeningFood, fixedPve.LocalFreeBoost),
+                    showProtection || showRecovery || showFirstBiteCoach ? 30 : 25, new Color(.75f, .97f, .88f), TextAnchor.MiddleCenter, true);
             }
             bool strengthHeadWarning = !paused && fixedPve != null && fixedPve.StrengthPreview && state != null && !string.IsNullOrEmpty(state.strengthHeadThreat);
             if (strengthHeadWarning)
@@ -1079,7 +1087,7 @@ namespace SnakeClub
             }
             if (state != null && state.phase == "running")
             {
-                DrawNames(state, showProtection || showRecovery || showStrengthIntro, hasContactNoticeArea, contactNoticeArea, showKillNotice || showLevelNotice, headlineArea);
+                DrawNames(state, showGuidance, hasContactNoticeArea, contactNoticeArea, showKillNotice || showLevelNotice, headlineArea);
                 edgeObstacles.Clear();
                 if (hasContactNoticeArea) edgeObstacles.Add(contactNoticeArea);
                 if (showBiteGuard) edgeObstacles.Add(new EdgeObstacle(BiteGuardPanel.x, BiteGuardPanel.y, BiteGuardPanel.width, BiteGuardPanel.height));

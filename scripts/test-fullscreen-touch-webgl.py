@@ -157,6 +157,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '            nameplateEntries.Add(new NameplateEntry { box = new Rect(placed.x, placed.y, NameplateLayout.Width, NameplateLayout.Height),'
         after = '            if (label.Contains("弱点") && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_FIRST_BITE_LABEL " + label);\n' + before
         code = inject_once(code, before, after)
+        before = '            if (showFirstBiteCoach) showStrengthIntro = false;'
+        after = '            if (showFirstBiteCoach && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_FIRST_BITE_COACH");\n' + before
+        code = inject_once(code, before, after)
+        before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+        code = inject_once(code, before, before + '\n            if (hasSteered) return; // keep the staged weak segment in place after real input')
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
         code = inject_once(code, '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();',
                            '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();\n            api.DiagnosticConnectedTrial();')
