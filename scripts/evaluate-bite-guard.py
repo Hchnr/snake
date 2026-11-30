@@ -3,6 +3,8 @@
 
 Inputs and random streams can diverge after outcomes differ. These policies are
 not people, and aggregate differences do not establish a causal effect.
+First-bite totals cover the observed whole match (at most 1800 ticks), not only
+its first 15 seconds. A same-tick mutual bite is not damage before first bite.
 """
 import argparse
 import hashlib
@@ -32,7 +34,8 @@ foreach (bool guard in new[] { false, true })
 {
     int bit15 = 0, dead15 = 0, dead60 = 0, deaths = 0, winners = 0, finished = 0;
     int awardedMatches = 0, consumedMatches = 0, awards = 0, consumes = 0;
-    long eaten15 = 0, lost15 = 0, eaten = 0, lost = 0, guardTicks = 0;
+    int firstBites = 0, damagedBeforeBite = 0, diedBeforeBite = 0;
+    long firstBiteTickSum = 0, eaten15 = 0, lost15 = 0, eaten = 0, lost = 0, guardTicks = 0;
     for (int seed = 1; seed <= count; seed++)
     {
         var world = new PveFixedWorld(seed, first, null, true, localAdvantage: true, localOpeningFood: true,
@@ -42,7 +45,7 @@ foreach (bool guard in new[] { false, true })
             localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: guard);
         if (world.RulesVersion != (guard ? PveFixedRecording.LocalStrengthBiteGuardRules : PveFixedRecording.LocalStrengthOpeningFruitRules))
             throw new InvalidOperationException("Unexpected local rules");
-        byte heading = 0; bool saw15 = false, saw60 = false, matchAward = false, matchConsume = false;
+        byte heading = 0; bool saw15 = false, saw60 = false, matchAward = false, matchConsume = false, sawBite = false, sawDamageBeforeBite = false;
         while (!world.Finished && world.Tick < 1800)
         {
             if (world.Tick % 8 == 0 && policy >= 2)
@@ -58,6 +61,9 @@ foreach (bool guard in new[] { false, true })
             }
             bool boost = policy == 1 || ((policy == 3 || policy == 5) && world.Tick % 80 < 30);
             world.Step(heading, boost, policy >= 2);
+            if (!sawBite && world.PlayerSegmentsEaten > 0) { sawBite = true; firstBites++; firstBiteTickSum += world.Tick; }
+            // Same-step mutual eating is not classified as damage before the first bite.
+            if (!sawBite && world.PlayerSegmentsLostToBites > 0) sawDamageBeforeBite = true;
             if (world.LastBiteGuardAwardTick == world.Tick) { awards++; matchAward = true; }
             if (world.LastBiteGuardConsumedTick == world.Tick) { consumes++; matchConsume = true; }
             if (world.BiteGuardRemaining > 0) guardTicks++;
@@ -67,11 +73,13 @@ foreach (bool guard in new[] { false, true })
         if (!saw15) { if (world.PlayerSegmentsEaten > 0) bit15++; if (!world.Fighters[0].alive) dead15++; eaten15 += world.PlayerSegmentsEaten; lost15 += world.PlayerSegmentsLostToBites; }
         if (!saw60 && !world.Fighters[0].alive) dead60++;
         if (matchAward) awardedMatches++; if (matchConsume) consumedMatches++;
+        if (sawDamageBeforeBite) damagedBeforeBite++;
+        if (!world.Fighters[0].alive && !sawBite) diedBeforeBite++;
         if (!world.Fighters[0].alive) deaths++;
         if (world.Finished) { finished++; if (world.Winner == "you") winners++; }
         eaten += world.PlayerSegmentsEaten; lost += world.PlayerSegmentsLostToBites;
     }
-    Console.WriteLine($"first={first} policy={policy} version={(guard ? 17 : 16)} n={count} bite15={bit15} dead15={dead15} eaten15={eaten15} lost15={lost15} dead60={dead60} deaths={deaths} finished={finished} winners={winners} eaten={eaten} lost={lost} awardedMatches={awardedMatches} awards={awards} consumedMatches={consumedMatches} consumes={consumes} guardTicks={guardTicks}");
+    Console.WriteLine($"first={first} policy={policy} version={(guard ? 17 : 16)} n={count} bite15={bit15} dead15={dead15} eaten15={eaten15} lost15={lost15} dead60={dead60} deaths={deaths} finished={finished} winners={winners} eaten={eaten} lost={lost} firstBites={firstBites} firstBiteTickSum={firstBiteTickSum} damagedBeforeBite={damagedBeforeBite} diedBeforeBite={diedBeforeBite} awardedMatches={awardedMatches} awards={awards} consumedMatches={consumedMatches} consumes={consumes} guardTicks={guardTicks}");
 }'''
 project = f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include="Program.cs"/><Compile Include="{core}"/></ItemGroup></Project>'
 with tempfile.TemporaryDirectory(prefix='snake-bite-guard-eval-') as temp:
@@ -80,4 +88,5 @@ with tempfile.TemporaryDirectory(prefix='snake-bite-guard-eval-') as temp:
     (folder / 'Eval.csproj').write_text(project)
     print(f'core_sha256={fingerprint.hexdigest()} seeds=1..{args.seeds}', flush=True)
     print('Policies: 0 straight, 1 straight+boost, 2/3 nearest tail, 4/5 nearest fruit; odd pursuit policies boost periodically. Samples are not people.', flush=True)
+    print('firstBites and firstBiteTickSum cover the observed full match; damagedBeforeBite excludes damage on the first-bite tick.', flush=True)
     raise SystemExit(subprocess.run(['dotnet', 'run', '--project', str(folder / 'Eval.csproj'), '-c', 'Release', '--verbosity', 'quiet', '--', str(args.seeds)], check=False).returncode)
