@@ -318,6 +318,10 @@ namespace SnakeClub.Tests.Editor
                 Require(coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height &&
                     coachingDetails.text.Contains("不计账号奖励") && coachingDetails.text.Contains("最高吞食") && coachingDetails.text.Contains("寻找尾巴"),
                     "head-loss guidance, local record, and reward notice did not fit together: preferred=" + coachingDetails.preferredHeight + " height=" + coachingDetails.rectTransform.rect.height);
+                var headLossOutcome = FindText("Result outcome");
+                Require(headLossOutcome.resizeTextForBestFit && headLossOutcome.resizeTextMaxSize >= 32 &&
+                    headLossOutcome.preferredWidth <= headLossOutcome.rectTransform.rect.width,
+                    "head-loss explanation was not readable or did not fit the result card");
                 screen.SetResult("围猎结束", "最长 16 · 淘汰 0", "本局已出局", "离线练习 · 不计账号奖励", false, false, 0);
                 Require(FindText("Result details").text.Contains("不计账号奖励") && !FindButton("Result share").gameObject.activeSelf,
                     "practice results retained verified rewards or sharing");
