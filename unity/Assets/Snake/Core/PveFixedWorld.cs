@@ -1186,6 +1186,23 @@ namespace SnakeClub.Core
     {
         public static bool Matches(PveFixedWorld world, string digest) => !string.IsNullOrEmpty(digest) && world != null &&
             world.StrengthPreview && world.Finished && string.Equals(digest, Compute(world), StringComparison.Ordinal);
+        // A separate diagnostic adds the existing hidden-state replay vector;
+        // s1 is unchanged so previously issued receipts remain readable. The
+        // v16 s2 fixture pins this vector: future changes need a new version.
+        public static string ComputeV2(PveFixedWorld world)
+        {
+            string visible = Compute(world);
+            ulong hash = 14695981039346656037UL;
+            void Add(int value)
+            {
+                unchecked { for (int i = 0; i < 4; i++) { hash ^= (byte)(value >> (i * 8)); hash *= 1099511628211UL; } }
+            }
+            foreach (char c in visible) Add(c);
+            world.AppendReplayDiagnostics(Add);
+            return "s2-" + hash.ToString("x16");
+        }
+        public static bool MatchesV2(PveFixedWorld world, string digest) => !string.IsNullOrEmpty(digest) && world != null &&
+            world.StrengthPreview && world.Finished && string.Equals(digest, ComputeV2(world), StringComparison.Ordinal);
         public static string Compute(PveFixedWorld world)
         {
             if (world == null || !world.StrengthPreview || !world.Finished) throw new ArgumentException("Expected a completed strength preview");

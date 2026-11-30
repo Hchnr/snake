@@ -41,7 +41,7 @@ if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "s
         world.Step(heading, boost, steered);
     }
     Console.WriteLine(JsonSerializer.Serialize(new { ticks = world.Tick, winner = world.Winner, kills = world.Fighters[0].kills,
-        length = world.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(world), inputs = Convert.ToBase64String(inputs.ToArray()) }));
+        length = world.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(world), stateDigestV2 = StrengthStateDigest.ComputeV2(world), inputs = Convert.ToBase64String(inputs.ToArray()) }));
     return;
 }
 
@@ -2468,6 +2468,14 @@ static void StrengthRecordingCases()
         }
         Check(digest.StartsWith("s1-") && StrengthStateDigest.Matches(replay, digest) && !StrengthStateDigest.Matches(replay, "") &&
             !StrengthStateDigest.Matches(replay, "s1-0000000000000000"), "strength digest was not verified correctly");
+        string hiddenDigest = StrengthStateDigest.ComputeV2(live);
+        Check(hiddenDigest.StartsWith("s2-") && StrengthStateDigest.MatchesV2(replay, hiddenDigest), "extended digest did not reproduce");
+        var randomField = typeof(PveFixedWorld).GetField("random", BindingFlags.Instance | BindingFlags.NonPublic);
+        uint randomBefore = (uint)randomField.GetValue(replay);
+        randomField.SetValue(replay, randomBefore ^ 1u);
+        Check(StrengthStateDigest.Matches(replay, digest) && !StrengthStateDigest.MatchesV2(replay, hiddenDigest),
+            "extended digest did not detect different hidden random state");
+        randomField.SetValue(replay, randomBefore);
         var replayFruit = (List<PveFixedFruit>)replay.Fruit;
         var fruit = replayFruit[0];
         replayFruit[0] = new PveFixedFruit(new CapturePoint(fruit.position.x + 1, fruit.position.y), fruit.color);

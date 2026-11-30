@@ -78,10 +78,11 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     const expired = { ...base, id: 'expired', expiresAt: Date.now() - 1000 };
     const receipt = { ...base, id: 'receipt', completed: true, expiresAt: Date.now() - 1000, score: 100,
       fixedWinner: 'you', fixedKills: 1, fixedLength: 20, strengthStateDigest: 's1-abcdef' };
+    const v16LegacyReceipt = { ...receipt, id: 'v16-legacy-receipt', rules: 'strength-local-advantage-16' };
     const legacy = { ...base, id: 'legacy', mode: 'strength-eval', rules: 'strength-pve-dev-4' };
     const tamperedFirst = { ...base, id: 'tampered-first', localStrengthStartConfig: { ...snapshot, firstRun: false } };
     const tamperedTime = { ...base, id: 'tampered-time', startedAt: base.startedAt - 1000 };
-    const runs = Object.fromEntries([valid, normal, v16, fast, unknown, missing, missingVersion, missingFirst, badVersion, expired, receipt, legacy, tamperedFirst, tamperedTime].map(run => [run.id, run]));
+    const runs = Object.fromEntries([valid, normal, v16, fast, unknown, missing, missingVersion, missingFirst, badVersion, expired, receipt, v16LegacyReceipt, legacy, tamperedFirst, tamperedTime].map(run => [run.id, run]));
     const fixture = path.join(temp, 'fixture.json');
     fs.writeFileSync(fixture, JSON.stringify({ players: {
       [playerId]: { playerId, dailyKey: '2000-01-01', coins: 73, experience: 29, tutorialComplete: true, completedMatches: 0, dailyMatches: 3, revision: 37 },
@@ -98,6 +99,7 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     const beforeCounts = rowCounts(server.database);
     const firstTape = replay(73, true), normalTape = replay(73, false);
     const v16Tape = replay(73, true, 16);
+    assert.equal(v16Tape.stateDigestV2, 's2-13736027dceed4ad', 'v16 extended receipt format must stay stable');
     assert.notEqual(firstTape.ticks, normalTape.ticks, 'fixture must distinguish server first-run state');
     const session = sign(`${playerId}:${Math.floor(Date.now() / 1000) + 3600}`);
     async function request(route, body, bearer = session) {
@@ -115,8 +117,10 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     assert.equal(v16Done.status, 200);
     assert.deepEqual(v16Done.data, { ok: true, verified: true, experimental: true, rules: v16.rules,
       ticks: v16Tape.ticks, winner: v16Tape.winner, kills: v16Tape.kills, length: v16Tape.length,
-      stateDigest: v16Tape.stateDigest, rewards: 0 });
+      stateDigest: v16Tape.stateDigest, stateDigestV2: v16Tape.stateDigestV2, rewards: 0 });
     assert.deepEqual((await verify16(v16, 'bad')).data, v16Done.data, 'v16 receipt is idempotent');
+    assert.deepEqual((await verify16(v16LegacyReceipt, 'bad')).data, { ok: true, verified: true, experimental: true, rules: v16.rules,
+      ticks: 100, winner: 'you', kills: 1, length: 20, stateDigest: 's1-abcdef', rewards: 0 }, 'old v16 receipt remains readable without fabricated s2');
     assert.equal((await verify(valid, '!invalid!')).status, 400);
     assert.equal((await verify(valid, 'AA==')).status, 400);
     assert.equal((await verify(valid, 'A'.repeat(5000))).status, 400);

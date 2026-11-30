@@ -386,12 +386,19 @@ sealed class GameApi
         run.completed = true; run.finishedAt = now.ToUnixTimeMilliseconds(); run.score = world.Tick;
         run.fixedWinner = world.Winner; run.fixedKills = world.Fighters[0].kills; run.fixedLength = world.Fighters[0].motion.Length;
         run.strengthStateDigest = StrengthStateDigest.Compute(world);
+        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules) run.strengthStateDigestV2 = StrengthStateDigest.ComputeV2(world);
         return StrengthPveReceipt(run);
     }
 
-    private static IResult StrengthPveReceipt(RunRecord run) => Results.Json(new { ok = true, verified = true, experimental = true,
-        rules = run.rules, ticks = run.score, winner = run.fixedWinner, kills = run.fixedKills, length = run.fixedLength,
-        stateDigest = run.strengthStateDigest, rewards = 0 });
+    private static IResult StrengthPveReceipt(RunRecord run)
+    {
+        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules && !string.IsNullOrEmpty(run.strengthStateDigestV2))
+            return Results.Json(new { ok = true, verified = true, experimental = true, rules = run.rules, ticks = run.score,
+                winner = run.fixedWinner, kills = run.fixedKills, length = run.fixedLength, stateDigest = run.strengthStateDigest,
+                stateDigestV2 = run.strengthStateDigestV2, rewards = 0 });
+        return Results.Json(new { ok = true, verified = true, experimental = true, rules = run.rules, ticks = run.score,
+            winner = run.fixedWinner, kills = run.fixedKills, length = run.fixedLength, stateDigest = run.strengthStateDigest, rewards = 0 });
+    }
 
     private static IResult FixedPveReceipt(RunRecord run) => Results.Json(new { ok = true, verified = true, experimental = true,
         rules = run.rules, ticks = run.score, winner = run.fixedWinner, kills = run.fixedKills,
@@ -599,7 +606,7 @@ sealed class RunRecord
     public PveStartConfig? startConfig;
     public StrengthEvalStartConfig? strengthStartConfig;
     public LocalStrengthEvalStartConfig? localStrengthStartConfig;
-    public string fixedWinner = "", strengthStateDigest = "";
+    public string fixedWinner = "", strengthStateDigest = "", strengthStateDigestV2 = "";
     public int fixedKills, fixedLength, fixedEventPoints;
 }
 sealed class LocalStrengthEvalStartConfig

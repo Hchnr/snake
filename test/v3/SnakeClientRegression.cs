@@ -2467,11 +2467,16 @@ namespace SnakeClub.Tests.Editor
                 while (!v16World.Finished) v16World.Step(0, false, false);
                 var v16Receipt = new ApiReply { ok = true, verified = true, experimental = true, rules = v16World.RulesVersion,
                     rewards = 0, ticks = v16World.Tick, winner = v16World.Winner, kills = v16World.Fighters[0].kills,
-                    length = v16World.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(v16World) };
+                    length = v16World.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(v16World),
+                    stateDigestV2 = StrengthStateDigest.ComputeV2(v16World) };
                 Require((bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }) && !ValidReceipt(v16Receipt, v16World),
                     "v16 receipt was not isolated from v13");
                 v16Receipt.rewards = 1;
                 Require(!(bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }), "reward-bearing v16 receipt accepted");
+                v16Receipt.rewards = 0; v16Receipt.stateDigestV2 = "";
+                Require(!(bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }), "v16 receipt missing extended digest accepted");
+                v16Receipt.stateDigestV2 = "s2-0000000000000000";
+                Require(!(bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }), "incorrect extended digest accepted");
                 Call("BackToMenu"); Call("RequestPve");
                 var fallback = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(fallback != null && fallback.LocalOpeningBoost && Field("activeRun").GetValue(app) == null &&
