@@ -942,6 +942,23 @@ namespace SnakeClub.Core
         }
     }
 
+    // Presentation only. A short past-tense cue survives a fleeting actual
+    // head threat, without retaining its direction or changing the simulation.
+    public sealed class RecentHeadThreatNotice
+    {
+        public const int HoldTicks = 12;
+        private int lastThreatTick = -1, observedTick = -1;
+        public void Reset() { lastThreatTick = observedTick = -1; }
+        public bool Observe(int tick, bool active, bool eligible)
+        {
+            if (!eligible || tick < 0) { Reset(); return false; }
+            if (tick < observedTick) Reset();
+            observedTick = tick;
+            if (active) { lastThreatTick = tick; return false; }
+            return lastThreatTick >= 0 && (long)tick - lastThreatTick <= HoldTicks;
+        }
+    }
+
     // Presentation only: fade the minimap when its opaque panel would cover
     // an actor, and hold the fade briefly to avoid flickering at its edge.
     public sealed class MinimapOcclusion

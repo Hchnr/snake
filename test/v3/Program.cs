@@ -230,6 +230,7 @@ var cases = new (string name, Action run)[]
     ("late-round timer follows live match state", RoundTimerCases),
     ("arena visual clock freezes across suspension", ArenaVisualClockCases),
     ("minimap fades on overlap and returns without flicker", MinimapOcclusionCases),
+    ("recent head-threat cue follows actual events and clears on suspension", RecentHeadThreatCases),
     ("drag steering works at any screen position and tracks one finger", FullScreenDrag),
     ("drag steering recovers missing touch ends and transfers control", TouchRecovery),
     ("audio feedback rebases after interruption without replaying old events", AudioFeedbackCursorCases),
@@ -808,6 +809,21 @@ static void MinimapOcclusionCases()
     map.Advance(1, true, float.NaN, false); Check(map.Visibility == 1f, "invalid delta corrupted visibility");
     map.Advance(2, true, .01f, false, true); Check(Math.Abs(map.Visibility - .2f) < .001f, "reduced mode animated instead of switching");
     map.Advance(12, false, .01f, false, true); Check(map.Visibility == 1f, "reduced mode did not restore the clear map");
+}
+
+static void RecentHeadThreatCases()
+{
+    var notice = new RecentHeadThreatNotice();
+    Check(!notice.Observe(0, false, true), "invented a recent threat");
+    Check(!notice.Observe(10, true, true) && !notice.Observe(12, true, true), "active threat was presented as past");
+    Check(notice.Observe(13, false, true) && notice.Observe(24, false, true), "recent threat did not survive its short window");
+    Check(!notice.Observe(25, false, true), "recent threat exceeded its window");
+    notice.Observe(30, true, true);
+    Check(!notice.Observe(30, false, false) && !notice.Observe(31, false, true), "suspension retained a stale warning");
+    notice.Observe(100, true, true);
+    Check(!notice.Observe(1, false, true), "new match retained the prior warning");
+    notice.Observe(2, true, true); notice.Reset();
+    Check(!notice.Observe(3, false, true), "explicit reset retained the warning");
 }
 
 static void ArenaVisualClockCases()

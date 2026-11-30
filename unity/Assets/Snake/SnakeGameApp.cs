@@ -61,7 +61,9 @@ namespace SnakeClub
         private readonly NameplateLayout nameplates = new NameplateLayout();
         private readonly MinimapOcclusion minimapOcclusion = new MinimapOcclusion();
         private readonly MinimapOcclusion topBarOcclusion = new MinimapOcclusion();
+        private readonly RecentHeadThreatNotice recentHeadThreat = new RecentHeadThreatNotice();
         private ArenaState minimapWorld;
+        private ArenaState recentHeadThreatWorld;
         private int minimapFrame = -1;
         private ArenaState topBarWorld;
         private int topBarFrame = -1;
@@ -799,6 +801,7 @@ namespace SnakeClub
         private void SuspendInput()
         {
             dragSteering.Reset(); pointerBoost = false;
+            recentHeadThreat.Reset();
             killFeedback.Suspend();
             if (inGame && !online) paused = true;
         }
@@ -889,7 +892,7 @@ namespace SnakeClub
             if (Button(GamePauseButton, online ? "退出" : (paused ? "继续" : "暂停"), new Color(.10f, .17f, .25f, .92f)))
             {
                 if (online) { BackToMenu(); return; }
-                else { paused = !paused; if (paused) feedback.SuspendAudio(); }
+                else { paused = !paused; if (paused) { feedback.SuspendAudio(); recentHeadThreat.Reset(); } }
             }
             string strengthNotice = StrengthContactNotice.Text(fixedPve, state != null ? state.tick : -1, out bool strengthWarning);
             int streak = fixedPve != null && fixedPve.LocalOpeningFruit && activeRun == null && state != null
@@ -1070,6 +1073,10 @@ namespace SnakeClub
                     showProtection || showRecovery || showFirstBiteCoach ? 30 : 25, new Color(.75f, .97f, .88f), TextAnchor.MiddleCenter, true);
             }
             bool strengthHeadWarning = !paused && fixedPve != null && fixedPve.StrengthPreview && state != null && !string.IsNullOrEmpty(state.strengthHeadThreat);
+            if (!ReferenceEquals(recentHeadThreatWorld, state)) { recentHeadThreatWorld = state; recentHeadThreat.Reset(); }
+            bool recentHeadWarning = recentHeadThreat.Observe(state != null ? state.tick : -1, strengthHeadWarning,
+                !SimulationSuspended && fixedPve != null && fixedPve.StrengthPreview && state != null &&
+                state.phase == "running" && me != null && me.alive);
             if (strengthHeadWarning)
             {
                 Panel(new Rect(250, 1635, 580, 74), new Color(.12f, .075f, .04f, .90f));
@@ -1081,6 +1088,11 @@ namespace SnakeClub
                 if (hasDirection) DrawEdgeArrow(new Rect(260, 1645, 60, 54), direction, new Color(1f, .42f, .25f));
                 Label(hasDirection ? new Rect(320, 1640, 480, 64) : new Rect(270, 1640, 540, 64),
                     "附近有强敌 · 注意碰头", 30, new Color(1f, .89f, .65f), TextAnchor.MiddleCenter, true);
+            }
+            else if (recentHeadWarning)
+            {
+                Panel(new Rect(250, 1635, 580, 74), new Color(.12f, .075f, .04f, .90f));
+                Label(new Rect(270, 1640, 540, 64), "刚遇强敌 · 留意周围", 30, new Color(1f, .89f, .65f), TextAnchor.MiddleCenter, true);
             }
             else if (!paused && !(fixedPve != null && fixedPve.StrengthPreview) && DangerProbe.Find(state, playerId, out _))
                 Label(new Rect(270, 1640, 540, 64), "附近有危险 · 留意方向标记", 23, new Color(1f, .89f, .65f), TextAnchor.MiddleCenter, true);
@@ -1107,12 +1119,12 @@ namespace SnakeClub
             }
             if (state != null && state.phase == "running")
             {
-                DrawNames(state, showGuidance, hasContactNoticeArea, contactNoticeArea, showKillNotice || showLevelNotice, headlineArea);
+                DrawNames(state, showGuidance, hasContactNoticeArea, contactNoticeArea, showKillNotice || showLevelNotice, headlineArea, strengthHeadWarning || recentHeadWarning);
                 edgeObstacles.Clear();
                 if (hasContactNoticeArea) edgeObstacles.Add(contactNoticeArea);
                 if (showBiteGuard) edgeObstacles.Add(new EdgeObstacle(BiteGuardPanel.x, BiteGuardPanel.y, BiteGuardPanel.width, BiteGuardPanel.height));
                 if (showGuidance) edgeObstacles.Add(new EdgeObstacle(StrengthGuidancePanel.x, StrengthGuidancePanel.y, StrengthGuidancePanel.width, StrengthGuidancePanel.height));
-                if (strengthHeadWarning) edgeObstacles.Add(new EdgeObstacle(250, 1635, 580, 74));
+                if (strengthHeadWarning || recentHeadWarning) edgeObstacles.Add(new EdgeObstacle(250, 1635, 580, 74));
                 if (strengthBodyWarning) edgeObstacles.Add(new EdgeObstacle(230, 1525, 620, 70));
                 if (!string.IsNullOrEmpty(strengthBoostHint)) edgeObstacles.Add(new EdgeObstacle(220, 1715, 640, 70));
                 if (showKillNotice || showLevelNotice) edgeObstacles.Add(new EdgeObstacle(headlineArea.x, headlineArea.y, headlineArea.width, headlineArea.height));
@@ -1589,12 +1601,12 @@ namespace SnakeClub
         }
 
         private void DrawNames(ArenaState world, bool strengthPromptVisible, bool hasContactNoticeArea, EdgeObstacle contactNoticeArea,
-            bool showHeadlineNotice, Rect headlineArea)
+            bool showHeadlineNotice, Rect headlineArea, bool headWarningVisible)
         {
             nameplates.BeginFrame(world.tick); nameplateEntries.Clear();
             ReservePlayerNameplateBounds(nameplates, arenaRenderer, world, playerId, Screen.safeArea, Screen.width, Screen.height);
             if (hasContactNoticeArea) nameplates.Reserve(contactNoticeArea.x, contactNoticeArea.y, contactNoticeArea.width, contactNoticeArea.height);
-            if (!paused && fixedPve != null && fixedPve.StrengthPreview && !string.IsNullOrEmpty(world.strengthHeadThreat))
+            if (headWarningVisible)
                 nameplates.Reserve(250, 1635, 580, 74);
             if (!paused && fixedPve != null && fixedPve.StrengthPreview)
             {

@@ -2492,9 +2492,12 @@ namespace SnakeClub.Tests.Editor
                 Require(waiting != null && (bool)waiting.GetValue(app), "disabling tutorial hints removed the first-input gate");
                 foreach (var lifecycle in new[] { "OnApplicationPause", "OnApplicationFocus", "OnPlatformVisibilityChanged" })
                 {
+                    var recent = (RecentHeadThreatNotice)Field("recentHeadThreat").GetValue(app);
+                    recent.Observe(10, true, true);
                     bool hiddenValue = lifecycle == "OnApplicationPause";
                     Call(lifecycle, hiddenValue); Call("AdvanceFixedPve", .2f);
                     Call(lifecycle, !hiddenValue); Call("AdvanceFixedPve", .2f);
+                    Require(!recent.Observe(11, false, true), lifecycle + " retained a pre-suspension threat notice");
                     Require(world.Tick == 0 && tape.Count == 0 && (bool)Field("paused").GetValue(app) && (bool)waiting.GetValue(app),
                         lifecycle + " advanced or dismissed the waiting first practice");
                     Field("paused").SetValue(app, false);
