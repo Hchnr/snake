@@ -367,8 +367,14 @@ static void DouyinExchangeCases()
     result = Reply("{\"error\":0,\"anonymous_openid\":\"visitor\"}");
     Check(result.Status == 200 && result.OpenId == "visitor" && result.AnonymousId == "visitor", "anonymous identity not supported");
     Check(Reply("{\"error\":40018}").Status == 401 && Reply("{\"error\":40019}").Status == 401, "invalid one-use code not rejected");
+    Check(Reply("{\"error\":-1,\"errcode\":40018}").Status == 401 && Reply("{\"error\":-1,\"errcode\":40019}").Status == 401,
+        "detailed invalid one-use code was misclassified as a service outage");
+    Check(Reply("{\"error\":40017,\"errcode\":40018}").Status == 503 && Reply("{\"error\":0,\"errcode\":40018,\"openid\":\"registered\"}").Status == 503,
+        "contradictory configuration or success response was accepted as a credential failure or login");
+    Check(Reply("{\"error\":0,\"errcode\":0,\"openid\":\"registered\"}").Status == 200,
+        "valid zero detail code prevented login");
     Check(Reply("{\"error\":40017}").Status == 503 && Reply("{\"error\":-1}").Status == 503, "platform or configuration failure misclassified");
-    foreach (string bad in new[] { "not json", "[]", "{}", "{\"error\":\"zero\"}", "{\"error\":0,\"openid\":5}", new string('x', 17000) })
+    foreach (string bad in new[] { "not json", "[]", "{}", "{\"error\":\"zero\"}", "{\"error\":0,\"errcode\":\"bad\",\"openid\":\"registered\"}", "{\"error\":0,\"openid\":5}", new string('x', 17000) })
         Check(Reply(bad).Status == 503, "malformed or oversized platform response was accepted");
     Check(Reply("{\"error\":0}").Status == 401, "missing identity was accepted");
     Check(Reply("{}", System.Net.HttpStatusCode.ServiceUnavailable).Status == 503, "upstream HTTP error was not handled");

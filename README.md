@@ -160,6 +160,8 @@ python3 scripts/backup-sqlite.py /secure/backups/game-2026-11-17.sqlite /safe/re
 
 客户端 API 地址与开发登录开关位于 `unity/Assets/Resources/GameConfig.json`；默认地址只适用于同一台电脑。公开服务需要配置手机可访问的 HTTPS 地址、抖音域名白名单和平台身份鉴权。抖音 `AppID`、`AppSecret` 只通过服务端环境变量 `SNAKE_DOUYIN_APPID` 与 `SNAKE_DOUYIN_SECRET` 提供，**不要提交密钥或写进客户端**。`SNAKE_DEV_ADS=1` 仅供显式本地开发模拟，不能用于生产发奖。
 
+服务端按抖音 [code2Session 文档](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/game-engine/rd-to-SCgame/server/log-in/code-2-session)处理通用错误和可选详细 `errcode`：凭证无效返回 401，配置或平台异常返回 503，矛盾或格式错误的成功响应不会登录。此行为已用模拟响应测试；真实抖音登录和部署环境仍需验证。
+
 ## Unity 工程与抖音适配
 
 在 Unity Hub 中以指定 Editor 打开 `unity/`。首次打开时编辑器脚本会创建 `Assets/Scenes/Arena.unity` 和必需材质。需要构建时，可运行：

@@ -48,8 +48,23 @@ sealed class DouyinSessionExchange
             using var document = JsonDocument.Parse(buffer.ToArray());
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("error", out var error) || error.ValueKind != JsonValueKind.Number || !error.TryGetInt64(out long errorCode)) return Malformed();
+            long? detailCode = null;
+            if (root.TryGetProperty("errcode", out var detail) && detail.ValueKind != JsonValueKind.Null)
+            {
+                if (detail.ValueKind != JsonValueKind.Number || !detail.TryGetInt64(out long value)) return Malformed();
+                detailCode = value;
+            }
             if (errorCode != 0)
-                return errorCode is 40018 or 40019 ? new(401, "抖音登录凭证无效或已使用", null, null) : Unavailable();
+            {
+                // Some responses carry a generic error plus the specific
+                // one-use credential failure in errcode. Explicit platform
+                // configuration errors still take precedence if inconsistent.
+                bool explicitConfigurationError = errorCode is 40014 or 40015 or 40017;
+                bool invalidCode = errorCode is 40018 or 40019 ||
+                    (!explicitConfigurationError && (detailCode is 40018 or 40019));
+                return invalidCode ? new(401, "抖音登录凭证无效或已使用", null, null) : Unavailable();
+            }
+            if (detailCode.HasValue && detailCode.Value != 0) return Malformed();
             if (!ReadId(root, "openid", out var openId) || !ReadId(root, "anonymous_openid", out var anonymousId)) return Malformed();
             openId = string.IsNullOrEmpty(openId) ? anonymousId : openId;
             if (string.IsNullOrEmpty(openId)) return new(401, "抖音登录没有返回账号标识", null, null);
