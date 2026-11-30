@@ -86,6 +86,8 @@ namespace SnakeClub
         private readonly List<Rect> recoveryObstacles = new List<Rect>(12);
         private readonly Rect[] firstBiteHudBounds = new Rect[5];
         private static readonly Rect GameTopBar = new Rect(48, 50, 984, 188);
+        internal static string LocalGrowthHudTitle(int level, bool readFailed) =>
+            readFailed ? "读取失败 · 不保存" : "本机成长 " + level + "级";
         private static readonly Rect GameMiniMap = new Rect(790, 285, 240, 240);
         private static readonly Rect GamePauseButton = new Rect(55, 285, 215, 76);
         private static readonly Rect StrengthGuidancePanel = new Rect(100, 1790, 880, 100);
@@ -971,7 +973,8 @@ namespace SnakeClub
                 showKillNotice || showLevelNotice, headlineArea, showPowerPanel);
             Panel(GameTopBar, new Color(.035f, .065f, .12f, .90f * TopBarVisibility(state)));
             SnakeState me = state == null ? null : state.snakes.Find(s => s.id == playerId);
-            Label(new Rect(88, 70, 330, 58), online ? (mode == "pvp" ? "真人对战" : "混合对战") : fixedPve != null ? (fixedPve.LocalGrowthLevel > 0 ? "本机成长 " + fixedPve.LocalGrowthLevel + "级" : fixedPve.LocalOpportunitySpawn ? "开局候选试玩" : fixedPve.StrengthPreview ? "强弱吞食试玩" : "整数规则试玩") : comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照方案 " + (char)('A' + comparisonVariant) : depthMode ? "秘境深潜 " + depthRoom + "/3" : daily != null ? "每日挑战" : "单人挑战", 32, Color.white, TextAnchor.MiddleLeft, true);
+            bool growthReadWarning = fixedPve != null && fixedPve.LocalGrowthLevel > 0 && localGrowthReadFailed;
+            Label(new Rect(88, 70, 330, 58), online ? (mode == "pvp" ? "真人对战" : "混合对战") : fixedPve != null ? (fixedPve.LocalGrowthLevel > 0 ? LocalGrowthHudTitle(fixedPve.LocalGrowthLevel, growthReadWarning) : fixedPve.LocalOpportunitySpawn ? "开局候选试玩" : fixedPve.StrengthPreview ? "强弱吞食试玩" : "整数规则试玩") : comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照方案 " + (char)('A' + comparisonVariant) : depthMode ? "秘境深潜 " + depthRoom + "/3" : daily != null ? "每日挑战" : "单人挑战", 32, growthReadWarning ? new Color(1f, .76f, .40f) : Color.white, TextAnchor.MiddleLeft, true);
             if (online && !string.IsNullOrEmpty(room)) Label(new Rect(88, 135, 410, 52), "房间  " + room, 28, new Color(.42f, .94f, .80f), TextAnchor.MiddleLeft);
             else if (fixedPve != null && fixedPve.LocalOpeningBoost && state != null && (state.phase == "ended" || (me != null && !me.alive)))
                 Label(new Rect(88, 135, 580, 52), state.phase == "ended" ? "本局已结束" : "已淘汰 · 观战中", 24, new Color(.60f, .72f, .79f), TextAnchor.MiddleLeft);

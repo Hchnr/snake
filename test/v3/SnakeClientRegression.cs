@@ -3325,6 +3325,10 @@ namespace SnakeClub.Tests.Editor
                 var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
                 FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
                 void Call(string name) => type.GetMethod(name, flags).Invoke(app, null);
+                var growthHudTitle = type.GetMethod("LocalGrowthHudTitle", BindingFlags.Static | BindingFlags.NonPublic);
+                Require((string)growthHudTitle.Invoke(null, new object[] { 2, false }) == "本机成长 2级" &&
+                    (string)growthHudTitle.Invoke(null, new object[] { 1, true }) == "读取失败 · 不保存",
+                    "growth HUD did not distinguish a failed read from saved progress");
                 Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
                 Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
                 Call("StartMain"); var world = (PveFixedWorld)Field("fixedPve").GetValue(app);

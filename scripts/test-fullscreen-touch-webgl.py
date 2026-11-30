@@ -95,6 +95,14 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         if not os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
             sys.exit('Local growth layout fixture requires SNAKE_TOUCH_COACHING_SCREENSHOT.')
         config['experimentalLocalGrowth'] = True
+    if os.environ.get('SNAKE_TOUCH_GROWTH_READ_FAILURE') == '1':
+        if os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') != '1':
+            sys.exit('Growth read failure fixture requires SNAKE_TOUCH_LOCAL_GROWTH=1.')
+        front = project / 'Assets/Snake/SnakeGameFront.cs'
+        source = front.read_text()
+        source = inject_once(source, 'private Func<string, int, int> localGrowthRead = PlayerPrefs.GetInt;',
+                             'private Func<string, int, int> localGrowthRead = (key, fallback) => throw new Exception("injected growth read failure");')
+        front.write_text(source)
     if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1' or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
         config['experimentalBiteGuard'] = True
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
