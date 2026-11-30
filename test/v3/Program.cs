@@ -49,11 +49,12 @@ if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "s
     return;
 }
 
-if (args.Length == 4 && (args[0] == "strength-replay-terminal" || args[0] == "strength-advantage-replay-terminal" || args[0] == "strength-opening-replay-terminal" || args[0] == "strength-encounter-replay-terminal" || args[0] == "strength-recovery-replay-terminal" || args[0] == "strength-safe-recovery-replay-terminal" || args[0] == "strength-aligned-start-replay-terminal" || args[0] == "strength-capped-start-replay-terminal" || args[0] == "strength-stable-blocked-replay-terminal" || args[0] == "strength-recovery-priority-replay-terminal" || args[0] == "strength-squeeze-escape-replay-terminal" || args[0] == "strength-multibite-replay-terminal" || args[0] == "strength-headtie-replay-terminal" || args[0] == "strength-opening-boost-replay-terminal" || args[0] == "strength-free-boost-replay-terminal" || args[0] == "strength-opening-defense-replay-terminal" || args[0] == "strength-opening-fruit-replay-terminal"))
+if (args.Length == 4 && (args[0] == "strength-replay-terminal" || args[0] == "strength-advantage-replay-terminal" || args[0] == "strength-opening-replay-terminal" || args[0] == "strength-encounter-replay-terminal" || args[0] == "strength-recovery-replay-terminal" || args[0] == "strength-safe-recovery-replay-terminal" || args[0] == "strength-aligned-start-replay-terminal" || args[0] == "strength-capped-start-replay-terminal" || args[0] == "strength-stable-blocked-replay-terminal" || args[0] == "strength-recovery-priority-replay-terminal" || args[0] == "strength-squeeze-escape-replay-terminal" || args[0] == "strength-multibite-replay-terminal" || args[0] == "strength-headtie-replay-terminal" || args[0] == "strength-opening-boost-replay-terminal" || args[0] == "strength-free-boost-replay-terminal" || args[0] == "strength-opening-defense-replay-terminal" || args[0] == "strength-opening-fruit-replay-terminal" || args[0] == "strength-opportunity-replay-terminal"))
 {
     int seed = int.Parse(args[1]); bool first = args[2] == "1";
     byte[] tape = Convert.FromBase64String(args[3]);
-    bool openingFruit = args[0] == "strength-opening-fruit-replay-terminal";
+    bool opportunity = args[0] == "strength-opportunity-replay-terminal";
+    bool openingFruit = args[0] == "strength-opening-fruit-replay-terminal" || opportunity;
     bool openingDefense = args[0] == "strength-opening-defense-replay-terminal" || openingFruit;
     bool freeBoost = args[0] == "strength-free-boost-replay-terminal" || openingDefense;
     bool openingBoost = args[0] == "strength-opening-boost-replay-terminal" || freeBoost;
@@ -66,7 +67,7 @@ if (args.Length == 4 && (args[0] == "strength-replay-terminal" || args[0] == "st
     bool recoverySupply = args[0] == "strength-recovery-replay-terminal" || safeRecovery;
     bool openingFood = args[0] == "strength-opening-replay-terminal" || args[0] == "strength-encounter-replay-terminal" || recoverySupply;
     bool openingEncounter = args[0] == "strength-encounter-replay-terminal" || recoverySupply;
-    if (!PveFixedRecording.TryReplayStrength(seed, first, tape, out var replay, advantage, openingFood, openingEncounter, recoverySupply, safeRecovery, alignedStart, cappedStart, stableBlocked, priority, squeeze, multi, headTie, openingBoost, freeBoost, openingDefense, openingFruit)) throw new InvalidOperationException("Invalid recording");
+    if (!PveFixedRecording.TryReplayStrength(seed, first, tape, out var replay, advantage, openingFood, openingEncounter, recoverySupply, safeRecovery, alignedStart, cappedStart, stableBlocked, priority, squeeze, multi, headTie, openingBoost, freeBoost, openingDefense, openingFruit, false, opportunity)) throw new InvalidOperationException("Invalid recording");
     Console.WriteLine(JsonSerializer.Serialize(new { ticks = replay.Tick, hash = SnakeClub.Tests.StrengthPveReplayVector.Terminal(replay) }));
     return;
 }
@@ -245,6 +246,7 @@ var cases = new (string name, Action run)[]
     ("growth view follows current length and bounded preferences", GrowthViewCases),
     ("multi-bite retains snapshot ordering, event totals and replay", StrengthMultiBiteRegression.Run),
     ("bite guard caps real damage and preserves offline replays", BiteGuardRegression.Run),
+    ("opening opportunity stays isolated and replays", OpportunitySpawnRegression.Run),
     ("body bounds preserve precise and blocked contact boundaries", BodyBoundsRegression.Run),
     ("head tie handles simultaneous bites and safe separation", StrengthHeadTieRegression.Run),
     ("opening boost expires, reports correctly and replays by version", SnakeClub.Tests.OpeningBoostRegression.Run),

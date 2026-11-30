@@ -47,6 +47,7 @@ namespace SnakeClub
         private int boardGeneration;
         private const string StrengthPracticeTutorialKey = "snake.v033.strengthPracticeTutorial";
         private bool strengthPracticeTutorialComplete;
+        private bool opportunityPracticeCompleted;
         private const string PendingKey = "snake.v3.pending";
         private readonly PendingRetrySchedule pendingRetry = new PendingRetrySchedule();
         private readonly CaveSyncState caveSync = new CaveSyncState();
@@ -466,7 +467,9 @@ namespace SnakeClub
             if (guardComparing && guardComparisonVariant < guardComparisonResults.Length && world != null && world.StrengthPreview &&
                 world.Finished && run == null && controlActions > 0)
                 guardComparisonResults[guardComparisonVariant] = "吃 " + world.PlayerSegmentsEaten + " 节 · 失 " + world.PlayerSegmentsLostToBites + " 节 · 存活 " + (world.Tick / PveFixedWorld.TickRate) + " 秒";
-            if (!guardComparing && world != null && world.StrengthPreview && world.Finished && run == null &&
+            if (world != null && world.LocalOpportunitySpawn && world.Finished && run == null && controlActions > 0)
+                opportunityPracticeCompleted = true;
+            if (!guardComparing && world != null && !world.LocalOpportunitySpawn && world.StrengthPreview && world.Finished && run == null &&
                 (api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview || defaultStrengthPractice) && controlActions > 0 && !strengthPracticeTutorialComplete)
             {
                 // Only this local preview changes; never mutate an account or
@@ -480,7 +483,7 @@ namespace SnakeClub
             bool fixedEval = world != null && !world.StrengthPreview && run != null && run.mode == "fixed-eval" && api.Config.FixedPveServerPreview;
             if ((!strength && !fixedEval) || !api.Connected || api.Profile.playerId != activePlayerId)
             {
-                resultNote = guardComparing ? "护尾对照 · 不计账号奖励或排行" : world != null && world.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
+                resultNote = guardComparing ? "护尾对照 · 不计账号奖励或排行" : world != null && world.LocalOpportunitySpawn ? "开局候选试玩 · 不计账号奖励或排行" : world != null && world.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
                 string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null && !guardComparing);
                 if (!string.IsNullOrEmpty(personalBest)) resultNote += "\n" + personalBest;
                 return;

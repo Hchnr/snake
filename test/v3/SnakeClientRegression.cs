@@ -87,6 +87,7 @@ namespace SnakeClub.Tests.Editor
                 TestLocalStrengthBest();
                 TestFixedPvePreviewFlow();
                 TestBiteGuardPreviewFlow();
+                TestOpportunitySpawnPreviewFlow();
                 TestStrengthPracticeFirstRun();
                 TestStrengthViewSimulationIsolation(false);
                 TestStrengthViewSimulationIsolation(true);
@@ -3237,6 +3238,46 @@ namespace SnakeClub.Tests.Editor
                 if (hadKey) PlayerPrefs.SetString(key, original); else PlayerPrefs.DeleteKey(key);
                 PlayerPrefs.Save();
             }
+        }
+
+        private static void TestOpportunitySpawnPreviewFlow()
+        {
+            var config = new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
+                experimentalOpportunitySpawn = true, apiUrl = "", serverUrl = "", allowDevLogin = false };
+            Require(config.OpportunitySpawnPreview, "isolated candidate unavailable");
+            config.experimentalBiteGuard = true; Require(!config.OpportunitySpawnPreview, "candidate combined with guard");
+            config.experimentalBiteGuard = false; config.apiUrl = "https://example.invalid";
+            Require(!config.OpportunitySpawnPreview, "candidate allowed a backend"); config.apiUrl = "";
+            var root = new GameObject("Offline opportunity preview flow");
+            try
+            {
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>(); api.Configure(config);
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name) => type.GetMethod(name, flags).Invoke(app, null);
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
+                Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
+                string pending = PlayerPrefs.GetString("snake.v3.pending", "");
+                Call("StartMain"); var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(world != null && world.LocalOpportunitySpawn && !world.LocalBiteGuard &&
+                    world.RulesVersion == PveFixedRecording.LocalStrengthOpportunityRules && Field("activeRun").GetValue(app) == null &&
+                    !(bool)Field("online").GetValue(app) && ((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励或排行"),
+                    "candidate was not isolated or labelled");
+                Call("RetryMatch"); var retry = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(retry != world && retry.LocalOpportunitySpawn && PlayerPrefs.GetString("snake.v3.pending", "") == pending,
+                    "candidate retry created settlement");
+                int tutorialBefore = PlayerPrefs.GetInt("snake.v033.strengthPracticeTutorial", 0);
+                retry.Fighters[0].alive = false; retry.Step(0, false); Field("controlActions").SetValue(app, 1);
+                Call("VerifyFixedPreview");
+                Require((bool)Field("opportunityPracticeCompleted").GetValue(app) &&
+                    PlayerPrefs.GetInt("snake.v033.strengthPracticeTutorial", 0) == tutorialBefore &&
+                    ((string)Field("resultNote").GetValue(app)).Contains("开局候选试玩"),
+                    "candidate completion changed regular progression or lost its label");
+                Call("StartMain");
+                Require(!(bool)Field("firstRun").GetValue(app), "candidate did not advance to ordinary round in session");
+                Debug.Log("PASS Unity isolated opening opportunity preview");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void TestBiteGuardPreviewFlow()
