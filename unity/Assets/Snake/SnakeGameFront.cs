@@ -49,8 +49,9 @@ namespace SnakeClub
         private bool strengthPracticeTutorialComplete;
         private bool opportunityPracticeCompleted;
         private const string LocalGrowthXpKey = "snake.v034.localGrowthXp", LocalGrowthTutorialKey = "snake.v034.localGrowthTutorial";
-        private bool localGrowthLoaded, localGrowthTutorialComplete;
+        private bool localGrowthLoaded, localGrowthReadFailed, localGrowthTutorialComplete;
         private int localGrowthXp;
+        private Func<string, int, int> localGrowthRead = PlayerPrefs.GetInt;
         private PveFixedWorld localGrowthRecordedWorld;
         private string localGrowthRecordedText = "";
         private const string PendingKey = "snake.v3.pending";
@@ -470,10 +471,12 @@ namespace SnakeClub
             localGrowthLoaded = true;
             try
             {
-                localGrowthXp = StrengthLocalGrowth.ClampExperience(PlayerPrefs.GetInt(LocalGrowthXpKey, 0));
-                localGrowthTutorialComplete = PlayerPrefs.GetInt(LocalGrowthTutorialKey, 0) == 1;
+                int xp = StrengthLocalGrowth.ClampExperience(localGrowthRead(LocalGrowthXpKey, 0));
+                bool tutorialComplete = localGrowthRead(LocalGrowthTutorialKey, 0) == 1;
+                localGrowthXp = xp;
+                localGrowthTutorialComplete = tutorialComplete;
             }
-            catch (Exception) { localGrowthXp = 0; localGrowthTutorialComplete = false; }
+            catch (Exception) { localGrowthReadFailed = true; }
         }
 
         private string RecordLocalGrowth(PveFixedWorld world, int actions)
@@ -481,6 +484,11 @@ namespace SnakeClub
             if (world == null || world.LocalGrowthLevel <= 0 || !world.Finished || actions <= 0) return "";
             if (ReferenceEquals(localGrowthRecordedWorld, world)) return localGrowthRecordedText;
             LoadLocalGrowthOnce();
+            if (localGrowthReadFailed)
+            {
+                localGrowthRecordedWorld = world;
+                return localGrowthRecordedText = "本机进度读取失败 · 本局未保存";
+            }
             int before = localGrowthXp;
             int earned = StrengthLocalGrowth.EarnedExperience(true, actions, world.Tick, world.PlayerSegmentsEaten, world.Fighters[0].kills);
             localGrowthXp = StrengthLocalGrowth.AddExperience(before, earned);
