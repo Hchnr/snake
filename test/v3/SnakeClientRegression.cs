@@ -88,6 +88,7 @@ namespace SnakeClub.Tests.Editor
                 TestStrengthViewSimulationIsolation(false);
                 TestStrengthViewSimulationIsolation(true);
                 TestStrengthViewVisibility();
+                TestGrowthAndShrinkCamera();
                 TestOfflineCosmeticTrial();
                 TestConnectedStrengthCosmeticTrial();
                 TestDefaultStrengthMain();
@@ -2136,6 +2137,43 @@ namespace SnakeClub.Tests.Editor
                 renderer.Visible = false; renderer.Visible = true; renderer.StrengthBodyVisual = false;
                 Require(!(bool)ready.GetValue(renderer), "hidden strength to legacy switch retained stale camera");
                 Debug.Log("PASS Unity paused view survives hide and resets for new worlds");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestGrowthAndShrinkCamera()
+        {
+            var root = new GameObject("Growth and shrink camera regression");
+            try
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                var type = typeof(ArenaRenderer);
+                type.GetMethod("Initialize", flags).Invoke(renderer, null);
+                var view = (Camera)type.GetField("view", flags).GetValue(renderer);
+                var advance = type.GetMethod("AdvanceCameraZoom", flags);
+                var remove = typeof(PveFixedMotion).GetMethod("RemoveBodySegments", flags);
+                renderer.StrengthBodyVisual = true; renderer.Visible = true; renderer.MotionPaused = false;
+                foreach (int preference in new[] { -1, 0, 1 })
+                {
+                    var world = new PveFixedWorld(58, false, null, true, localAdvantage: true);
+                    var player = world.Fighters[0].motion;
+                    renderer.ViewPreference = preference; renderer.Draw(world.RenderState(), "you");
+                    float original = view.orthographicSize;
+                    Require(Mathf.Abs(original - GrowthView.CameraSize(player.Length, false, preference)) < .01f, "initial growth camera was incorrect");
+                    player.Grow(64); renderer.Draw(world.RenderState(), "you");
+                    Require(player.Length == 80, "growth fixture did not reach maximum length");
+                    float expandedTarget = GrowthView.CameraSize(player.Length, false, preference);
+                    for (int i = 0; i < 120; i++) advance.Invoke(renderer, new object[] { expandedTarget, false, .016f });
+                    Require(view.orthographicSize > original && Mathf.Abs(view.orthographicSize - expandedTarget) < .1f, "grown camera did not zoom out");
+                    float expanded = view.orthographicSize;
+                    remove.Invoke(player, new object[] { 1, 80 }); renderer.Draw(world.RenderState(), "you");
+                    Require(player.Length == PveFixedMotion.MinimumLength, "damage fixture did not shrink the body");
+                    float reducedTarget = GrowthView.CameraSize(player.Length, false, preference);
+                    for (int i = 0; i < 120; i++) advance.Invoke(renderer, new object[] { reducedTarget, false, .016f });
+                    Require(view.orthographicSize < expanded && Mathf.Abs(view.orthographicSize - reducedTarget) < .1f, "shrunk camera did not zoom back in");
+                }
+                Debug.Log("PASS Unity camera adapts to controlled growth and loss at all view preferences");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
