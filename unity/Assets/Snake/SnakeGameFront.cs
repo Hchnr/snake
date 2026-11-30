@@ -514,7 +514,11 @@ namespace SnakeClub
                 // fields, so check the envelope produced by our serializer first.
                 if (!System.Text.RegularExpressions.Regex.IsMatch(raw, @"^\s*\{\s*""entries""\s*:\s*\[.*\]\s*\}\s*$", System.Text.RegularExpressions.RegexOptions.Singleline)) return null;
                 var data = JsonUtility.FromJson<PendingChallenges>(raw);
-                return data != null && data.entries != null && !data.entries.Exists(item => item == null) ? data : null;
+                // A partially materialized record cannot be retried safely. Keep
+                // the original queue intact rather than rewriting it on another
+                // run's successful settlement and hiding the damaged record.
+                return data != null && data.entries != null && !data.entries.Exists(item => item == null ||
+                    string.IsNullOrEmpty(item.playerId) || string.IsNullOrEmpty(item.runId) || string.IsNullOrEmpty(item.token)) ? data : null;
             }
             catch (Exception) { return null; }
         }

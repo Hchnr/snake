@@ -2850,7 +2850,11 @@ namespace SnakeClub.Tests.Editor
                 Require(read.Invoke(null, null) != null, "missing queue should be readable");
                 PlayerPrefs.SetString(key, "{\"entries\":[]}");
                 Require(read.Invoke(null, null) != null, "valid empty queue was rejected");
-                foreach (string damaged in new[] { "", "{", "{}", "{\"entries\":null}" })
+                PlayerPrefs.SetString(key, "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\"}]}");
+                Require(read.Invoke(null, null) != null, "legacy queue with settlement identity was rejected");
+                foreach (string damaged in new[] { "", "{", "{}", "{\"entries\":null}", "{\"entries\":[{}]}",
+                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\"}]}",
+                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\"},{}]}" })
                 {
                     PlayerPrefs.SetString(key, damaged);
                     Require(read.Invoke(null, null) == null, "damaged queue was treated as empty: " + damaged);
