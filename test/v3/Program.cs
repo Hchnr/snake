@@ -1195,7 +1195,7 @@ static void ResultMotionCases()
     Check(StrengthMatchOutcome.Explain(world, "you") == "你赢得了本局", "early victory was described as a timeout");
     world.remaining = 0; player.alive = false; player.eliminationReason = "strength_head";
     Check(!StrengthMatchOutcome.IsVictory(world, "you"), "eliminated player was called shared first");
-    Check(StrengthMatchOutcome.Explain(world, "you").Contains("强度较弱"), "elimination reason was lost");
+    Check(StrengthMatchOutcome.Explain(world, "you").Contains("攻防处于劣势"), "elimination reason was lost");
     player.eliminationReason = ""; world.winner = "you";
     player.alive = false; Check(!MatchOutcome.IsVictory(world, "you"), "eliminated player was called a winner");
     player.alive = true; world.winner = "other";
@@ -3489,6 +3489,16 @@ static void StrengthNoticeCases()
     typeof(PveFixedWorld).GetProperty("Finished").SetValue(reversed, true);
     Check(StrengthMatchSummary.Text(reversed) == "吃到 4 节 · 被吃 2 节", "finished summary did not report actual totals");
     Check(StrengthMatchSummary.Coaching(reversed, false) == "", "coaching ignored an actual successful bite");
+    var headLoss = new PveFixedWorld(42, false, null, strengthPreview: true);
+    var headActors = (PveFixedFighter[])headLoss.Fighters;
+    headActors[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+    headActors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(0, 0, 0, 80));
+    for (int i = 2; i < headActors.Length; i++) headActors[i].alive = false;
+    record.Invoke(headLoss, new object[] { new BodyBite("you", "bot-1", 1, 2, 100, 50) });
+    headLoss.Step(0, false);
+    Check(headLoss.Finished && !headActors[0].alive && headActors[0].eliminationReason == "strength_head" &&
+        StrengthMatchSummary.Coaching(headLoss, false).Contains("避开正面") && StrengthMatchSummary.Coaching(headLoss, true) == "",
+        "actual head defeat after a bite did not receive the right coaching");
     Check(StrengthMatchSummary.Text(null) == "" && StrengthMatchSummary.Text(new PveFixedWorld(1, false, null)) == "", "summary leaked into other modes");
     var boostOnly = new PveFixedWorld(99, false, null, strengthPreview: true);
     foreach (var fighter in boostOnly.Fighters) fighter.shieldTicks = 1000;

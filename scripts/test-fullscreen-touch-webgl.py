@@ -22,6 +22,7 @@ Set SNAKE_TOUCH_TIMER_SCREENSHOT to inspect a display-only five-second timer.
 Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
+Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
 the actual two-bite cue; this is not a human touch or phone test. Set
 SNAKE_TOUCH_BITE_GUARD=1 alongside it to exercise the offline v17 guard.
@@ -231,6 +232,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, '            firstRun = false; // disposable result fixture\n' + before)
         before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
         code = inject_once(code, before, before + '\n            if (controlActions == 0) return; // wait for an actual drag')
+    if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; PlayerPrefs.SetInt("snake.v3.bestBites.v16", 9); // disposable result fixture\n' + before)
+        before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+        code = inject_once(code, before, before + '\n            if (controlActions == 0) return; // wait for an actual drag')
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
@@ -310,7 +316,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+        shield_override += '''            var diagnosticHeadFighters = (PveFixedFighter[])fixedPve.Fighters;
+            diagnosticHeadFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+            diagnosticHeadFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(0, 0, 0, 80));
+            for (int i = 2; i < diagnosticHeadFighters.Length; i++) diagnosticHeadFighters[i].alive = false;
+'''
     if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
         shield_override += '''            var diagnosticGuardFighters = (PveFixedFighter[])fixedPve.Fighters;
             diagnosticGuardFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
@@ -368,6 +380,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
         after = '                        Debug.Log("SNAKE_TOUCH_COACHING " + details.Replace("\\n", " | "));\n' + before
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '                        Debug.Log("SNAKE_TOUCH_HEAD_LOSS " + outcome + " | " + details.Replace("\\n", " | "));\n' + before
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'

@@ -227,6 +227,16 @@ async function main() {
     console.log('PASS controlled local best result persisted and displayed');
     return;
   }
+  if (process.env.SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT) {
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HEAD_LOSS 正面碰撞时攻防处于劣势，被淘汰 | 强弱吞食试玩 · 不计账号奖励或排行 | 本机普通局最高吞食 9 节 | 下局试试：避开正面，从尾部寻找机会'), 'actual head loss result');
+    await delay(300);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS controlled actual head loss explains the outcome and next step');
+    return;
+  }
   // First-time practice intentionally waits for real gameplay input. Start
   // at the physical corner, including any margin outside the centered UI.
   await drag('first-input physical top-left', (8 - viewportLeft) / viewportScale,

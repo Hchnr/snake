@@ -1307,11 +1307,14 @@ namespace SnakeClub.Core
             return "吃到 " + world.PlayerSegmentsEaten + " 节 · 被吃 " + world.PlayerSegmentsLostToBites + " 节";
         }
 
-        // Offer one concrete next step only after an unsuccessful practice in
-        // which no body was eaten. Fruit and boost consumption are not bites.
+        // Offer one concrete next step after an unsuccessful practice. A real
+        // head defeat takes precedence over the generic no-bite suggestion.
         public static string Coaching(PveFixedWorld world, bool won)
         {
-            if (world == null || !world.StrengthPreview || !world.Finished || won || world.PlayerSegmentsEaten != 0) return "";
+            if (world == null || !world.StrengthPreview || !world.Finished || won) return "";
+            var player = world.Fighters[0];
+            if (!player.alive && player.eliminationReason == "strength_head") return "下局试试：避开正面，从尾部寻找机会";
+            if (world.PlayerSegmentsEaten != 0) return "";
             return "下局试试：留意金点，从尾部接近";
         }
     }
