@@ -278,7 +278,7 @@ namespace SnakeClub
             activePracticeAccount = ""; lastRewardId = ""; resultRecorded = false; runInputs.Clear();
             verifiedDaily = false; verifiedShareToken = "";
             resultNote = fixedPve.StrengthPreview ? "强弱吞食试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
-            arenaRenderer.SelectedSkin = run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;
+            arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;
         }
 
         private void StartOnline(string action)
@@ -393,7 +393,7 @@ namespace SnakeClub
                     bool trial = !DefaultStrengthMain && CurrentProfile.tutorialComplete && !CurrentProfile.dailyTrialUsed && GamePlatform.HasRewardedAds(api);
                     homeScreen.SetState(CurrentProfile, homeAvatar != null ? homeAvatar.Texture : null, frontNotice, busy, api.Connected,
                         feedback.Enabled, EffectiveSkin, previewSkin, ReferencePreviewEnabled, trial,
-                        !string.IsNullOrEmpty(friendDate) && friendDate == api.Date, reducedEffects, feedback.HapticsEnabled, GamePlatform.SupportsHaptics, feedback.MusicEnabled, feedback.MusicVolume, feedback.EffectsVolume, friendScore, friendRules, friendDate, tutorialHints, api.Config.FixedPvePreview || api.Config.FixedPveServerPreview, TutorialReady, api.Config.StrengthRulesPreview || DefaultStrengthMain, api.Config.StrengthPveServerPreview, OfflineCosmeticPreview, viewPreference);
+                        !string.IsNullOrEmpty(friendDate) && friendDate == api.Date, reducedEffects, feedback.HapticsEnabled, GamePlatform.SupportsHaptics, feedback.MusicEnabled, feedback.MusicVolume, feedback.EffectsVolume, friendScore, friendRules, friendDate, tutorialHints, api.Config.FixedPvePreview || api.Config.FixedPveServerPreview, TutorialReady, api.Config.StrengthRulesPreview || DefaultStrengthMain, api.Config.StrengthPveServerPreview, OfflineCosmeticPreview, viewPreference, ConnectedStrengthTrialAvailable, ActiveStrengthTrial);
                     if (resultVisible)
                     {
                         SnakeState own = state.snakes.Find(s => s.id == playerId);
@@ -425,8 +425,10 @@ namespace SnakeClub
                 homeAvatar.ReducedEffects = reducedEffects;
                 homeAvatar.SetResult(resultVisible, resultWon);
                 if (homeAvatar.Visible) homeAvatar.Skin = homeVisible && frontPage == "skins" ? previewSkin :
-                    resultVisible && activeRun != null && activeRun.trialSkin > 0 && SkinCatalog.IsOwnedSkin(EffectiveSkin) ? activeRun.trialSkin : EffectiveSkin;
+                    resultVisible && activeRun != null && activeRun.trialSkin > 0 && SkinCatalog.IsOwnedSkin(EffectiveSkin) ? activeRun.trialSkin :
+                    (homeVisible || (resultVisible && defaultStrengthPractice)) ? StrengthPracticeVisualSkin : EffectiveSkin;
             }
+            if (inGame && defaultStrengthPractice && arenaRenderer.SelectedSkin != StrengthPracticeVisualSkin) arenaRenderer.SelectedSkin = StrengthPracticeVisualSkin;
             if (inGame && !SimulationSuspended && CanControlPlayer()) ReadControls();
             else { dragSteering.Reset(); pointerBoost = false; }
             if (daily != null && inGame && !SimulationSuspended)

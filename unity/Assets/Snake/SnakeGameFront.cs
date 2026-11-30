@@ -36,6 +36,8 @@ namespace SnakeClub
         private string caveStory = "";
         private float caveStoryUntil;
         private int previewSkin, lastRewardCoins, localVisualSkin = -1, offlineVisualSkin = -1;
+        private int strengthTrialSkin = -1;
+        private string strengthTrialOwner = "";
         private ApiReply board;
         private int boardGeneration;
         private const string StrengthPracticeTutorialKey = "snake.v033.strengthPracticeTutorial";
@@ -56,14 +58,19 @@ namespace SnakeClub
             string.IsNullOrWhiteSpace(api.Config.apiUrl) && string.IsNullOrWhiteSpace(api.Config.serverUrl);
         private int EffectiveSkin => ReferencePreviewEnabled && SkinCatalog.IsReference(localVisualSkin) ? localVisualSkin :
             OfflineCosmeticPreview && SkinCatalog.IsOwnedSkin(offlineVisualSkin) ? offlineVisualSkin : CurrentProfile.selectedSkin;
+        private bool ConnectedStrengthTrialAvailable => api != null && api.Connected && DefaultStrengthMain &&
+            api.Profile != null && !string.IsNullOrEmpty(api.Profile.playerId);
+        private int ActiveStrengthTrial => ConnectedStrengthTrialAvailable && strengthTrialOwner == api.Profile.playerId &&
+            SkinCatalog.IsOwnedSkin(strengthTrialSkin) && !api.Profile.ownedSkins.Contains(strengthTrialSkin) ? strengthTrialSkin : -1;
+        private int StrengthPracticeVisualSkin => ActiveStrengthTrial >= 0 ? ActiveStrengthTrial : EffectiveSkin;
 
         private void SetupHomeScreen()
         {
             homeScreen = GetComponent<HomeScreen>();
             if (homeScreen == null) homeScreen = gameObject.AddComponent<HomeScreen>();
-            homeScreen.Setup(uiFont, StartMain, () => { frontPage = "skins"; previewSkin = EffectiveSkin; },
+            homeScreen.Setup(uiFont, StartMain, () => { frontPage = "skins"; previewSkin = StrengthPracticeVisualSkin; },
                 OpenCaves, () => frontPage = "more", () => feedback.Enabled = !feedback.Enabled,
-                () => { frontPage = "home"; arenaRenderer.SelectedSkin = EffectiveSkin; },
+                () => { frontPage = "home"; arenaRenderer.SelectedSkin = StrengthPracticeVisualSkin; },
                 index => previewSkin = index, EquipPreviewSkin, TrialPreviewSkin);
             homeScreen.SetupReconnect(ConnectProfile);
             homeScreen.SetupPreferences(
@@ -107,12 +114,26 @@ namespace SnakeClub
             }
             else Mutate(p.ownedSkins.Contains(index) ? "skin/equip" : "skin/buy", new ApiRequest { index = index }, reply =>
             {
-                if (reply.ok) { localVisualSkin = -1; offlineVisualSkin = -1; PlayerPrefs.DeleteKey("snake.v031.previewSkin"); previewSkin = index; }
+                if (reply.ok) { strengthTrialSkin = -1; strengthTrialOwner = ""; localVisualSkin = -1; offlineVisualSkin = -1; PlayerPrefs.DeleteKey("snake.v031.previewSkin"); previewSkin = index; }
             });
         }
 
         private void TrialPreviewSkin()
         {
+            if (busy) return;
+            if (ConnectedStrengthTrialAvailable)
+            {
+                if (ActiveStrengthTrial >= 0 && (previewSkin == ActiveStrengthTrial || previewSkin == EffectiveSkin))
+                {
+                    strengthTrialSkin = -1; strengthTrialOwner = "";
+                    frontNotice = "已恢复账号造型";
+                    return;
+                }
+                if (previewSkin < 1 || !SkinCatalog.IsOwnedSkin(previewSkin) || CurrentProfile.ownedSkins.Contains(previewSkin) || SkinVisual.Texture(previewSkin) == null) return;
+                strengthTrialSkin = previewSkin; strengthTrialOwner = api.Profile.playerId;
+                frontNotice = "强弱试玩造型 · 本次会话有效，不解锁、不保存";
+                return;
+            }
             if (previewSkin < 1 || !SkinCatalog.IsOwnedSkin(previewSkin)) return;
             int selected = previewSkin;
             StartRewarded("trial", "", selected, reply => { if (reply.ok) frontNotice = "试穿已领取，将在下场普通对局使用"; });

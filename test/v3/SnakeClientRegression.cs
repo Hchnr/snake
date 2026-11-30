@@ -58,6 +58,7 @@ namespace SnakeClub.Tests.Editor
                 TestStrengthViewSimulationIsolation(true);
                 TestStrengthViewVisibility();
                 TestOfflineCosmeticTrial();
+                TestConnectedStrengthCosmeticTrial();
                 TestDefaultStrengthMain();
                 TestGameplayComparison();
                 TestPracticeTutorialAccess();
@@ -182,6 +183,15 @@ namespace SnakeClub.Tests.Editor
                     Array.Find(texts, t => t.name == "Skin notice").text.Contains("不解锁"), "offline trial was not clearly labeled");
                 screen.SetState(new PlayerProgress(), null, "", false, false, true, 24, 24, false, false, offlineCosmeticPreview: true);
                 Require(Array.Find(texts, t => t.name == "Equip label").text.Contains("未解锁"), "active trial appeared owned");
+                screen.SetState(new PlayerProgress(), null, "", false, true, true, 0, 24, false, false, strengthTrialAvailable: true);
+                Require(FindButton("Trial skin").gameObject.activeSelf && Array.Find(texts, t => t.name == "Trial label").text.Contains("免费试玩"),
+                    "connected practice did not offer the temporary cosmetic trial");
+                screen.SetState(new PlayerProgress(), null, "", false, true, true, 0, 24, false, false, strengthTrialAvailable: true, strengthTrialSkin: 24);
+                Require(Array.Find(texts, t => t.name == "Trial label").text.Contains("恢复账号造型") && Array.Find(texts, t => t.name == "Skin notice").text.Contains("不解锁"),
+                    "active connected trial did not disclose its limits and restore action");
+                screen.SetState(new PlayerProgress(), null, "", false, true, true, 0, 0, false, false, strengthTrialAvailable: true, strengthTrialSkin: 24);
+                Require(FindButton("Trial skin").gameObject.activeSelf && Array.Find(texts, t => t.name == "Trial label").text.Contains("恢复账号造型"),
+                    "equipped account skin did not offer to end the trial");
                 Require(FindButton("Skin card 24").gameObject.activeSelf && !FindButton("Skin card 4").gameObject.activeSelf,
                     "new owned skin was hidden or an internal reference was exposed");
                 FindButton("Skin card 24").onClick.Invoke();
@@ -2049,6 +2059,43 @@ namespace SnakeClub.Tests.Editor
                 if (hadKey) PlayerPrefs.SetInt(key, original); else PlayerPrefs.DeleteKey(key);
                 PlayerPrefs.Save();
             }
+        }
+
+        private static void TestConnectedStrengthCosmeticTrial()
+        {
+            var root = new GameObject("Connected strength cosmetic trial regression");
+            try
+            {
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>();
+                api.Configure(new GameConfiguration { apiUrl = "https://example.invalid", serverUrl = "", allowDevLogin = false });
+                var renderer = root.AddComponent<ArenaRenderer>(); var connection = root.AddComponent<RoomConnection>();
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name, params object[] args) => type.GetMethod(name, flags).Invoke(app, args);
+                int Visual() => (int)type.GetProperty("StrengthPracticeVisualSkin", flags).GetValue(app);
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, renderer); Field("connection").SetValue(app, connection);
+                var account = new PlayerProgress { playerId = "cosmetic-account", coins = 123, experience = 200 };
+                typeof(GameApiClient).GetProperty("Profile").SetValue(api, account);
+                typeof(GameApiClient).GetField("session", flags).SetValue(api, "session");
+                typeof(GameApiClient).GetField("reachable", flags).SetValue(api, true);
+                Field("previewSkin").SetValue(app, 24); Call("TrialPreviewSkin");
+                Require(Visual() == 24 && account.selectedSkin == 0 && !account.ownedSkins.Contains(24) && account.coins == 123 && account.experience == 200,
+                    "connected cosmetic trial changed account or failed to select visual");
+                Call("BeginDefaultStrengthPractice");
+                var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(renderer.SelectedSkin == 24 && world.StrengthBasePower == 120 && world.StrengthHardness == 80,
+                    "connected cosmetic trial did not render in strength practice or changed strength");
+                Call("BeginPve", new object[] { null });
+                Require(renderer.SelectedSkin == 0, "connected cosmetic trial leaked into legacy practice");
+                typeof(GameApiClient).GetProperty("Profile").SetValue(api, new PlayerProgress { playerId = "different-account" });
+                Require(Visual() == 0, "cosmetic trial leaked across accounts");
+                typeof(GameApiClient).GetProperty("Profile").SetValue(api, account);
+                Require(Visual() == 24, "same account lost session cosmetic trial");
+                Call("TrialPreviewSkin");
+                Require(Visual() == 0 && !account.ownedSkins.Contains(24), "ending trial did not restore account visual");
+                Debug.Log("PASS Unity connected strength cosmetic trial is account-bound and visual-only");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void TestDefaultStrengthMain()

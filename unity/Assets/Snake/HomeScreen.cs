@@ -166,7 +166,7 @@ namespace SnakeClub
 
         public void SetState(PlayerProgress profile, Texture character, string message, bool busy, bool connected, bool sound,
             int equipped, int preview, bool referencesEnabled, bool trialAvailable, bool friendChallenge = false,
-            bool reduce = false, bool haptics = false, bool hapticsSupported = false, bool music = true, int musicVolume = 100, int effectsVolume = 100, int friendScore = 0, string friendRules = "", string friendDate = "", bool tutorialHints = true, bool fixedPvePreview = false, bool tutorialReady = false, bool strengthPvePreview = false, bool strengthServerPreview = false, bool offlineCosmeticPreview = false, int viewPreference = 0)
+            bool reduce = false, bool haptics = false, bool hapticsSupported = false, bool music = true, int musicVolume = 100, int effectsVolume = 100, int friendScore = 0, string friendRules = "", string friendDate = "", bool tutorialHints = true, bool fixedPvePreview = false, bool tutorialReady = false, bool strengthPvePreview = false, bool strengthServerPreview = false, bool offlineCosmeticPreview = false, int viewPreference = 0, bool strengthTrialAvailable = false, int strengthTrialSkin = -1)
         {
             if (canvas == null || profile == null) return;
             reducedEffects = reduce;
@@ -234,8 +234,11 @@ namespace SnakeClub
                 offlineCosmeticPreview ? "离线试玩造型" : skin.Price + (selectedPreview == 1 ? " 金币提前解锁" : " 金币解锁"));
             Set(skinNotice, !available ? (owned ? "素材暂不可用，使用备用显示；拥有状态保留" : "素材暂不可用，请稍后再试") : string.IsNullOrEmpty(message) ? (offlineCosmeticPreview && !owned && !skin.ReferencePreview ? "仅本次离线试玩 · 不解锁、不保存" : "金币 " + profile.coins) : message);
             skinAction.interactable = canEquip && !busy && equipped != selectedPreview;
-            skinTrial.gameObject.SetActive(available && trialAvailable && !skin.ReferencePreview && !owned);
-            Set(skinTrialText, "看 1 次广告，试穿 1 局");
+            bool restoreTrial = strengthTrialSkin >= 0 && (selectedPreview == strengthTrialSkin || selectedPreview == equipped);
+            skinTrial.gameObject.SetActive(available && !skin.ReferencePreview && (strengthTrialAvailable ? (!owned || restoreTrial) : trialAvailable && !owned));
+            skinTrial.interactable = !busy;
+            Set(skinTrialText, strengthTrialAvailable ? (restoreTrial ? "结束试玩 · 恢复账号造型" : "免费试玩 · 仅强弱模式") : "看 1 次广告，试穿 1 局");
+            if (strengthTrialAvailable && selectedPreview == strengthTrialSkin && available) Set(skinNotice, "本次会话试玩 · 不解锁、不保存");
         }
 
         private void BuildSettings()
