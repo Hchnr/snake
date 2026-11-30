@@ -492,6 +492,10 @@ static void PendingRetries()
 
 static void AudioFeedbackCursorCases()
 {
+    var combo = StrengthComboAudio.Create();
+    Check(combo.Length == 5292 && combo[0] == 0 && Math.Abs(combo[^1]) < .0001 &&
+        combo.All(value => !float.IsNaN(value) && !float.IsInfinity(value) && Math.Abs(value) <= .84f) &&
+        combo.Any(value => Math.Abs(value) > .1f), "combo sound must be finite, bounded and fade to silence");
     var cursor = new FeedbackCursor();
     Check(cursor.PendingBaseline && cursor.Observe(0), "first observed state was not baselined");
     Check(!cursor.PendingBaseline && !cursor.Observe(1), "new event after the baseline was suppressed");

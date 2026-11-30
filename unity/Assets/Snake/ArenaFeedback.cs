@@ -17,8 +17,9 @@ namespace SnakeClub
 #if UNITY_EDITOR
         private Func<bool, AudioClip> musicClipLoaderOverride = null;
         private Func<string, float, float, float, AudioClip> soundClipLoaderOverride = null;
+        private Action<AudioClip> soundPlayerOverride = null;
 #endif
-        private AudioClip growth, rebound, elimination, capture, star, finish, strengthBite, strengthDamage, strengthLevelUp, strengthPickup;
+        private AudioClip growth, rebound, elimination, capture, star, finish, strengthBite, strengthCombo, strengthDamage, strengthLevelUp, strengthPickup;
         private int length, kills, stars;
         private readonly FeedbackCursor cursor = new FeedbackCursor();
         private readonly MusicTransition musicTransition = new MusicTransition();
@@ -79,13 +80,14 @@ namespace SnakeClub
             star = LoadEffect("Star", 620, 1180, .24f);
             finish = LoadEffect("Finish", 600, 360, .28f);
             strengthBite = LoadEffect("Body bite", 520, 1040, .10f);
+            strengthCombo = LoadComboEffect();
             strengthDamage = LoadEffect("Body damage", 480, 190, .16f);
             strengthLevelUp = LoadEffect("Match level up", 680, 1320, .18f);
             strengthPickup = LoadEffect("Energy pickup", 740, 1180, .13f);
             initialized = true;
         }
 
-        public void Observe(ArenaState state, string playerId, PveFixedWorld strengthWorld = null)
+        public void Observe(ArenaState state, string playerId, PveFixedWorld strengthWorld = null, int biteMilestone = 0)
         {
             if (state == null || string.IsNullOrEmpty(playerId)) return;
             var snake = state.snakes.Find(item => item.id == playerId);
@@ -121,7 +123,7 @@ namespace SnakeClub
                 else if (snake.starPoints > stars) PlayEffect(star);
                 else if (snake.kills > kills) PlayEffect(elimination);
                 else if (strengthCue == StrengthSoundCue.Damage) PlayEffect(strengthDamage);
-                else if (strengthCue == StrengthSoundCue.Bite) PlayEffect(strengthBite);
+                else if (strengthCue == StrengthSoundCue.Bite) PlayEffect(biteMilestone > 0 && strengthWorld != null && strengthWorld.LocalOpeningFruit ? (strengthCombo != null ? strengthCombo : strengthBite) : strengthBite);
                 else if (strengthCue == StrengthSoundCue.Pickup) PlayEffect(strengthPickup);
                 else if (StrengthLevelNotice.NewSince(strengthWorld, previousTick, state.tick)) PlayEffect(strengthLevelUp);
                 else if (state.captureOwner == playerId && state.captureTick >= 0 && state.captureTick != captureTick) PlayEffect(capture);
@@ -230,8 +232,28 @@ namespace SnakeClub
         private void PlayEffect(AudioClip clip)
         {
             if (output == null || clip == null) return;
+#if UNITY_EDITOR
+            if (soundPlayerOverride != null) { soundPlayerOverride(clip); return; }
+#endif
             try { output.PlayOneShot(clip); }
             catch (Exception) { /* Audio failure must not interrupt a match. */ }
+        }
+
+        private AudioClip LoadComboEffect()
+        {
+            try
+            {
+#if UNITY_EDITOR
+                if (soundClipLoaderOverride != null) return soundClipLoaderOverride("Body combo", 0, 0, .24f);
+#endif
+                float[] samples = StrengthComboAudio.Create();
+                var clip = AudioClip.Create("Body combo", samples.Length, 1, StrengthComboAudio.SampleRate, false);
+                if (clip == null) return null;
+                try { if (!clip.SetData(samples, 0)) { Destroy(clip); return null; } }
+                catch (Exception) { Destroy(clip); throw; }
+                return clip;
+            }
+            catch (Exception) { return null; }
         }
 
         private AudioClip LoadEffect(string name, float from, float to, float seconds)
@@ -271,7 +293,7 @@ namespace SnakeClub
             if (homeGenerated && homeMusic != null) Destroy(homeMusic); if (battleGenerated && battleMusic != null) Destroy(battleMusic);
             if (growth != null) Destroy(growth); if (rebound != null) Destroy(rebound);
             if (elimination != null) Destroy(elimination); if (capture != null) Destroy(capture); if (star != null) Destroy(star); if (finish != null) Destroy(finish);
-            if (strengthBite != null) Destroy(strengthBite); if (strengthDamage != null) Destroy(strengthDamage);
+            if (strengthBite != null) Destroy(strengthBite); if (strengthCombo != null) Destroy(strengthCombo); if (strengthDamage != null) Destroy(strengthDamage);
             if (strengthLevelUp != null) Destroy(strengthLevelUp); if (strengthPickup != null) Destroy(strengthPickup);
         }
     }

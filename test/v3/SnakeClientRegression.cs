@@ -69,6 +69,7 @@ namespace SnakeClub.Tests.Editor
                 TestProtectionWarningVisual();
                 TestStrengthImpactVisual();
                 TestStrengthStreakImpactVisual();
+                TestStrengthStreakSound();
                 TestStrengthMultiImpactVisual();
                 TestStrengthRecoveryVisual();
                 TestOpeningFruitVisual();
@@ -677,6 +678,60 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity real bite streak has bounded, pause-safe impact");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestStrengthStreakSound()
+        {
+            const string soundKey = "snake.v3.sound";
+            bool hadSound = PlayerPrefs.HasKey(soundKey); int savedSound = PlayerPrefs.GetInt(soundKey, 1);
+            var root = new GameObject("Strength streak sound regression");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var feedback = root.AddComponent<ArenaFeedback>(); feedback.Enabled = true;
+                typeof(ArenaFeedback).GetMethod("Initialize", flags).Invoke(feedback, null);
+                var played = new System.Collections.Generic.List<AudioClip>();
+                typeof(ArenaFeedback).GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(clip => played.Add(clip)));
+                var world = new PveFixedWorld(5, false, null, true, null, true, true, true, true, true, true, true, true,
+                    true, true, true, true, true, true, true, true);
+                var streak = new StrengthBiteStreak();
+                feedback.Observe(world.RenderState(), "you", world);
+                for (int tick = 1; tick <= 234; tick++)
+                {
+                    int previous = world.Tick;
+                    world.Step(previous % 200 < 100 ? (byte)128 : (byte)64, previous % 120 >= 90, true);
+                    streak.Observe(world.Tick, world.LastPlayerAttackTick, world.LastPlayerDamageTick, world.Fighters[0].alive);
+                    played.Clear();
+                    feedback.Observe(world.RenderState(), "you", world, streak.VisibleCount(world.Tick, world.LastPlayerAttackTick));
+                    if (tick == 233) Require(played.Count == 1 && played[0].name == "Body bite", "first real bite did not play ordinary bite sound");
+                    if (tick == 234)
+                    {
+                        Require(played.Count == 1 && played[0].name == "Body combo", "real second consecutive bite did not play combo sound");
+                        feedback.Observe(world.RenderState(), "you", world, streak.VisibleCount(world.Tick, world.LastPlayerAttackTick));
+                        Require(played.Count == 1, "combo sound repeated for the same event");
+                    }
+                }
+                feedback.SuspendAudio(); played.Clear(); feedback.RebaselineAfterSuspend(world.RenderState(), "you");
+                Require(played.Count == 0, "combo sound replayed after suspension");
+                feedback.Enabled = false; played.Clear();
+                var silent = new PveFixedWorld(5, false, null, true, null, true, true, true, true, true, true, true, true,
+                    true, true, true, true, true, true, true, true);
+                var silentStreak = new StrengthBiteStreak(); feedback.Observe(silent.RenderState(), "you", silent);
+                for (int tick = 0; tick < 234; tick++)
+                {
+                    int previous = silent.Tick; silent.Step(previous % 200 < 100 ? (byte)128 : (byte)64, previous % 120 >= 90, true);
+                    silentStreak.Observe(silent.Tick, silent.LastPlayerAttackTick, silent.LastPlayerDamageTick, silent.Fighters[0].alive);
+                    feedback.Observe(silent.RenderState(), "you", silent, silentStreak.VisibleCount(silent.Tick, silent.LastPlayerAttackTick));
+                }
+                Require(played.Count == 0, "muted sound setting did not suppress the combo effect");
+                Debug.Log("PASS Unity combo sound follows real consecutive bites and sound settings");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                if (hadSound) PlayerPrefs.SetInt(soundKey, savedSound); else PlayerPrefs.DeleteKey(soundKey);
+                PlayerPrefs.Save();
+            }
         }
 
         private static void TestOpeningFruitVisual()
@@ -1798,7 +1853,7 @@ namespace SnakeClub.Tests.Editor
                         return AudioClip.Create(name, 128, 1, 22050, false);
                     }));
                 type.GetMethod("Initialize", flags).Invoke(feedback, null);
-                Require(calls == 10 && (bool)type.GetField("initialized", flags).GetValue(feedback),
+                Require(calls == 11 && (bool)type.GetField("initialized", flags).GetValue(feedback),
                     "a failed effect interrupted initialization or caused a retry loop");
                 Require(type.GetField("growth", flags).GetValue(feedback) == null && type.GetField("rebound", flags).GetValue(feedback) == null &&
                     type.GetField("strengthBite", flags).GetValue(feedback) != null && type.GetField("strengthPickup", flags).GetValue(feedback) != null &&

@@ -485,7 +485,9 @@ namespace SnakeClub
                 }
             }
             if (inGame && !online && state != null && state.phase == "ended" && !resultRecorded) RecordResult();
-            if (inGame && !SimulationSuspended) feedback.Observe(state, playerId, fixedPve);
+            int audibleStreak = fixedPve != null && fixedPve.LocalOpeningFruit && activeRun == null && state != null
+                ? biteStreak.VisibleCount(state.tick, fixedPve.LastPlayerAttackTick) : 0;
+            if (inGame && !SimulationSuspended) feedback.Observe(state, playerId, fixedPve, audibleStreak);
             arenaRenderer.SetPreviewMode(renderWardrobePreview);
             if (wardrobePreview) arenaRenderer.SelectedSkin = previewSkin;
             arenaRenderer.Visible = appFocused && !appPaused && platformVisible && !adShowing &&

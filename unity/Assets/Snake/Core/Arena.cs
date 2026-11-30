@@ -1354,6 +1354,32 @@ namespace SnakeClub.Core
         }
     }
 
+    // Short original arpeggio used only for actual bite-streak milestones.
+    // Overlapping raised-cosine envelopes keep each note's ends continuous.
+    public static class StrengthComboAudio
+    {
+        public const int SampleRate = 22050;
+        public static float[] Create()
+        {
+            const float duration = .24f, noteDuration = .12f, spacing = .055f;
+            double[] notes = { 783.9909, 987.7666, 1174.6591 };
+            var samples = new float[(int)(SampleRate * duration)];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                double time = i / (double)SampleRate, value = 0;
+                for (int n = 0; n < notes.Length; n++)
+                {
+                    double age = time - n * spacing;
+                    if (age <= 0 || age >= noteDuration) continue;
+                    double envelope = Math.Sin(Math.PI * age / noteDuration);
+                    value += .28 * envelope * envelope * Math.Sin(2 * Math.PI * notes[n] * age);
+                }
+                samples[i] = (float)value;
+            }
+            return samples;
+        }
+    }
+
     public enum StrengthSoundCue { None, Bite, Damage, Pickup }
     public static class StrengthSoundFeedback
     {
