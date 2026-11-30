@@ -4,12 +4,14 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
 from unity_defines import enable_webgl_define
+from preview_manifest import git_start_state, tree_sha256
 
 root = Path(__file__).resolve().parent.parent
 
@@ -57,6 +59,7 @@ if output.exists():
 references = root / 'unity/Assets/Editor/ReferenceSkins'
 if args.include_reference_skins and not (references / 'wenda.png').is_file():
     sys.exit('The local reference art is missing; build without --include-reference-skins instead.')
+git_head, git_dirty = git_start_state(root)
 
 with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
     project = Path(directory) / 'project'
@@ -81,6 +84,17 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
                   experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalLocalStrengthPveServer=False, experimentalLocalStrengthPveV16=False, experimentalLocalStrengthPveV17=False, experimentalComparison=False)
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     shutil.copy2(root / 'scripts/DouyinPreviewBuild.cs', project / 'Assets/Snake/Editor/DouyinPreviewBuild.cs')
+    # Hash the exact staged project, including SDK, opt-in references and
+    # generated offline configuration, before Unity can modify the copy.
+    snapshot_hash = tree_sha256(project)
+    settings = settings_path.read_text(encoding='utf-8')
+    version_match = re.search(r'^\s*bundleVersion:\s*(\S+)\s*$', settings, re.MULTILINE)
+    sdk_version = None
+    try:
+        sdk_data = json.loads((project / 'Assets/Plugins/ByteGame/com.bytedance.starksdk/package.json').read_text(encoding='utf-8'))
+        if isinstance(sdk_data, dict) and isinstance(sdk_data.get('version'), str): sdk_version = sdk_data['version']
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        pass
     log = Path(directory) / 'build.log'
     stamp = Path(directory) / 'built'
     environment = {**os.environ, 'SNAKE_DOUYIN_PREVIEW_APPID': args.appid,
@@ -135,4 +149,29 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as error:
         preserve_failure_log(log)
         sys.exit(f'TTSDK returned an invalid project: {error}')
+    if artifact != output:
+        # A sibling of the project, never inside the uploadable project tree.
+        manifest = {
+            'schema': 1,
+            'git_head_at_start': git_head,
+            'git_dirty_at_start': git_dirty,
+            'staged_project_sha256': snapshot_hash,
+            'exported_project_sha256': tree_sha256(artifact),
+            'unity_bundle_version': version_match.group(1) if version_match else None,
+            'ttsdk_version': sdk_version,
+            'offline_preview': True,
+            'guard_comparison_preview': args.guard_comparison_preview,
+            'strength_pve_preview': args.strength_pve_preview,
+            'bite_guard_preview': args.bite_guard_preview,
+            'fixed_pve_preview': args.fixed_pve_preview,
+            'reference_skins': args.include_reference_skins,
+            'no_graphics': args.no_graphics,
+        }
+        manifest_path = output / 'snake-preview-build.json'
+        with manifest_path.open('x', encoding='utf-8') as target:
+            json.dump(manifest, target, ensure_ascii=False, indent=2)
+            target.write('\n')
+        print(f'Local build provenance: {manifest_path}')
+    else:
+        print('Build provenance omitted: project occupies the output root.', file=sys.stderr)
     print(f'Douyin preview project: {artifact}')

@@ -16,7 +16,7 @@ class PreviewScriptTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         scripts = self.root / 'scripts'
         scripts.mkdir()
-        for name in ('build-douyin-preview.py', 'unity_defines.py', 'DouyinPreviewBuild.cs'):
+        for name in ('build-douyin-preview.py', 'preview_manifest.py', 'unity_defines.py', 'DouyinPreviewBuild.cs'):
             shutil.copy2(ROOT / 'scripts' / name, scripts / name)
         unity = self.root / 'unity'
         for folder in ('Assets/Resources', 'Assets/Snake/Editor', 'Assets/Editor/ReferenceSkins',
@@ -122,6 +122,25 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertEqual(result['referenceOptIn'], '0')
         self.assertTrue(result['noGraphics'])
         self.assertIn('scriptingDefineSymbols: {}', (self.root / 'unity/ProjectSettings/ProjectSettings.asset').read_text())
+
+    def test_preview_provenance_is_outside_the_project_and_tracks_staged_content(self):
+        self.build()
+        output = self.root / 'normal'
+        manifest = json.loads((output / 'snake-preview-build.json').read_text())
+        self.assertEqual(manifest['schema'], 1)
+        self.assertTrue(manifest['offline_preview'])
+        self.assertTrue(manifest['no_graphics'])
+        self.assertFalse(manifest['reference_skins'])
+        self.assertRegex(manifest['staged_project_sha256'], r'^[0-9a-f]{64}$')
+        self.assertRegex(manifest['exported_project_sha256'], r'^[0-9a-f]{64}$')
+        self.assertFalse((output / 'tt-minigame' / 'snake-preview-build.json').exists())
+        self.assertNotIn('local-secret-fixture', json.dumps(manifest))
+        output.rename(self.root / 'first-output')
+        (self.root / 'unity/Assets/Resources/new-asset.txt').write_text('changed staged content')
+        self.build()
+        changed = json.loads((output / 'snake-preview-build.json').read_text())
+        self.assertNotEqual(manifest['staged_project_sha256'], changed['staged_project_sha256'])
+        self.assertEqual(manifest['exported_project_sha256'], changed['exported_project_sha256'])
 
     def test_fixed_pve_preview_is_explicit_and_offline(self):
         result = self.build(fixed_pve=True)
