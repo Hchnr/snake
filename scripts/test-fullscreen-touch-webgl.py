@@ -23,6 +23,7 @@ Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
 the actual two-bite cue; this is not a human touch or phone test. Set
 SNAKE_TOUCH_BITE_GUARD=1 alongside it to exercise the offline v17 guard.
 Set SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT for a controlled two-attacker hit.
+Set SNAKE_TOUCH_MUSIC_DUCK=1 alongside it to inspect real damage ducking.
 Set SNAKE_TOUCH_STYLE_AUDIT=1 to check label style reuse during IMGUI drawing.
 """
 from functools import partial
@@ -101,6 +102,14 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         }
 ''' + before
         core_path.write_text(inject_once(core, before, after))
+    if os.environ.get('SNAKE_TOUCH_MUSIC_DUCK') == '1':
+        if not os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
+            sys.exit('SNAKE_TOUCH_MUSIC_DUCK requires SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT')
+        feedback_path = project / 'Assets/Snake/ArenaFeedback.cs'
+        feedback = feedback_path.read_text()
+        before = '        private readonly MusicDucking musicDucking = new MusicDucking();'
+        feedback = inject_once(feedback, before, before + '\n        internal float DiagnosticDucking => musicDucking.Gain;')
+        feedback_path.write_text(feedback)
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
@@ -126,6 +135,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, '                    if (Event.current.type == EventType.Repaint && fixedPve.Tick >= 234) Debug.Log("SNAKE_TOUCH_BOOST_LINES " + primary + " | " + freeBoost);\n' + before)
         before = '                Panel(BiteGuardPanel, new Color(.08f, .25f, .38f, .92f));'
         code = inject_once(code, before, '                if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_GUARD " + fixedPve.BiteGuardRemaining + " " + guardStatus);\n' + before)
+    if os.environ.get('SNAKE_TOUCH_MUSIC_DUCK') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticDuckLogged;\n' + before)
+        before = '            if (inGame && !SimulationSuspended) feedback.Observe(state, playerId, fixedPve, audibleStreak);'
+        after = before + '\n            if (!diagnosticDuckLogged && fixedPve != null && fixedPve.LastBiteGuardConsumedTick == fixedPve.Tick && feedback.DiagnosticDucking < .99f) { diagnosticDuckLogged = true; Debug.Log("SNAKE_TOUCH_MUSIC_DUCK " + feedback.DiagnosticDucking.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)); }'
+        code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private float diagnosticGuardFreezeUntil;\n' + before)

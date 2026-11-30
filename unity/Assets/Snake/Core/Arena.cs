@@ -1410,6 +1410,25 @@ namespace SnakeClub.Core
             enabled && interacted && focused && !paused && !adShowing;
     }
 
+    // Briefly make important, audible effects easier to hear over music.
+    // The caller advances only while music can play and resets on suspension.
+    public sealed class MusicDucking
+    {
+        private const float LowerGain = .62f, HoldSeconds = .12f, ReleaseSeconds = .38f;
+        private float hold;
+        public float Gain { get; private set; } = 1f;
+        public void Trigger() { Gain = LowerGain; hold = HoldSeconds; }
+        public void Reset() { Gain = 1f; hold = 0f; }
+        public void Advance(float delta)
+        {
+            if (float.IsNaN(delta) || float.IsInfinity(delta) || delta <= 0f) return;
+            delta = Math.Min(delta, .1f);
+            float held = Math.Min(hold, delta);
+            hold -= held; delta -= held;
+            Gain = Math.Min(1f, Gain + delta * (1f - LowerGain) / ReleaseSeconds);
+        }
+    }
+
     // A single-source fade avoids abruptly cutting between the home and
     // battle loops. The caller freezes this state whenever music is suspended.
     public sealed class MusicTransition

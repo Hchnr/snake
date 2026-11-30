@@ -549,6 +549,15 @@ static void MusicBehavior()
     Check(!MusicPolicy.ShouldPlay(true, true, false, false, false), "music continued in background");
     Check(!MusicPolicy.ShouldPlay(true, true, true, true, false), "music continued while paused");
     Check(!MusicPolicy.ShouldPlay(true, true, true, false, true), "music continued during an ad");
+    var duck = new MusicDucking();
+    Check(duck.Gain == 1f, "music duck starts attenuated");
+    duck.Trigger(); Check(Math.Abs(duck.Gain - .62f) < .001f, "music duck onset");
+    duck.Advance(.1f); Check(Math.Abs(duck.Gain - .62f) < .001f, "music duck did not hold");
+    duck.Advance(.1f); Check(duck.Gain > .62f && duck.Gain < 1f, "music duck did not release smoothly");
+    duck.Trigger(); duck.Advance(float.NaN); duck.Advance(-1f); Check(Math.Abs(duck.Gain - .62f) < .001f, "invalid time changed ducking");
+    for (int i = 0; i < 6; i++) duck.Advance(.1f);
+    Check(Math.Abs(duck.Gain - 1f) < .001f, "music duck did not recover");
+    duck.Trigger(); duck.Reset(); Check(duck.Gain == 1f, "music duck did not reset on suspension");
     var fade = new MusicTransition();
     Check(fade.Advance(false, .016f) && fade.Gain == 0, "first music clip did not start at silence");
     Check(!fade.Advance(false, .1f) && Math.Abs(fade.Gain - .5f) < .001f, "first clip did not fade in");

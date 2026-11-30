@@ -134,6 +134,10 @@ async function main() {
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
   if (process.env.SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT) {
     const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_CONSUME 护尾生效 · 失 2 节')), 'real guard consumption');
+    if (process.env.SNAKE_TOUCH_MUSIC_DUCK === '1') {
+      await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_MUSIC_DUCK 0.62')), 'actual damage ducking');
+      console.log('PASS actual damage temporarily reduces music gain');
+    }
     await delay(150);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));

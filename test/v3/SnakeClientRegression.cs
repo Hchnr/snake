@@ -53,6 +53,7 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity strength server preview requires explicit loopback configuration");
                 TestLocalStrengthServerPreview();
                 TestMusicLoadRecovery();
+                TestMusicDucking();
                 TestSoundEffectFailureIsolation();
                 TestPendingStorageProtection();
                 TestFixedPvePreviewFlow();
@@ -1834,6 +1835,69 @@ namespace SnakeClub.Tests.Editor
             }
         }
 
+        private static void TestMusicDucking()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            string[] keys = { "snake.v3.music", "snake.v3.musicVolume", "snake.v3.sound", "snake.v3.effectsVolume" };
+            var existed = new bool[keys.Length]; var saved = new int[keys.Length];
+            for (int i = 0; i < keys.Length; i++) { existed[i] = PlayerPrefs.HasKey(keys[i]); saved[i] = PlayerPrefs.GetInt(keys[i], 0); }
+            var root = new GameObject("Music ducking regression");
+            try
+            {
+                var feedback = root.AddComponent<ArenaFeedback>();
+                feedback.MusicEnabled = true; feedback.MusicVolume = 100; feedback.Enabled = true; feedback.EffectsVolume = 100;
+                var type = typeof(ArenaFeedback); type.GetMethod("Initialize", flags).Invoke(feedback, null);
+                var music = (AudioSource)type.GetField("musicOutput", flags).GetValue(feedback);
+                var transition = (MusicTransition)type.GetField("musicTransition", flags).GetValue(feedback);
+                var ducking = (MusicDucking)type.GetField("musicDucking", flags).GetValue(feedback);
+                var clip = (AudioClip)type.GetField("strengthDamage", flags).GetValue(feedback);
+                Require(clip != null, "damage audio fixture missing");
+                music.clip = clip; transition.Advance(true, 0); transition.Advance(true, .1f); transition.Advance(true, .1f);
+                int sounds = 0; type.GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(_ => sounds++));
+                var play = type.GetMethod("PlayEffect", flags);
+                play.Invoke(feedback, new object[] { clip, false });
+                Require(sounds == 1 && ducking.Gain == 1f, "ordinary effects ducked music");
+                play.Invoke(feedback, new object[] { clip, true });
+                Require(sounds == 2 && Mathf.Abs(ducking.Gain - .62f) < .001f && Mathf.Abs(music.volume - .155f) < .001f, "audible important cue did not attenuate music");
+                feedback.MusicVolume = 40; Require(Mathf.Abs(music.volume - .062f) < .001f, "volume setting bypassed current ducking gain");
+                feedback.EffectsVolume = 0; Require(ducking.Gain == 1f && Mathf.Abs(music.volume - .1f) < .001f, "muting effects did not restore music");
+                play.Invoke(feedback, new object[] { clip, true }); Require(ducking.Gain == 1f, "silent effects ducked music");
+                feedback.EffectsVolume = 100; feedback.MusicVolume = 0;
+                play.Invoke(feedback, new object[] { clip, true }); Require(ducking.Gain == 1f, "muted music acquired stale ducking");
+                feedback.MusicVolume = 100; play.Invoke(feedback, new object[] { null, true }); Require(ducking.Gain == 1f, "missing cue ducked music");
+                type.GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(_ => throw new Exception("audio failure")));
+                play.Invoke(feedback, new object[] { clip, true }); Require(ducking.Gain == 1f, "failed cue ducked music");
+                type.GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(_ => sounds++));
+                play.Invoke(feedback, new object[] { clip, true }); feedback.SuspendAudio();
+                Require(ducking.Gain == 1f, "suspended music retained stale ducking");
+                play.Invoke(feedback, new object[] { clip, true }); feedback.Enabled = false;
+                Require(ducking.Gain == 1f && Mathf.Abs(music.volume - .25f) < .001f, "disabling effects did not restore music");
+                feedback.Enabled = true;
+                AudioClip last = null; type.GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(value => last = value));
+                var world = new PveFixedWorld(1, false, null, true, localAdvantage: true, localOpeningFood: true,
+                    localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
+                    localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
+                    localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true,
+                    localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: true);
+                var actors = (PveFixedFighter[])world.Fighters;
+                actors[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+                actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(-4500, 400, 16384, 80));
+                actors[2] = new PveFixedFighter("bot-2", new PveFixedMotion(-11700, -400, 49152, 80));
+                for (int i = 3; i < actors.Length; i++) actors[i].alive = false;
+                typeof(PveFixedWorld).GetProperty("LastBiteGuardAwardTick").GetSetMethod(true).Invoke(world, new object[] { 0 });
+                typeof(PveFixedWorld).GetProperty("BiteGuardUntilTick").GetSetMethod(true).Invoke(world, new object[] { 60 });
+                feedback.Observe(world.RenderState(), "you", world); world.Step(0, false, true); feedback.Observe(world.RenderState(), "you", world);
+                Require(world.LastPlayerDamageCount == 2 && last == clip && Mathf.Abs(ducking.Gain - .62f) < .001f,
+                    "real guarded damage did not play damage cue and duck music");
+                Debug.Log("PASS Unity important sound cues briefly duck music and respect independent preferences");
+            }
+            finally
+            {
+                for (int i = 0; i < keys.Length; i++) if (existed[i]) PlayerPrefs.SetInt(keys[i], saved[i]); else PlayerPrefs.DeleteKey(keys[i]);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
         private static void TestMusicLoadRecovery()
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -1899,7 +1963,7 @@ namespace SnakeClub.Tests.Editor
                 Require(type.GetField("growth", flags).GetValue(feedback) == null && type.GetField("rebound", flags).GetValue(feedback) == null &&
                     type.GetField("strengthBite", flags).GetValue(feedback) != null && type.GetField("strengthPickup", flags).GetValue(feedback) != null &&
                     type.GetField("musicOutput", flags).GetValue(feedback) != null, "failed effect suppressed another sound or music source");
-                type.GetMethod("PlayEffect", flags).Invoke(feedback, new object[] { null });
+                type.GetMethod("PlayEffect", flags).Invoke(feedback, new object[] { null, false });
                 Debug.Log("PASS Unity failed sound effects do not interrupt other audio setup");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }

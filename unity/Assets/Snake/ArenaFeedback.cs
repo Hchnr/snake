@@ -23,6 +23,11 @@ namespace SnakeClub
         private int length, kills, stars;
         private readonly FeedbackCursor cursor = new FeedbackCursor();
         private readonly MusicTransition musicTransition = new MusicTransition();
+        private readonly MusicDucking musicDucking = new MusicDucking();
+        private void ApplyMusicVolume()
+        {
+            if (musicOutput != null) musicOutput.volume = .25f * MusicVolume / 100f * musicTransition.Gain * musicDucking.Gain;
+        }
         private int captureTick = -1;
         private int bossShield = -1;
         private float pulse;
@@ -31,12 +36,12 @@ namespace SnakeClub
         public int MusicVolume
         {
             get => Mathf.Clamp(PlayerPrefs.GetInt("snake.v3.musicVolume", 100), 0, 100);
-            set { PlayerPrefs.SetInt("snake.v3.musicVolume", Mathf.Clamp(value, 0, 100)); PlayerPrefs.Save(); if (musicOutput != null) musicOutput.volume = .25f * MusicVolume / 100f * musicTransition.Gain; }
+            set { PlayerPrefs.SetInt("snake.v3.musicVolume", Mathf.Clamp(value, 0, 100)); PlayerPrefs.Save(); ApplyMusicVolume(); }
         }
         public int EffectsVolume
         {
             get => Mathf.Clamp(PlayerPrefs.GetInt("snake.v3.effectsVolume", 100), 0, 100);
-            set { PlayerPrefs.SetInt("snake.v3.effectsVolume", Mathf.Clamp(value, 0, 100)); PlayerPrefs.Save(); if (output != null) output.volume = .38f * EffectsVolume / 100f; }
+            set { PlayerPrefs.SetInt("snake.v3.effectsVolume", Mathf.Clamp(value, 0, 100)); PlayerPrefs.Save(); if (output != null) output.volume = .38f * EffectsVolume / 100f; if (EffectsVolume == 0) { musicDucking.Reset(); ApplyMusicVolume(); } }
         }
         public bool MusicEnabled
         {
@@ -56,7 +61,7 @@ namespace SnakeClub
         public bool Enabled
         {
             get => PlayerPrefs.GetInt("snake.v3.sound", 1) != 0;
-            set { PlayerPrefs.SetInt("snake.v3.sound", value ? 1 : 0); PlayerPrefs.Save(); if (output != null) { output.mute = !value; if (!value) output.Stop(); } }
+            set { PlayerPrefs.SetInt("snake.v3.sound", value ? 1 : 0); PlayerPrefs.Save(); if (output != null) { output.mute = !value; if (!value) output.Stop(); } if (!value) { musicDucking.Reset(); ApplyMusicVolume(); } }
         }
 
         private void Awake() => Initialize();
@@ -118,11 +123,11 @@ namespace SnakeClub
             }
             if (Enabled)
             {
-                if (!ended && state.phase == "ended") PlayEffect(finish);
+                if (!ended && state.phase == "ended") PlayEffect(finish, true);
                 else if (boss != null && bossShield >= 0 && boss.bossShield < bossShield) PlayEffect(star);
                 else if (snake.starPoints > stars) PlayEffect(star);
-                else if (snake.kills > kills) PlayEffect(elimination);
-                else if (strengthCue == StrengthSoundCue.Damage) PlayEffect(strengthDamage);
+                else if (snake.kills > kills) PlayEffect(elimination, true);
+                else if (strengthCue == StrengthSoundCue.Damage) PlayEffect(strengthDamage, true);
                 else if (strengthCue == StrengthSoundCue.Bite) PlayEffect(biteMilestone > 0 && strengthWorld != null && strengthWorld.LocalOpeningFruit ? (strengthCombo != null ? strengthCombo : strengthBite) : strengthBite);
                 else if (strengthCue == StrengthSoundCue.Pickup) PlayEffect(strengthPickup);
                 else if (StrengthLevelNotice.NewSince(strengthWorld, previousTick, state.tick)) PlayEffect(strengthLevelUp);
@@ -201,13 +206,14 @@ namespace SnakeClub
                 musicOutput.volume = 0; musicOutput.Play();
             }
             else if (musicOutput.clip != null && !musicOutput.isPlaying) musicOutput.Play();
-            musicOutput.volume = .25f * MusicVolume / 100f * musicTransition.Gain;
+            musicDucking.Advance(Time.unscaledDeltaTime);
+            ApplyMusicVolume();
         }
 
         private void StopUnavailableMusic()
         {
             musicOutput.Stop(); musicOutput.clip = null; musicOutput.volume = 0;
-            musicPaused = false; musicTransition.Reset();
+            musicPaused = false; musicTransition.Reset(); musicDucking.Reset();
         }
 
         public void SuspendAudio()
@@ -227,15 +233,22 @@ namespace SnakeClub
         public void SuspendMusic()
         {
             if (musicOutput != null && musicOutput.isPlaying) { musicOutput.Pause(); musicPaused = true; }
+            musicDucking.Reset(); ApplyMusicVolume();
         }
 
-        private void PlayEffect(AudioClip clip)
+        private void PlayEffect(AudioClip clip, bool duckMusic = false)
         {
             if (output == null || clip == null) return;
+            try
+            {
 #if UNITY_EDITOR
-            if (soundPlayerOverride != null) { soundPlayerOverride(clip); return; }
+                if (soundPlayerOverride != null) soundPlayerOverride(clip);
+                else
 #endif
-            try { output.PlayOneShot(clip); }
+                    output.PlayOneShot(clip);
+                if (duckMusic && EffectsVolume > 0 && MusicEnabled && MusicVolume > 0 && musicOutput != null && musicOutput.clip != null && !musicPaused)
+                { musicDucking.Trigger(); ApplyMusicVolume(); }
+            }
             catch (Exception) { /* Audio failure must not interrupt a match. */ }
         }
 
