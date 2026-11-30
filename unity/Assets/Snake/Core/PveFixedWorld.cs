@@ -1317,6 +1317,13 @@ namespace SnakeClub.Core
     // request alone is not proof that the snake accelerated.
     public static class StrengthBoostNotice
     {
+        // The allowance counts actual boost use, not elapsed match time.
+        public static string Available(PveFixedWorld world)
+        {
+            if (world == null || !world.StrengthPreview || !world.LocalFreeBoost || world.Finished || world.FreeBoostRemaining <= 0) return "";
+            return "免耗加速剩 " + ((world.FreeBoostRemaining + PveFixedWorld.TickRate - 1) / PveFixedWorld.TickRate) + " 秒";
+        }
+
         public static string Text(PveFixedWorld world, ArenaState state, string playerId, bool requested, bool suspended)
         {
             if (world == null || !world.StrengthPreview || state == null || state.phase != "running" ||

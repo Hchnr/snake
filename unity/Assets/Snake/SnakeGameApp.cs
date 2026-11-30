@@ -870,8 +870,9 @@ namespace SnakeClub
                 string opening = OpeningBoostNotice.Text(fixedPve);
                 string progress = nextXp > 0 ? matchXp + "/" + nextXp : "已满级";
                 string detail = activeRun != null && activeRun.mode == "strength-eval" ? "底力 " + fixedPve.StrengthBasePower + " · 硬度 " + (fixedPve.StrengthHardness / 10f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "% · 升级 " + (nextXp > 0 ? progress : "满级") : !string.IsNullOrEmpty(opening) ? opening + " · 升级 " + progress : (fixedPve.LocalStrengthAdvantage ? "玩家攻防优势 · " : "试玩 · ") + "升级 " + progress;
-                bool freeBoostReady = fixedPve.LocalFreeBoost && fixedPve.FreeBoostRemaining > 0;
-                if (freeBoostReady) detail = !string.IsNullOrEmpty(opening) ? opening + " · 免耗加速待用" : "免耗加速待用 · 升级 " + progress;
+                string freeBoost = StrengthBoostNotice.Available(fixedPve);
+                bool freeBoostReady = !string.IsNullOrEmpty(freeBoost);
+                if (freeBoostReady) detail = !string.IsNullOrEmpty(opening) ? opening + " · " + freeBoost : freeBoost + " · 升级 " + progress;
                 Label(new Rect(88, 135, 580, 52), detail, freeBoostReady ? 24 : !string.IsNullOrEmpty(opening) ? 29 : 24, !string.IsNullOrEmpty(opening) ? new Color(1f, .80f, .38f) : new Color(.60f, .72f, .79f), TextAnchor.MiddleLeft, !string.IsNullOrEmpty(opening));
             }
             else Label(new Rect(88, 135, 410, 52), comparisonVariant >= 0 && api.Config.ComparisonPreview ? "试玩 · 不计奖励或排行" : depthMode ? "练习 · " + DepthGoalText() : daily != null ? (activeRun == null ? "练习局 · 不计排行" : "统一规则 · 真人排行") : activeRun == null ? "练习局 · 不计账号奖励" : activeRun.trialSkin > 0 ? "皮肤试穿中 · 本局有效" : "击败对手，生存到最后", 24, new Color(.60f, .72f, .79f), TextAnchor.MiddleLeft);
@@ -1158,7 +1159,7 @@ namespace SnakeClub
         private void DrawControls()
         {
             string boostHelp = fixedPve != null && fixedPve.LocalFreeBoost && fixedPve.FreeBoostRemaining > 0
-                ? "双指加速前8秒免耗" : "双指加速消耗长度";
+                ? "双指累计8秒加速免耗" : "双指加速消耗长度";
             Label(new Rect(105, 1795, 870, 70), "全屏拖动转向  ·  " + boostHelp + "  ·  撞墙反弹", 24, new Color(.80f, .87f, .90f), TextAnchor.MiddleCenter);
         }
 
