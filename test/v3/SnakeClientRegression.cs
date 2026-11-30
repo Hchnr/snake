@@ -3232,19 +3232,19 @@ namespace SnakeClub.Tests.Editor
 
         private static void TestLocalStrengthBest()
         {
-            string[] keys = { "snake.v3.bestBites.v16", "snake.v3.bestBites.v17" };
-            bool[] present = { PlayerPrefs.HasKey(keys[0]), PlayerPrefs.HasKey(keys[1]) };
-            int[] saved = { PlayerPrefs.GetInt(keys[0], 0), PlayerPrefs.GetInt(keys[1], 0) };
+            string[] keys = { "snake.v3.bestBites.v16", "snake.v3.bestBites.v17", "snake.v3.bestBites.multiOpening1" };
+            bool[] present = Array.ConvertAll(keys, PlayerPrefs.HasKey);
+            int[] saved = Array.ConvertAll(keys, key => PlayerPrefs.GetInt(key, 0));
             try
             {
                 foreach (string key in keys) PlayerPrefs.DeleteKey(key);
                 var method = typeof(SnakeGameApp).GetMethod("SaveStrengthPracticeBest", BindingFlags.Static | BindingFlags.NonPublic);
                 Require(method != null, "local best handler missing");
-                PveFixedWorld World(bool guard) => new PveFixedWorld(1, false, null, true, localAdvantage: true, localOpeningFood: true,
+                PveFixedWorld World(bool guard, bool multi = false) => new PveFixedWorld(1, false, null, true, localAdvantage: true, localOpeningFood: true,
                     localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
                     localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
                     localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true,
-                    localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: guard);
+                    localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: guard, localMultiOpening: multi);
                 string Save(PveFixedWorld world, bool first, int actions, bool offline) =>
                     (string)method.Invoke(null, new object[] { world, first, actions, offline });
                 void Set(PveFixedWorld world, string property, object value) =>
@@ -3262,6 +3262,17 @@ namespace SnakeClub.Tests.Editor
                 Set(v17, "Finished", true); Set(v17, "PlayerSegmentsEaten", 4);
                 Require(Save(v17, false, 1, true) == "新纪录 · 本机普通局最高吞食 4 节" && PlayerPrefs.GetInt(keys[1]) == 4 && PlayerPrefs.GetInt(keys[0]) == 7,
                     "guard and ordinary rule records were mixed");
+                var candidate = World(false, true); Set(candidate, "PlayerSegmentsEaten", 5);
+                Require(Save(candidate, false, 1, true) == "" && !PlayerPrefs.HasKey(keys[2]), "unfinished candidate saved a record");
+                Set(candidate, "Finished", true);
+                Require(Save(candidate, true, 1, true) == "" && Save(candidate, false, 0, true) == "" && Save(candidate, false, 1, false) == "",
+                    "tutorial, unattended or server candidate saved a record");
+                Require(Save(candidate, false, 1, true) == "新纪录 · 四向开局本机最高吞食 5 节" &&
+                    PlayerPrefs.GetInt(keys[2]) == 5 && PlayerPrefs.GetInt(keys[0]) == 7 && PlayerPrefs.GetInt(keys[1]) == 4,
+                    "candidate record was missing or mixed with older rules");
+                Set(candidate, "PlayerSegmentsEaten", 3);
+                Require(Save(candidate, false, 1, true) == "四向开局本机最高吞食 5 节" && PlayerPrefs.GetInt(keys[2]) == 5,
+                    "lower candidate result overwrote local best");
                 Debug.Log("PASS Unity local strength best is isolated by rule and only records completed active practice");
             }
             finally

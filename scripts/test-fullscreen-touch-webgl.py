@@ -26,8 +26,8 @@ Set SNAKE_TOUCH_TIMER_SCREENSHOT to inspect a display-only five-second timer.
 Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
-Set SNAKE_TOUCH_MULTI_OPENING=1 with SNAKE_GROWTH_CAPTURE_DIR to check growth
-and shrink in the isolated multi-opening scene; growth is injected.
+Set SNAKE_TOUCH_MULTI_OPENING=1 with SNAKE_GROWTH_CAPTURE_DIR or
+SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to check the corresponding isolated scene.
 Set SNAKE_TOUCH_BOUNDARY_SCREENSHOT to capture a fixed position near the rail.
 Set SNAKE_TOUCH_STRENGTH_GLOW_DIR for a frozen, artificial defense comparison.
 Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
@@ -98,8 +98,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_BOUNDARY_SCREENSHOT') and os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
         sys.exit('Choose either boundary or growth fixture.')
     if os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1':
-        if not os.environ.get('SNAKE_GROWTH_CAPTURE_DIR') or os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') == '1':
-            sys.exit('Multi-opening growth fixture requires SNAKE_GROWTH_CAPTURE_DIR and cannot combine with local growth.')
+        if not (os.environ.get('SNAKE_GROWTH_CAPTURE_DIR') or os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT')) or os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') == '1':
+            sys.exit('Multi-opening fixture requires growth or local-best capture and cannot combine with local growth.')
         config['experimentalMultiOpening'] = True
     if os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') == '1':
         if not os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
@@ -502,7 +502,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
-        after = '                        Debug.Log("SNAKE_TOUCH_LOCAL_BEST " + details.Replace("\\n", " | ") + " stored=" + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0));\n' + before
+        best_key = 'snake.v3.bestBites.multiOpening1' if os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1' else 'snake.v3.bestBites.v16'
+        after = '                        Debug.Log("SNAKE_TOUCH_LOCAL_BEST " + details.Replace("\\n", " | ") + " stored=" + PlayerPrefs.GetInt("' + best_key + '", 0));\n' + before
         code = inject_once(code, before, after)
     before = 'paused = !paused;'
     after = 'paused = !paused; Debug.Log("SNAKE_TOUCH_PAUSED " + (paused ? 1 : 0));'
