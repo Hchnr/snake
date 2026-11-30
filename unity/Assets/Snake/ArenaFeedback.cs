@@ -12,12 +12,15 @@ namespace SnakeClub
         private AudioClip homeMusic, battleMusic;
         private bool interacted, musicPaused, homeGenerated, battleGenerated, initialized;
         private readonly MusicLoadRetry homeRetry = new MusicLoadRetry(), battleRetry = new MusicLoadRetry();
+        private readonly MusicLoadRetry playbackRetry = new MusicLoadRetry();
+        private bool playbackFailed;
         private bool observedMusicEnabled = true;
         private int observedMusicScene = -1;
 #if UNITY_EDITOR
         private Func<bool, AudioClip> musicClipLoaderOverride = null;
         private Func<string, float, float, float, AudioClip> soundClipLoaderOverride = null;
         private Action<AudioClip> soundPlayerOverride = null;
+        private Action musicPlayerOverride = null;
 #endif
         private AudioClip growth, rebound, elimination, capture, star, finish, countdown, strengthBite, strengthCombo, strengthDamage, strengthLevelUp, strengthPickup;
         private int length, kills, stars;
@@ -49,7 +52,7 @@ namespace SnakeClub
             get => PlayerPrefs.GetInt("snake.v3.music", 1) != 0;
             set
             {
-                if (value && !MusicEnabled) { homeRetry.Reset(); battleRetry.Reset(); }
+                if (value && !MusicEnabled) { homeRetry.Reset(); battleRetry.Reset(); playbackRetry.Reset(); playbackFailed = false; }
                 PlayerPrefs.SetInt("snake.v3.music", value ? 1 : 0); PlayerPrefs.Save();
                 if (!value) SuspendMusic();
             }
@@ -150,7 +153,7 @@ namespace SnakeClub
         {
             if (userInteraction) interacted = true;
             bool enabled = MusicEnabled;
-            if (enabled && !observedMusicEnabled) { homeRetry.Reset(); battleRetry.Reset(); }
+            if (enabled && !observedMusicEnabled) { homeRetry.Reset(); battleRetry.Reset(); playbackRetry.Reset(); playbackFailed = false; }
             observedMusicEnabled = enabled;
             if (!MusicPolicy.ShouldPlay(enabled, interacted, focused, paused, adShowing))
             {
@@ -159,7 +162,7 @@ namespace SnakeClub
             }
             int scene = battle ? 1 : 0;
             var retry = battle ? battleRetry : homeRetry;
-            if (observedMusicScene != scene) { retry.Reset(); observedMusicScene = scene; }
+            if (observedMusicScene != scene) { retry.Reset(); playbackRetry.Reset(); playbackFailed = false; observedMusicScene = scene; }
             retry.Advance(Time.unscaledDeltaTime);
             AudioClip desired = battle ? battleMusic : homeMusic;
             if (desired == null)
@@ -202,15 +205,41 @@ namespace SnakeClub
                 if (desired == null) { StopUnavailableMusic(); return; }
                 retry.Reset();
             }
-            if (musicPaused) { musicOutput.UnPause(); musicPaused = false; }
-            if (musicTransition.Advance(battle, Time.unscaledDeltaTime))
+            if (playbackFailed)
             {
-                musicOutput.Stop(); musicOutput.clip = desired;
-                musicOutput.volume = 0; musicOutput.Play();
+                playbackRetry.Advance(Time.unscaledDeltaTime);
+                if (!playbackRetry.Ready) return;
             }
-            else if (musicOutput.clip != null && !musicOutput.isPlaying) musicOutput.Play();
+            try
+            {
+                if (musicPaused) { musicOutput.UnPause(); musicPaused = false; }
+                if (musicTransition.Advance(battle, Time.unscaledDeltaTime))
+                {
+                    musicOutput.Stop(); musicOutput.clip = desired;
+                    musicOutput.volume = 0; PlayMusic();
+                    playbackRetry.Reset(); playbackFailed = false;
+                }
+                else if (musicOutput.clip != null && !musicOutput.isPlaying)
+                {
+                    PlayMusic(); playbackRetry.Reset(); playbackFailed = false;
+                }
+            }
+            catch (Exception)
+            {
+                playbackFailed = true; playbackRetry.Attempted();
+                StopUnavailableMusic();
+                return;
+            }
             musicDucking.Advance(Time.unscaledDeltaTime);
             ApplyMusicVolume();
+        }
+
+        private void PlayMusic()
+        {
+#if UNITY_EDITOR
+            if (musicPlayerOverride != null) { musicPlayerOverride(); return; }
+#endif
+            musicOutput.Play();
         }
 
         private void StopUnavailableMusic()

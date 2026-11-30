@@ -78,6 +78,7 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity strength server preview requires explicit loopback configuration");
                 TestLocalStrengthServerPreview();
                 TestMusicLoadRecovery();
+                TestMusicPlaybackRecovery();
                 TestMusicDucking();
                 TestSoundEffectFailureIsolation();
                 TestPendingStorageProtection();
@@ -2103,6 +2104,39 @@ namespace SnakeClub.Tests.Editor
                 feedback.MusicEnabled = false; feedback.MusicEnabled = true; Update(true);
                 Require(battleCalls == 6, "same-frame music toggle did not restore retry budget");
                 Debug.Log("PASS Unity music recovers transient errors with bounded independent retries");
+            }
+            finally { PlayerPrefs.SetInt("snake.v3.music", previous); UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestMusicPlaybackRecovery()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            int previous = PlayerPrefs.GetInt("snake.v3.music", 1);
+            var root = new GameObject("Music playback recovery");
+            try
+            {
+                PlayerPrefs.SetInt("snake.v3.music", 1);
+                var feedback = root.AddComponent<ArenaFeedback>();
+                var type = typeof(ArenaFeedback);
+                type.GetMethod("Initialize", flags).Invoke(feedback, null);
+                var retry = (MusicLoadRetry)type.GetField("playbackRetry", flags).GetValue(feedback);
+                var player = type.GetField("musicPlayerOverride", flags);
+                int calls = 0;
+                player.SetValue(feedback, new Action(() => { calls++; throw new Exception("simulated playback failure"); }));
+                void Update(bool battle = false, bool focused = true) => feedback.UpdateMusic(battle, focused, false, false, true);
+                void Elapse() { for (int i = 0; i < 21; i++) retry.Advance(.1f); }
+                Update(); Require(calls == 1, "playback failure not exercised");
+                for (int i = 0; i < 10; i++) Update();
+                Update(false, false);
+                Require(calls == 1 && !retry.Ready, "playback retried without delay or in background");
+                for (int i = 0; i < 2; i++) { Elapse(); Update(); }
+                Elapse(); Update(); Require(calls == 3, "playback exceeded retry limit");
+                Update(true); Require(calls == 4, "scene change did not restore playback retry");
+                feedback.MusicEnabled = false; feedback.MusicEnabled = true;
+                player.SetValue(feedback, new Action(() => calls++));
+                Update(true);
+                Require(calls == 5 && !(bool)type.GetField("playbackFailed", flags).GetValue(feedback), "playback did not recover after enabling music");
+                Debug.Log("PASS Unity music playback failures are isolated and retried with a limit");
             }
             finally { PlayerPrefs.SetInt("snake.v3.music", previous); UnityEngine.Object.DestroyImmediate(root); }
         }
