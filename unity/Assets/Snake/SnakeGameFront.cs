@@ -458,7 +458,7 @@ namespace SnakeClub
             bool fixedEval = world != null && !world.StrengthPreview && run != null && run.mode == "fixed-eval" && api.Config.FixedPveServerPreview;
             if ((!strength && !fixedEval) || !api.Connected || api.Profile.playerId != activePlayerId)
             {
-                resultNote = world != null && world.StrengthPreview ? "强弱吞食试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
+                resultNote = world != null && world.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
                 string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null);
                 if (!string.IsNullOrEmpty(personalBest)) resultNote += "\n" + personalBest;
                 return;

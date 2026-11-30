@@ -210,7 +210,7 @@ async function main() {
   if (process.env.SNAKE_TOUCH_COACHING_SCREENSHOT) {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
-    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_COACHING 强弱吞食试玩 · 不计账号奖励或排行 | 下局试试：留意金点，从尾部接近'), 'artificial no-bite result');
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_COACHING 试玩 · 不计账号奖励或排行 | 下局试试：留意金点，从尾部接近'), 'artificial no-bite result');
     await delay(300);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_COACHING_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
@@ -220,7 +220,7 @@ async function main() {
   if (process.env.SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT) {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
-    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_LOCAL_BEST 强弱吞食试玩 · 不计账号奖励或排行 | 新纪录 · 本机普通局最高吞食 7 节 stored=7'), 'local best result');
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_LOCAL_BEST 试玩 · 不计账号奖励或排行 | 新纪录 · 本机普通局最高吞食 7 节 stored=7'), 'local best result');
     await delay(300);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
@@ -230,10 +230,13 @@ async function main() {
   if (process.env.SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT) {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
-    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HEAD_LOSS 正面碰撞时攻防处于劣势，被淘汰 | 强弱吞食试玩 · 不计账号奖励或排行 | 本机普通局最高吞食 9 节 | 下局试试：避开正面，从尾部寻找机会'), 'actual head loss result');
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HEAD_LOSS 正面碰撞时攻防处于劣势，被淘汰 | 试玩 · 不计账号奖励或排行 | 本机普通局最高吞食 9 节 | 下局试试：避开正面，寻找尾巴'), 'actual head loss result');
     await delay(300);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    const next = events.length;
+    await tap(270, 655);
+    await waitFor(() => hasSince(next, 'SNAKE_TOUCH_READY'), 'retry after head loss');
     console.log('PASS controlled actual head loss explains the outcome and next step');
     return;
   }

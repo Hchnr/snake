@@ -312,6 +312,12 @@ namespace SnakeClub.Tests.Editor
                 Canvas.ForceUpdateCanvases();
                 Require(coachingDetails.text.Contains("<color=#FFE28A>新纪录</color>") &&
                     coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height, "new record was not highlighted or did not fit");
+                screen.SetResult("吞食结束", "最长 16", "正面碰撞时攻防处于劣势，被淘汰",
+                    "试玩 · 不计账号奖励或排行\n本机普通局最高吞食 9 节\n下局试试：避开正面，寻找尾巴", false, false, 0);
+                Canvas.ForceUpdateCanvases();
+                Require(coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height &&
+                    coachingDetails.text.Contains("不计账号奖励") && coachingDetails.text.Contains("最高吞食") && coachingDetails.text.Contains("寻找尾巴"),
+                    "head-loss guidance, local record, and reward notice did not fit together: preferred=" + coachingDetails.preferredHeight + " height=" + coachingDetails.rectTransform.rect.height);
                 screen.SetResult("围猎结束", "最长 16 · 淘汰 0", "本局已出局", "离线练习 · 不计账号奖励", false, false, 0);
                 Require(FindText("Result details").text.Contains("不计账号奖励") && !FindButton("Result share").gameObject.activeSelf,
                     "practice results retained verified rewards or sharing");
@@ -3011,7 +3017,7 @@ namespace SnakeClub.Tests.Editor
                 Require(bodyLines.ContainsKey("you") && bodyLines["you"][0].positionCount == strengthWorld.Fighters[0].motion.Length - 1,
                     "strength preview did not show the first collidable body segment");
                 Call("RecordResult");
-                Require(((string)Field("resultNote").GetValue(app)).Contains("强弱吞食试玩") && PlayerPrefs.GetString("snake.v3.pending", "") == pendingBefore,
+                Require(((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励") && PlayerPrefs.GetString("snake.v3.pending", "") == pendingBefore,
                     "strength practice changed a settlement or was not labelled");
                 Call("BackToMenu");
                 api.Configure(new GameConfiguration { experimentalFixedPveServer = true, apiUrl = "http://127.0.0.1:2568", serverUrl = "", allowDevLogin = true });

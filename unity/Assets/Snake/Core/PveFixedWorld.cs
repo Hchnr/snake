@@ -1313,7 +1313,7 @@ namespace SnakeClub.Core
         {
             if (world == null || !world.StrengthPreview || !world.Finished || won) return "";
             var player = world.Fighters[0];
-            if (!player.alive && player.eliminationReason == "strength_head") return "下局试试：避开正面，从尾部寻找机会";
+            if (!player.alive && player.eliminationReason == "strength_head") return "下局试试：避开正面，寻找尾巴";
             if (world.PlayerSegmentsEaten != 0) return "";
             return "下局试试：留意金点，从尾部接近";
         }
