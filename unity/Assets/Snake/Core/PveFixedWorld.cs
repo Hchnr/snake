@@ -104,6 +104,7 @@ namespace SnakeClub.Core
     public sealed class PveFixedWorld
     {
         public const int TickRate = 20;
+        public const int StrengthLoopDurationTicks = 4 * TickRate;
         private uint random;
         private readonly int maxTicks;
         private readonly int eventType;
@@ -884,7 +885,7 @@ namespace SnakeClub.Core
                 for (int j = 0; j < fighters.Length; j++)
                     if ((strengthLoopTargets[i] & (1 << j)) != 0 && fighters[j].alive) { targetAlive = true; break; }
                 if (!targetAlive) continue;
-                strengthLoopTicks[i] = 80; strengthLoopCooldown[i] = 200;
+                strengthLoopTicks[i] = StrengthLoopDurationTicks; strengthLoopCooldown[i] = 200;
                 if (shown < 0 || fighters[i].id == "you" || (fighters[shown].id != "you" && string.CompareOrdinal(fighters[i].id, fighters[shown].id) < 0)) shown = i;
             }
             if (shown >= 0)

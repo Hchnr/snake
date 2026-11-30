@@ -2039,6 +2039,21 @@ namespace SnakeClub.Tests.Editor
                 feedback.Observe(world.RenderState(), "you", world); world.Step(0, false, true); feedback.Observe(world.RenderState(), "you", world);
                 Require(world.LastPlayerDamageCount == 2 && last == clip && Mathf.Abs(ducking.Gain - .62f) < .001f,
                     "real guarded damage did not play damage cue and duck music");
+                var loopWorld = new PveFixedWorld(3, false, null, strengthPreview: true);
+                var setTick = typeof(PveFixedWorld).GetProperty("Tick").GetSetMethod(true);
+                var loopTicks = (int[])typeof(PveFixedWorld).GetField("strengthLoopTicks", flags).GetValue(loopWorld);
+                feedback.SuspendAudio(); setTick.Invoke(loopWorld, new object[] { 10 });
+                feedback.Observe(loopWorld.RenderState(), "you", loopWorld);
+                setTick.Invoke(loopWorld, new object[] { 12 }); loopTicks[0] = 79;
+                var loopState = loopWorld.RenderState(); loopState.captureOwner = "bot-1"; loopState.captureTick = 12;
+                last = null; feedback.Observe(loopState, "you", loopWorld);
+                Require(last == (AudioClip)type.GetField("capture", flags).GetValue(feedback), "opponent event hid player loop sound");
+                last = null; feedback.Observe(loopState, "you", loopWorld); Require(last == null, "loop sound repeated without a new tick");
+                feedback.SuspendAudio(); setTick.Invoke(loopWorld, new object[] { 13 }); loopTicks[0] = 78;
+                feedback.RebaselineAfterSuspend(loopWorld.RenderState(), "you");
+                setTick.Invoke(loopWorld, new object[] { 14 }); loopTicks[0] = 77;
+                feedback.Observe(loopWorld.RenderState(), "you", loopWorld);
+                Require(last == null, "old loop sound replayed after suspension");
                 feedback.SuspendAudio(); last = null;
                 var timer = new ArenaState { tick = 1, phase = "running", remaining = 3.1f };
                 var player = new SnakeState { id = "you" }; player.segments.Add(new Point()); timer.snakes.Add(player);

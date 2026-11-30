@@ -1229,8 +1229,8 @@ namespace SnakeClub.Core
             if (state == null || state.phase != "running") return "";
             // Another fighter's later closure can replace the shared capture
             // event. Preserve the player's notice from the real active buff.
-            if (strengthPreview && !string.IsNullOrEmpty(playerId) && ownStrengthLoopTicks > 4 * PveFixedWorld.TickRate - 12 &&
-                ownStrengthLoopTicks <= 4 * PveFixedWorld.TickRate)
+            if (strengthPreview && !string.IsNullOrEmpty(playerId) && ownStrengthLoopTicks > PveFixedWorld.StrengthLoopDurationTicks - 12 &&
+                ownStrengthLoopTicks <= PveFixedWorld.StrengthLoopDurationTicks)
                 return "围住对手 · 攻防提升！";
             if (state.captureTick < 0 ||
                 state.tick < state.captureTick || state.tick - state.captureTick >= 12 || string.IsNullOrEmpty(state.captureOwner)) return "";
@@ -1419,6 +1419,15 @@ namespace SnakeClub.Core
     public enum StrengthSoundCue { None, Bite, Damage, Pickup }
     public static class StrengthSoundFeedback
     {
+        // Infer the actual award tick from the active player's loop buff so
+        // another fighter's event cannot hide it between rendered frames.
+        public static bool OwnLoopSince(int previousTick, int currentTick, int remainingTicks)
+        {
+            if (previousTick < 0 || currentTick <= previousTick || remainingTicks <= 0 ||
+                remainingTicks > PveFixedWorld.StrengthLoopDurationTicks) return false;
+            int awardTick = currentTick - (PveFixedWorld.StrengthLoopDurationTicks - remainingTicks);
+            return awardTick > previousTick && awardTick <= currentTick;
+        }
         // In strength practice, a recorded loop already means the player
         // surrounded a valid opponent and earned the buff; it does not kill.
         public static bool CaptureHaptic(bool strengthPreview, int previousTick, int currentTick,

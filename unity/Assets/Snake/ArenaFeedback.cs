@@ -113,6 +113,9 @@ namespace SnakeClub
             bool eliminationOccurred = snake.kills > kills;
             bool captureOccurred = StrengthSoundFeedback.CaptureHaptic(strengthWorld != null && strengthWorld.StrengthPreview,
                 previousTick, state.tick, state.captureTick, state.captureOwner, playerId, state.captureCount);
+            bool ownLoopOccurred = strengthWorld != null && strengthWorld.StrengthPreview && strengthWorld.Tick == state.tick &&
+                StrengthSoundFeedback.OwnLoopSince(previousTick, state.tick, strengthWorld.StrengthLoopTicks(playerId));
+            captureOccurred |= ownLoopOccurred;
             bool reboundOccurred = snake.rebound > 0 && pulse <= 0;
             bool starOccurred = snake.starPoints > stars;
             bool bossHit = boss != null && bossShield >= 0 && boss.bossShield < bossShield;
@@ -136,7 +139,7 @@ namespace SnakeClub
                 else if (strengthCue == StrengthSoundCue.Bite) PlayEffect(biteMilestone > 0 && strengthWorld != null && strengthWorld.LocalOpeningFruit ? (strengthCombo != null ? strengthCombo : strengthBite) : strengthBite);
                 else if (strengthCue == StrengthSoundCue.Pickup) PlayEffect(strengthPickup);
                 else if (StrengthLevelNotice.NewSince(strengthWorld, previousTick, state.tick)) PlayEffect(strengthLevelUp);
-                else if (state.captureOwner == playerId && state.captureTick >= 0 && state.captureTick != captureTick) PlayEffect(capture);
+                else if (ownLoopOccurred || (state.captureOwner == playerId && state.captureTick >= 0 && state.captureTick != captureTick)) PlayEffect(capture);
                 else if (snake.rebound > 0 && pulse <= 0) PlayEffect(rebound);
                 else if (RoundTimerPresentation.FinalSecondCrossed(previousRemaining, state)) PlayEffect(countdown);
                 else if (snake.segments.Count > length && Time.unscaledTime >= nextGrowth)

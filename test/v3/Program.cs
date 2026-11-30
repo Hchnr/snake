@@ -554,6 +554,11 @@ static void AudioFeedbackCursorCases()
         StrengthSoundFeedback.Select(true, cursor.LastTick, 201, 201, -1) == StrengthSoundCue.Bite,
         "resume replayed an old bite or suppressed a new bite");
     Check(StrengthSoundFeedback.CaptureHaptic(true, 10, 11, 11, "you", "you", 0), "actual strength loop lacked haptic feedback");
+    Check(StrengthSoundFeedback.OwnLoopSince(10, 12, 79) && StrengthSoundFeedback.OwnLoopSince(10, 11, 80),
+        "active loop award was lost across observed simulation steps");
+    Check(!StrengthSoundFeedback.OwnLoopSince(11, 12, 79) && !StrengthSoundFeedback.OwnLoopSince(-1, 1, 80) &&
+        !StrengthSoundFeedback.OwnLoopSince(10, 12, 0) && !StrengthSoundFeedback.OwnLoopSince(10, 12, 81) &&
+        !StrengthSoundFeedback.OwnLoopSince(12, 12, 80), "stale, baseline or invalid loop produced feedback");
     Check(!StrengthSoundFeedback.CaptureHaptic(false, 10, 11, 11, "you", "you", 0) &&
         StrengthSoundFeedback.CaptureHaptic(false, 10, 11, 11, "you", "you", 1), "legacy loop haptic changed");
     Check(!StrengthSoundFeedback.CaptureHaptic(true, 10, 11, 11, "other", "you", 0) &&
@@ -3768,6 +3773,8 @@ static void StrengthLoopCases()
         "controlled second closure did not produce the AI event");
     Check(CaptureNotice.Text(latest, "you", false, true, consecutive.StrengthLoopTicks("you")) == "围住对手 · 攻防提升！",
         "actual AI closure hid the player's active loop notice");
+    Check(StrengthSoundFeedback.OwnLoopSince(consecutive.Tick - 1, consecutive.Tick + 1, consecutive.StrengthLoopTicks("you")),
+        "actual AI closure hid the player's loop feedback");
     var legacy = new PveFixedWorld(52, false, null);
     Check(legacy.StrengthLoopTicks("you") == 0, "operation bonus leaked into legacy rules");
 }
