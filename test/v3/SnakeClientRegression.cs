@@ -25,6 +25,15 @@ namespace SnakeClub.Tests.Editor
                 Require(roomAddress != null && string.IsNullOrEmpty((string)roomAddress.GetValue(blankRoomApp)), "offline room default points to a local service");
                 UnityEngine.Object.DestroyImmediate(blankRoomApp);
                 Debug.Log("PASS Unity missing endpoints default to offline");
+                Require(GameConfiguration.SecureDouyinApiUrl("https://game.example.com") &&
+                    GameConfiguration.SecureDouyinApiUrl("https://game.example.com/prefix") &&
+                    !GameConfiguration.SecureDouyinApiUrl("http://game.example.com") &&
+                    !GameConfiguration.SecureDouyinApiUrl("https://user:pass@game.example.com") &&
+                    !GameConfiguration.SecureDouyinApiUrl("https://game.example.com/?x=1") &&
+                    !GameConfiguration.SecureDouyinApiUrl("https://game.example.com/#fragment") &&
+                    !GameConfiguration.SecureDouyinApiUrl(" https://game.example.com") &&
+                    !GameConfiguration.SecureDouyinApiUrl(""), "Douyin API URL security validation failed");
+                Debug.Log("PASS Unity Douyin API URL rejects insecure or ambiguous endpoints");
                 var config = new GameConfiguration { experimentalFixedPve = true, serverUrl = "", apiUrl = "", allowDevLogin = false };
                 Require(config.FixedPvePreview, "offline preview gate rejected isolated configuration");
                 config.apiUrl = "https://example.invalid"; Require(!config.FixedPvePreview, "preview allowed API backend");

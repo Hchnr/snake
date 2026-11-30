@@ -30,6 +30,13 @@ namespace SnakeClub
         public bool experimentalLocalStrengthPveV16;
         public bool experimentalLocalStrengthPveV17;
         public bool experimentalComparison;
+        // Platform credentials and session tokens must only go to an explicit
+        // HTTPS origin; query/fragment and embedded credentials are ambiguous
+        // when the API path is appended.
+        public static bool SecureDouyinApiUrl(string value) => !string.IsNullOrWhiteSpace(value) && value == value.Trim() &&
+            Uri.TryCreate(value, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps &&
+            !string.IsNullOrEmpty(url.Host) && string.IsNullOrEmpty(url.UserInfo) &&
+            string.IsNullOrEmpty(url.Query) && string.IsNullOrEmpty(url.Fragment);
         public bool ComparisonPreview => experimentalComparison && !allowDevLogin && !experimentalFixedPve && !experimentalFixedPveServer && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         // Explicit development-only loopback preview; no platform identity or remote host.
@@ -295,6 +302,7 @@ namespace SnakeClub
             // Offline preview still initializes TTSDK for platform features,
             // but must not request an identity without a configured backend.
             if (string.IsNullOrWhiteSpace(Config.apiUrl)) { done(new ApiReply { error = "当前为离线练习" }); return; }
+            if (!GameConfiguration.SecureDouyinApiUrl(Config.apiUrl)) { done(new ApiReply { error = "账号服务地址不安全，请联系开发者" }); return; }
             int finished = 0;
             void FinishOnce(ApiReply reply)
             {
@@ -326,11 +334,19 @@ namespace SnakeClub
         private IEnumerator Request(string method, string path, ApiRequest body, Action<ApiReply> done)
         {
             if (string.IsNullOrWhiteSpace(Config.apiUrl)) { done(new ApiReply { error = "对战服务尚未配置" }); yield break; }
+#if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
+            if (!GameConfiguration.SecureDouyinApiUrl(Config.apiUrl)) { done(new ApiReply { error = "账号服务地址不安全，请联系开发者" }); yield break; }
+#endif
             long requestGeneration = sessionGeneration.Capture();
             long observation = ++requestSequence;
             string url = Config.apiUrl.TrimEnd('/') + "/api/v3/" + path;
             using (var request = new UnityWebRequest(url, method))
             {
+#if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
+                // Do not forward platform codes or bearer tokens through a
+                // redirect to an unverified destination.
+                request.redirectLimit = 0;
+#endif
                 request.downloadHandler = new DownloadHandlerBuffer();
                 request.SetRequestHeader("X-Snake-Catalog", "2");
                 request.timeout = 10;
