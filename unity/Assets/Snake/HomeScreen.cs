@@ -20,7 +20,7 @@ namespace SnakeClub
         private Text skinPreviewModeText, skinPreviewNotice;
         private bool skinArenaMode;
         public bool ArenaPreview => skinArenaMode;
-        private Text level, coins, notice, primaryText, primaryHint, caveText, soundText;
+        private Text level, coins, notice, primaryText, primaryHint, caveText, caveTileSubtitle, soundText;
         private Text skinName, skinDescription, skinActionText, skinNotice, skinTrialText;
         private Text resultTitle, resultStats, resultHighlight, resultOutcome, resultDetails, resultAdText, settingsSound, settingsEffects, settingsHaptics, settingsMusic, settingsMusicVolume, settingsEffectsVolume, settingsTutorial, settingsView;
         private readonly Image[] skinCards = new Image[SkinCatalog.All.Length];
@@ -107,7 +107,7 @@ namespace SnakeClub
             primaryHint = MakeText("Primary hint", primary.transform, new Rect(0, 81, 856, 42), "今日挑战 · 同图 60 秒", 23, new Color(.83f, 1f, .93f), TextAnchor.MiddleCenter);
 
             Tile("装扮", "角色与皮肤", 80, () => onSkins?.Invoke(), new Color(.30f, .39f, .72f, .94f));
-            Tile("探洞", "离线也有收获", 390, () => onCaves?.Invoke(), new Color(.14f, .50f, .51f, .94f));
+            caveTileSubtitle = Tile("探洞", "派遣后离线探索", 390, () => onCaves?.Invoke(), new Color(.14f, .50f, .51f, .94f));
             Tile("更多", "排行 · 天赋", 700, () => onMore?.Invoke(), new Color(.43f, .33f, .61f, .94f));
 
             Panel("Progress panel", layout, new Rect(95, 1640, 890, 120), new Color(.025f, .10f, .16f, .84f));
@@ -166,16 +166,17 @@ namespace SnakeClub
 
         public void SetState(PlayerProgress profile, Texture character, string message, bool busy, bool connected, bool sound,
             int equipped, int preview, bool referencesEnabled, bool trialAvailable, bool friendChallenge = false,
-            bool reduce = false, bool haptics = false, bool hapticsSupported = false, bool music = true, int musicVolume = 100, int effectsVolume = 100, int friendScore = 0, string friendRules = "", string friendDate = "", bool tutorialHints = true, bool fixedPvePreview = false, bool tutorialReady = false, bool strengthPvePreview = false, bool strengthServerPreview = false, bool offlineCosmeticPreview = false, int viewPreference = 0, bool strengthTrialAvailable = false, int strengthTrialSkin = -1)
+            bool reduce = false, bool haptics = false, bool hapticsSupported = false, bool music = true, int musicVolume = 100, int effectsVolume = 100, int friendScore = 0, string friendRules = "", string friendDate = "", bool tutorialHints = true, bool fixedPvePreview = false, bool tutorialReady = false, bool strengthPvePreview = false, bool strengthServerPreview = false, bool offlineCosmeticPreview = false, int viewPreference = 0, bool strengthTrialAvailable = false, int strengthTrialSkin = -1, bool accountServiceAvailable = true)
         {
             if (canvas == null || profile == null) return;
             reducedEffects = reduce;
             tutorialReady = tutorialReady || profile.tutorialComplete;
-            Set(level, "等级 " + Progression.Level(profile.experience));
-            Set(coins, "金币  " + profile.coins);
+            Set(level, accountServiceAvailable ? "等级 " + Progression.Level(profile.experience) : "试玩模式");
+            Set(coins, accountServiceAvailable ? "金币  " + profile.coins : "不计奖励");
+            Set(caveTileSubtitle, accountServiceAvailable ? "派遣后离线探索" : "试玩暂不开放");
             Set(primaryText, busy ? "正在准备…" : strengthPvePreview ? "开始吞食" : friendChallenge ? (tutorialReady ? "接受好友挑战" : "先完成新手练习") : "开始围猎");
             Set(primaryHint, strengthServerPreview ? "本机成长实验 · 不计奖励和排行" : strengthPvePreview ? "强弱吞食试玩 · 不计奖励和排行" : fixedPvePreview ? "整数规则试玩 · 不计奖励和排行" : !connected ? "离线练习 · 不计排行榜" : !tutorialReady ? (friendChallenge ? "新手练习后可应战好友" : "新手练习 · 学会围猎") : friendChallenge ? friendDate + " · " + friendRules + " · 好友 " + friendScore + " 分" : "今日挑战 · 同图 60 秒");
-            Set(caveText, connected && !profile.ownedSkins.Contains(1) && profile.completedMatches < 2 ?
+            Set(caveText, !accountServiceAvailable ? "离线试玩 · 不计账号奖励" : connected && !profile.ownedSkins.Contains(1) && profile.completedMatches < 2 ?
                 (strengthPvePreview ? "完成 2 场旧版账号对局，免费解锁曜焰  " : "完成 2 场，免费解锁曜焰  ") + profile.completedMatches + "/2" :
                 profile.expedition != null && !profile.expedition.claimed ? "梦游探洞进行中，回来可领取奖励" : "派灵蛇去梦游探洞，离线也有收获");
             Set(notice, SkinVisual.Texture(equipped) == null ? "当前造型素材不可用，已切换备用显示" : message ?? "");
@@ -190,7 +191,8 @@ namespace SnakeClub
             Set(settingsTutorial, tutorialHints ? "新手提示：开" : "新手提示：关");
             Set(settingsView, "强弱试玩视野：" + GrowthView.PreferenceLabel(viewPreference));
             primary.interactable = !busy;
-            if (reconnect.gameObject.activeSelf == connected) reconnect.gameObject.SetActive(!connected);
+            bool showReconnect = accountServiceAvailable && !connected;
+            if (reconnect.gameObject.activeSelf != showReconnect) reconnect.gameObject.SetActive(showReconnect);
             if (portrait.texture != character) portrait.texture = character;
             if (skinPortrait.texture != character) skinPortrait.texture = character;
             if (resultPortrait.texture != character) resultPortrait.texture = character;
@@ -378,11 +380,11 @@ namespace SnakeClub
 
         private static void Set(Text label, string value) { if (label != null && label.text != value) label.text = value; }
 
-        private void Tile(string title, string subtitle, float x, Action action, Color color)
+        private Text Tile(string title, string subtitle, float x, Action action, Color color)
         {
             var button = MakeButton(title, layout, new Rect(x, 1435, 300, 165), color, action);
             MakeText(title + " title", button.transform, new Rect(0, 22, 300, 58), title, 34, Color.white, TextAnchor.MiddleCenter, true);
-            MakeText(title + " subtitle", button.transform, new Rect(0, 88, 300, 42), subtitle, 21, new Color(.84f, .95f, .96f), TextAnchor.MiddleCenter);
+            return MakeText(title + " subtitle", button.transform, new Rect(0, 88, 300, 42), subtitle, 21, new Color(.84f, .95f, .96f), TextAnchor.MiddleCenter);
         }
 
         private static RectTransform NewRect(string name, Transform parent)

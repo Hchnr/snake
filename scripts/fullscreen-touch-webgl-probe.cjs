@@ -85,6 +85,17 @@ async function main() {
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `for (const type of ['touchstart','touchend','touchcancel']) document.addEventListener(type, e => console.log('SNAKE_TOUCH_DOM ' + type + ' ' + [...e.changedTouches].map(t => t.identifier).join(',') + ' ' + [...e.touches].map(t => t.identifier).join(',')), true);` });
   await call('Page.navigate', { url: process.argv[3] });
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HOME'), 'Unity home', 50000);
+  if (process.env.SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT) {
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_HOME 试玩模式 | 不计奖励 | 试玩暂不开放 | 离线试玩 · 不计账号奖励 | reconnect=False')), 'offline-only home');
+    const homeShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT, Buffer.from(homeShot.data, 'base64'));
+    await delay(300); await tap(270, 755);
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_CAVES 试玩版暂不开放探洞 | 可以继续体验吞食对战')), 'offline caves explanation');
+    const caveShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT + '.caves.png', Buffer.from(caveShot.data, 'base64'));
+    console.log('PASS offline home and caves accurately describe unavailable account features');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_CONNECTED_TRIAL === '1') {
     await delay(600); await tap(115, 755); await delay(400);
     let index = events.length; await tap(385, 500);

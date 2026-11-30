@@ -24,6 +24,7 @@ the actual two-bite cue; this is not a human touch or phone test. Set
 SNAKE_TOUCH_BITE_GUARD=1 alongside it to exercise the offline v17 guard.
 Set SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT for a controlled two-attacker hit.
 Set SNAKE_TOUCH_MUSIC_DUCK=1 alongside it to inspect real damage ducking.
+Set SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT to inspect offline account messaging.
 Set SNAKE_TOUCH_STYLE_AUDIT=1 to check label style reuse during IMGUI drawing.
 """
 from functools import partial
@@ -110,6 +111,17 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '        private readonly MusicDucking musicDucking = new MusicDucking();'
         feedback = inject_once(feedback, before, before + '\n        internal float DiagnosticDucking => musicDucking.Gain;')
         feedback_path.write_text(feedback)
+    if os.environ.get('SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT'):
+        home_path = project / 'Assets/Snake/HomeScreen.cs'
+        home = home_path.read_text()
+        before = '            if (reconnect.gameObject.activeSelf != showReconnect) reconnect.gameObject.SetActive(showReconnect);'
+        after = before + '\n            if (!accountServiceAvailable) Debug.Log("SNAKE_TOUCH_OFFLINE_HOME " + level.text + " | " + coins.text + " | " + caveTileSubtitle.text + " | " + caveText.text + " | reconnect=" + reconnect.gameObject.activeSelf);'
+        home_path.write_text(inject_once(home, before, after))
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '                Label(new Rect(150, 650, 780, 170), offline, 35, Color.white, TextAnchor.MiddleCenter, true);'
+        after = '                if (!AccountServiceAvailable && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_CAVES " + offline.Replace("\\n", " | "));\n' + before
+        front_path.write_text(inject_once(front, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):

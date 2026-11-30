@@ -56,6 +56,7 @@ namespace SnakeClub
         // This is a visual-only session preview, never an ownership or stats change.
         private bool OfflineCosmeticPreview => api != null && !api.Connected && !api.Config.allowDevLogin &&
             string.IsNullOrWhiteSpace(api.Config.apiUrl) && string.IsNullOrWhiteSpace(api.Config.serverUrl);
+        private bool AccountServiceAvailable => api != null && !string.IsNullOrWhiteSpace(api.Config.apiUrl);
         private int EffectiveSkin => ReferencePreviewEnabled && SkinCatalog.IsReference(localVisualSkin) ? localVisualSkin :
             OfflineCosmeticPreview && SkinCatalog.IsOwnedSkin(offlineVisualSkin) ? offlineVisualSkin : CurrentProfile.selectedSkin;
         private bool ConnectedStrengthTrialAvailable => api != null && api.Connected && DefaultStrengthMain &&
@@ -190,7 +191,7 @@ namespace SnakeClub
             api.Login(reply =>
             {
                 connecting = false;
-                frontNotice = reply.ok ? "进度已同步" : (reply.httpStatus == 409 || reply.httpStatus == 426) && !string.IsNullOrEmpty(reply.error) ? reply.error : "离线练习 · 进度和排行暂不同步";
+                frontNotice = reply.ok ? "进度已同步" : !AccountServiceAvailable ? "离线试玩 · 不计账号奖励和排行" : (reply.httpStatus == 409 || reply.httpStatus == 426) && !string.IsNullOrEmpty(reply.error) ? reply.error : "离线练习 · 进度和排行暂不同步";
                 localVisualSkin = ReferencePreviewEnabled ? PlayerPrefs.GetInt("snake.v031.previewSkin", SkinCatalog.FirstReferenceIndex) : -1;
                 previewSkin = EffectiveSkin;
                 arenaRenderer.SelectedSkin = previewSkin;
@@ -664,11 +665,11 @@ namespace SnakeClub
         {
             PlayerProgress p = CurrentProfile;
             Panel(new Rect(50, 50, 980, 116), new Color(.025f, .07f, .12f, .84f));
-            Label(new Rect(85, 72, 440, 55), "等级 " + Progression.Level(p.experience) + "   天赋点 " + Progression.AvailablePoints(p), 27, Color.white, TextAnchor.MiddleLeft, true);
-            Label(new Rect(560, 72, 420, 55), "金币  " + p.coins, 29, new Color(1f, .82f, .43f), TextAnchor.MiddleRight, true);
+            Label(new Rect(85, 72, 440, 55), AccountServiceAvailable ? "等级 " + Progression.Level(p.experience) + "   天赋点 " + Progression.AvailablePoints(p) : "试玩模式", 27, Color.white, TextAnchor.MiddleLeft, true);
+            Label(new Rect(560, 72, 420, 55), AccountServiceAvailable ? "金币  " + p.coins : "不计奖励", 29, new Color(1f, .82f, .43f), TextAnchor.MiddleRight, true);
             Label(new Rect(80, 205, 920, 56), "S N A K E   C L U B", 28, new Color(.50f, .96f, .88f), TextAnchor.MiddleCenter, true);
             Label(new Rect(80, 262, 920, 120), "小蛇吃大蛇", 82, Color.white, TextAnchor.MiddleCenter, true);
-            Label(new Rect(100, 382, 880, 55), "围猎对手  ·  梦游探洞  ·  每日争榜", 30, new Color(.76f, .91f, .93f), TextAnchor.MiddleCenter);
+            Label(new Rect(100, 382, 880, 55), AccountServiceAvailable ? "围猎对手  ·  梦游探洞  ·  每日争榜" : "全屏操控  ·  吃掉更弱身体", 30, new Color(.76f, .91f, .93f), TextAnchor.MiddleCenter);
             if (homeAvatar != null && homeAvatar.Texture != null) GUI.DrawTexture(new Rect(260, 465, 560, 540), homeAvatar.Texture, ScaleMode.ScaleToFit, true);
             if (Button(new Rect(120, 1035, 840, 142), busy ? "正在准备…" : "开始吞食试玩", new Color(.08f, .61f, .50f))) StartMain();
             if (Button(new Rect(120, 1205, 840, 130), !string.IsNullOrEmpty(friendDate) && friendDate == api.Date ? "旧版好友挑战  ·  60 秒" : "旧版每日挑战  ·  60 秒", new Color(.20f, .38f, .69f))) RequestDaily();
@@ -677,10 +678,10 @@ namespace SnakeClub
             if (SmallButton(new Rect(550, 1390, 205, 108), "探洞", new Color(.19f, .42f, .47f), 30)) OpenCaves();
             if (SmallButton(new Rect(780, 1390, 205, 108), "排行", new Color(.40f, .32f, .47f), 30)) OpenBoard();
             Panel(new Rect(120, 1560, 840, 156), new Color(.025f, .07f, .12f, .82f));
-            string progress = p.expedition != null && !p.expedition.claimed ? "梦游探洞进行中，回来可领取奖励" : "派遣灵蛇梦游探洞，离线也有收获";
+            string progress = !AccountServiceAvailable ? "离线试玩 · 不计账号奖励" : p.expedition != null && !p.expedition.claimed ? "梦游探洞进行中，回来可领取奖励" : "派遣灵蛇梦游探洞，离线也有收获";
             Label(new Rect(145, 1580, 790, 65), progress, 28, new Color(.85f, .96f, .94f), TextAnchor.MiddleCenter);
             Label(new Rect(145, 1650, 790, 40), frontNotice, 22, new Color(.67f, .84f, .86f), TextAnchor.MiddleCenter);
-            if (!api.Connected && SmallButton(new Rect(90, 1760, 240, 70), "重新连接", new Color(.12f, .35f, .34f), 22)) ConnectProfile();
+            if (AccountServiceAvailable && !api.Connected && SmallButton(new Rect(90, 1760, 240, 70), "重新连接", new Color(.12f, .35f, .34f), 22)) ConnectProfile();
             if (SmallButton(new Rect(790, 1760, 200, 70), feedback.Enabled ? "音效：开" : "音效：关", new Color(.12f, .24f, .31f), 22)) feedback.Enabled = !feedback.Enabled;
         }
 
@@ -804,15 +805,17 @@ namespace SnakeClub
         private void DrawCaves()
         {
             PlayerProgress p = api.Profile ?? practiceProfile;
-            FrontHeader("梦游探洞", "派遣梦境分身，离开游戏后也会继续探索");
+            FrontHeader("梦游探洞", AccountServiceAvailable ? "派遣梦境分身，离开游戏后也会继续探索" : "试玩版暂不开放探洞");
             ExpeditionState expedition = p.expedition;
             if (!api.Connected)
             {
                 Panel(new Rect(100, 570, 880, 390), new Color(.025f, .08f, .14f, .94f));
-                string offline = expedition != null && !expedition.claimed
-                    ? "已有探洞进行中\n联网后同步进度并领取" : "连接账号后可派遣探洞\n对战仍可离线练习";
+                string offline = !AccountServiceAvailable
+                    ? (expedition != null && !expedition.claimed ? "已有探洞记录\n当前试玩版暂不能同步" : "试玩版暂不开放探洞\n可以继续体验吞食对战")
+                    : expedition != null && !expedition.claimed
+                        ? "已有探洞进行中\n联网后同步进度并领取" : "连接账号后可派遣探洞\n对战仍可离线练习";
                 Label(new Rect(150, 650, 780, 170), offline, 35, Color.white, TextAnchor.MiddleCenter, true);
-                if (SmallButton(new Rect(250, 845, 580, 90), "重新连接", new Color(.12f, .51f, .44f), 28)) ConnectProfile();
+                if (AccountServiceAvailable && SmallButton(new Rect(250, 845, 580, 90), "重新连接", new Color(.12f, .51f, .44f), 28)) ConnectProfile();
                 return;
             }
             if (!caveSync.Ready)

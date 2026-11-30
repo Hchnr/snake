@@ -181,6 +181,19 @@ namespace SnakeClub.Tests.Editor
                     foreach (var button in owner.GetComponentsInChildren<Button>(true)) if (button.name == name) return button;
                     throw new Exception("UI button not found: " + name);
                 }
+                var homeFlags = BindingFlags.Instance | BindingFlags.NonPublic;
+                Text HomeText(string name) => (Text)typeof(HomeScreen).GetField(name, homeFlags).GetValue(screen);
+                screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false, accountServiceAvailable: false);
+                Require(HomeText("level").text == "试玩模式" && HomeText("coins").text == "不计奖励" &&
+                    HomeText("caveTileSubtitle").text == "试玩暂不开放" && HomeText("caveText").text == "离线试玩 · 不计账号奖励" &&
+                    !FindButton("Reconnect").gameObject.activeSelf, "offline-only home promised unavailable account progress");
+                screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false, accountServiceAvailable: true);
+                Require(HomeText("level").text.StartsWith("等级 ") && HomeText("coins").text.StartsWith("金币") &&
+                    HomeText("caveTileSubtitle").text == "派遣后离线探索" && FindButton("Reconnect").gameObject.activeSelf,
+                    "configured account service lost its reconnect or normal home state");
+                screen.SetState(new PlayerProgress(), null, "", false, true, true, 0, 4, true, false, accountServiceAvailable: true);
+                Require(!FindButton("Reconnect").gameObject.activeSelf, "connected account showed reconnect");
+                Debug.Log("PASS Unity offline-only home describes unavailable account features accurately");
                 FindButton("Settings view").onClick.Invoke();
                 screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 0, false, false, viewPreference: viewChoice);
                 Require(viewChoice == 1 && Array.Find(owner.GetComponentsInChildren<Text>(true), t => t.name == "Settings view label").text.Contains("较远"),
