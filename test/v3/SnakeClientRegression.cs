@@ -2566,8 +2566,12 @@ namespace SnakeClub.Tests.Editor
                 Field("busy").SetValue(app, false); Call("RetryMatch"); world = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(world.StrengthPreview && world.LocalStrengthAdvantage && world.LocalOpeningFood && world.LocalOpeningEncounter && world.LocalRecoverySupply && world.LocalSafeRecovery && world.LocalAlignedStart && world.LocalCappedStart && world.LocalStableBlocked && world.LocalRecoveryPriority && world.LocalSqueezeEscape && world.LocalMultiBite && world.LocalHeadTieAfterBite && world.LocalOpeningBoost && world.LocalFreeBoost && world.LocalOpeningDefense && world.LocalOpeningFruit && world.FreeBoostRemaining == 160 && world.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules && Field("activeRun").GetValue(app) == null && !(bool)Field("firstRun").GetValue(app) &&
                     world.RenderState().remaining == 90, "retry did not remain in local strength practice");
+                Call("AdvanceFixedPve", 1f);
+                Require(world.Tick == 0 && (bool)waiting.GetValue(app) && world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160,
+                    "ordinary retry consumed the opening before intentional input");
+                Field("hasSteered").SetValue(app, true); Field("direction").SetValue(app, new Point(0, 1));
                 Call("AdvanceFixedPve", .05f);
-                Require(world.Tick == 1, "completed tutorial incorrectly blocked ordinary retry");
+                Require(world.Tick == 1 && world.OpeningSteeringSeen, "ordinary retry did not start on steering");
                 Call("BackToMenu"); Require(!(bool)Field("defaultStrengthPractice").GetValue(app), "main mode leaked after returning home");
                 Field("strengthPracticeTutorialComplete").SetValue(app, false); Call("StartMain");
                 world = (PveFixedWorld)Field("fixedPve").GetValue(app);

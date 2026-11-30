@@ -7,6 +7,7 @@ SNAKE_STRENGTH_OPENING_LEFT=1 to check the capped leftward opening.
 Set SNAKE_STRENGTH_CAPTURE_TIMER=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 inspect an actual five-second timer and count any countdown sound events.
 Set SNAKE_STRENGTH_NORMAL_BEST=1 to check the local record on a normal run.
+Set SNAKE_STRENGTH_NORMAL_WAIT=1 to check first-input waiting on a normal run.
 Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 capture an actual same-step multi-fruit effect without freezing the match.
 Set SNAKE_STRENGTH_CAPTURE_FIRST_BITE=1 and SNAKE_STRENGTH_CAPTURE_DIR to
@@ -169,11 +170,11 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                               os.environ.get('SNAKE_STRENGTH_CAPTURE_FRUIT') == '1' or
                               os.environ.get('SNAKE_STRENGTH_CAPTURE_FADE') == '1')
     if legacy_opening_fixture:
-        before = '''        private bool WaitingForInitialControl => inGame && (defaultStrengthPractice || (api != null && api.Config.StrengthPvePreview)) && firstRun && activeRun == null &&
+        before = '''        private bool WaitingForInitialControl => inGame && (defaultStrengthPractice || (api != null && api.Config.StrengthPvePreview)) && activeRun == null &&
             fixedPve != null && fixedPve.Tick == 0 && !hasSteered && controlActions == 0;'''
         code = inject_once(code, before, '        private bool WaitingForInitialControl => false;')
-        print('Diagnostic run without first-input waiting; normal rounds do not use that gate.' if normal_best else 'Historical diagnostic fixture: first-input waiting bypassed in the temporary build.', flush=True)
-    if normal_best:
+        print('Diagnostic run without first-input waiting for the selected normal-round fixture.' if normal_best else 'Historical diagnostic fixture: first-input waiting bypassed in the temporary build.', flush=True)
+    if normal_best or os.environ.get('SNAKE_STRENGTH_NORMAL_WAIT') == '1':
         before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
         code = inject_once(code, before, '            firstRun = false; // select ordinary rules; do not alter the simulation\n' + before)
     before = '        [NonSerialized] private bool initializedInDomain;'

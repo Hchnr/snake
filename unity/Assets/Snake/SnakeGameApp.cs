@@ -48,9 +48,9 @@ namespace SnakeClub
         private bool paused;
         private bool appFocused = true, appPaused, platformVisible = true;
         private bool SimulationSuspended => paused || appPaused || !appFocused || !platformVisible || adShowing;
-        // The first local practice waits until an intentional gameplay input,
-        // so reading the controls cannot consume the opening protection.
-        private bool WaitingForInitialControl => inGame && (defaultStrengthPractice || (api != null && api.Config.StrengthPvePreview)) && firstRun && activeRun == null &&
+        // Local practice waits for deliberate input on every round, so
+        // restarting cannot consume protection before the player is ready.
+        private bool WaitingForInitialControl => inGame && (defaultStrengthPractice || (api != null && api.Config.StrengthPvePreview)) && activeRun == null &&
             fixedPve != null && fixedPve.Tick == 0 && !hasSteered && controlActions == 0;
         private bool pointerBoost;
         private bool reducedEffects;
