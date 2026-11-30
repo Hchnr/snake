@@ -29,6 +29,7 @@ Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
 Set SNAKE_TOUCH_MULTI_OPENING=1 with SNAKE_GROWTH_CAPTURE_DIR to check growth
 and shrink in the isolated multi-opening scene; growth is injected.
 Set SNAKE_TOUCH_BOUNDARY_SCREENSHOT to capture a fixed position near the rail.
+Set SNAKE_TOUCH_STRENGTH_GLOW_DIR for a frozen, artificial defense comparison.
 Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
 Set SNAKE_TOUCH_RETRY_WAIT=1 alongside it to test waiting after the retry button.
 Set SNAKE_TOUCH_SHARE_LAYOUT=1 alongside it to inspect synthetic share feedback.
@@ -553,6 +554,23 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     front_path.write_text(inject_once(front, before, after))
     renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
     renderer = renderer_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_STRENGTH_GLOW_DIR'):
+        before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
+        renderer = inject_once(renderer, before, '        private float diagnosticGlowStart = -1f;\n        private int diagnosticGlowStage = -1;\n' + before)
+        before = '                var appearance = StrengthBodyVisual ? StrengthAppearance.FromDefense(snake.strengthHeadDefense, snake.strengthTailDefense, snake.strengthEffectFactor)'
+        after = '''                if (StrengthBodyVisual && snake.id == playerId && state.phase == "running")
+                {
+                    ReducedEffects = true;
+                    if (diagnosticGlowStart < 0f) diagnosticGlowStart = Time.realtimeSinceStartup;
+                    int stage = Time.realtimeSinceStartup - diagnosticGlowStart < 4f ? 0 : 1;
+                    snake.strengthHeadDefense = stage == 0 ? 100 : 200;
+                    snake.strengthTailDefense = stage == 0 ? 55 : 110;
+                    snake.strengthEffectFactor = 1000;
+                    if (stage != diagnosticGlowStage)
+                    { diagnosticGlowStage = stage; Debug.Log("SNAKE_TOUCH_GLOW_STAGE " + stage); }
+                }
+''' + before
+        renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
         before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
         renderer = inject_once(renderer, before, '        private bool diagnosticFirstBiteLogged;\n' + before)

@@ -187,6 +187,19 @@ async function main() {
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 0'), 'restore default view');
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (process.env.SNAKE_TOUCH_STRENGTH_GLOW_DIR) {
+    const directory = process.env.SNAKE_TOUCH_STRENGTH_GLOW_DIR;
+    fs.mkdirSync(directory, { recursive: true });
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_GLOW_STAGE 0'), 'controlled neutral appearance');
+    const before = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(directory, 'neutral.png'), Buffer.from(before.data, 'base64'));
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_GLOW_STAGE 1'), 'controlled stronger appearance');
+    await delay(200);
+    const after = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(directory, 'stronger.png'), Buffer.from(after.data, 'base64'));
+    console.log('PASS controlled defense appearance comparison');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_BOUNDARY_SCREENSHOT) {
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_BOUNDARY_FIXTURE'), 'controlled boundary fixture');
     await delay(500);

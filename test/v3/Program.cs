@@ -1291,11 +1291,13 @@ static void StrengthAppearanceCases()
     var stronger = StrengthAppearance.FromDefense(180, 99, 1000);
     var buffed = StrengthAppearance.FromDefense(180, 99, 1120);
     Check(stronger.BodyWidth > neutral.BodyWidth && stronger.HeadScale > neutral.HeadScale, "stronger defense did not increase visual size");
-    Check(Math.Abs(neutral.TailRatio - .55f) < .001f && buffed.Glow > neutral.Glow, "tail taper or temporary glow was not represented");
+    Check(Math.Abs(neutral.TailRatio - .55f) < .001f && neutral.Glow == 0 && stronger.Glow > neutral.Glow &&
+        buffed.Glow > stronger.Glow, "defense and temporary effects did not independently brighten the body");
     var max = StrengthAppearance.FromDefense(int.MaxValue, int.MaxValue, int.MaxValue);
     var missing = StrengthAppearance.FromDefense(0, 0, 0);
     Check(max.BodyWidth <= 1.35f && max.HeadScale <= 1.18f && max.TailRatio <= 1 && max.Glow <= 1 &&
-        missing.BodyWidth == .8f && missing.HeadScale == 1f && missing.Glow == 0, "appearance escaped bounds or invented a buff");
+        missing.BodyWidth == .8f && missing.HeadScale == 1f && missing.Glow == 0 &&
+        StrengthAppearance.FromDefense(100, 55, int.MinValue).Glow == 0, "appearance escaped bounds or invented a buff");
 }
 
 static void OriginalIdleMotionCases()

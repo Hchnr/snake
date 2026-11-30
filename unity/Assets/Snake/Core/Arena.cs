@@ -545,7 +545,11 @@ namespace SnakeClub.Core
             if (head <= 0 || tail < 0) return new StrengthAppearanceValues(.8f, 1f, 1f, 0f);
             float strength = Math.Max(0, Math.Min(1, (head - 100) / 100f));
             float taper = Math.Max(.5f, Math.Min(1f, tail / (float)head));
-            float glow = Math.Max(0, Math.Min(1, (effect - 1000) / 250f));
+            // Base defense contributes a modest brightness cue; temporary
+            // effects retain a separate, bounded contribution. Neither is a
+            // prediction of whether a particular segment can be eaten.
+            float effectGlow = Math.Max(0f, Math.Min(1f, ((long)effect - 1000L) / 250f));
+            float glow = Math.Min(1f, .4f * strength + .6f * effectGlow);
             return new StrengthAppearanceValues(Math.Min(1.35f, .8f + .55f * strength), Math.Min(1.18f, 1f + .18f * strength), taper, glow);
         }
     }
