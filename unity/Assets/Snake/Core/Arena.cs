@@ -1253,6 +1253,12 @@ namespace SnakeClub.Core
         public static float[] Create(bool battle)
         {
             var notes = battle ? BattleNotes : HomeNotes;
+            // Notes repeat for thousands of samples. Calculate their pitches
+            // once rather than calling Pow for every audio sample on the UI thread.
+            var frequencies = new double[notes.Length];
+            var bassFrequencies = new double[Bass.Length];
+            for (int i = 0; i < frequencies.Length; i++) frequencies[i] = 261.625565 * Math.Pow(2, notes[i] / 12.0);
+            for (int i = 0; i < bassFrequencies.Length; i++) bassFrequencies[i] = 261.625565 * Math.Pow(2, Bass[i] / 12.0);
             var samples = new float[SampleRate * Seconds];
             for (int i = 0; i < samples.Length; i++)
             {
@@ -1262,11 +1268,11 @@ namespace SnakeClub.Core
                 // Release each voice before its phase resets at the next note.
                 double noteEnvelope = Math.Min(1, noteTime * 60) * Math.Exp(-noteTime * (battle ? 9 : 11))
                     * Math.Min(1, (.25 - noteTime) * 50);
-                double frequency = 261.625565 * Math.Pow(2, notes[eighth] / 12.0);
+                double frequency = frequencies[eighth];
                 double lead = Math.Sin(2 * Math.PI * frequency * noteTime) + .24 * Math.Sin(4 * Math.PI * frequency * noteTime);
                 int beat = Math.Min(15, (int)(t * 2));
                 double bassTime = t - beat * .5;
-                double bassFrequency = 261.625565 * Math.Pow(2, Bass[beat / 4] / 12.0);
+                double bassFrequency = bassFrequencies[beat / 4];
                 double bass = Math.Sin(2 * Math.PI * bassFrequency * bassTime) * Math.Exp(-bassTime * 5)
                     * Math.Min(1, (.5 - bassTime) * 50);
                 double boundary = Math.Min(1, Math.Min(t * 40, (Seconds - t) * 40));
