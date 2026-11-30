@@ -2814,6 +2814,10 @@ namespace SnakeClub.Tests.Editor
                 fighters[1].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
                 Require(!ring.enabled, "guidance highlighted a protected opponent");
                 Require(renderer.FirstBiteTarget(state) == "", "protected target retained a misleading owner label");
+                fighters[1].shieldTicks = 0; fighters[1].alive = false; renderer.Draw(world.RenderState(), "you");
+                Require(!ring.enabled && renderer.FirstBiteTarget(state) == "", "guidance retained an eliminated opponent");
+                fighters[1].alive = true; renderer.Draw(world.RenderState(), "you");
+                Require(ring.enabled && renderer.FirstBiteTarget(state) == "bot-1", "guidance failed to return when a valid target reappeared");
                 fighters[1].shieldTicks = 0; fighters[0].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
                 Require(!ring.enabled, "guidance appeared while the player was protected");
                 fighters[0].shieldTicks = 0; state = world.RenderState();
