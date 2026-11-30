@@ -2912,6 +2912,28 @@ namespace SnakeClub.Tests.Editor
                 Require((int)selected.GetValue(renderer) == a, "guide flickered when similar targets exchanged distance order");
                 target.segments[a] = new Point(11f, 0); renderer.Draw(state, "you");
                 Require((int)selected.GetValue(renderer) == b, "guide retained an out-of-range segment");
+                var screenCheck = typeof(ArenaRenderer).GetMethod("FirstBitePointOnScreen", BindingFlags.Static | BindingFlags.NonPublic);
+                bool OnScreen(Vector3 p, Rect safe) => (bool)screenCheck.Invoke(null, new object[] { p, safe, 200f, 400f });
+                var inset = new Rect(10, 20, 180, 350);
+                Require(OnScreen(new Vector3(20, 30, 1), inset) && !OnScreen(new Vector3(5, 30, 1), inset) &&
+                    !OnScreen(new Vector3(20, 30, -1), inset) && !OnScreen(new Vector3(float.NaN, 30, 1), inset) &&
+                    OnScreen(new Vector3(5, 5, 1), new Rect()), "first-bite safe-area projection failed");
+                if (Screen.width > 0 && Screen.height > 0)
+                {
+                    var view = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
+                    var oldPosition = view.transform.position; float oldSize = view.orthographicSize;
+                    renderer.MotionPaused = true;
+                    view.orthographicSize = 1f; view.transform.position = new Vector3(4.5f, oldPosition.y, oldPosition.z);
+                    target.segments[a] = new Point(-3f, 0); target.segments[b] = new Point(4.5f, 0);
+                    renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                    renderer.GuideFirstBite = true; renderer.Draw(state, "you");
+                    Require(ring.enabled && (int)selected.GetValue(renderer) == b, "guide chose an offscreen segment over a visible one");
+                    target.segments[b] = new Point(-4f, 0); renderer.Draw(state, "you");
+                    Require(!ring.enabled && renderer.FirstBiteTarget(state) == "", "offscreen-only target retained nearby guide");
+                    view.orthographicSize = oldSize; view.transform.position = oldPosition; renderer.MotionPaused = false;
+                    target.segments[a] = new Point(11f, 0); target.segments[b] = new Point(4f, 0); renderer.Draw(state, "you");
+                    Require(ring.enabled && (int)selected.GetValue(renderer) == b, "guide did not return when a target became visible");
+                }
                 fighters[1].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
                 Require(!ring.enabled, "guidance highlighted a protected opponent");
                 Require(renderer.FirstBiteTarget(state) == "", "protected target retained a misleading owner label");

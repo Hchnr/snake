@@ -112,6 +112,15 @@ namespace SnakeClub
         private string firstBiteId = "";
         private int firstBiteSegment = -1;
         public string FirstBiteTarget(ArenaState world) => GuideFirstBite && ReferenceEquals(firstBiteWorld, world) ? firstBiteId : "";
+        internal static bool FirstBitePointOnScreen(Vector3 pixel, Rect safe, float width, float height)
+        {
+            if (float.IsNaN(pixel.x) || float.IsNaN(pixel.y) || float.IsNaN(pixel.z) ||
+                float.IsInfinity(pixel.x) || float.IsInfinity(pixel.y) || float.IsInfinity(pixel.z) ||
+                pixel.z <= 0 || float.IsNaN(width) || float.IsNaN(height) || float.IsInfinity(width) || float.IsInfinity(height) ||
+                width <= 0 || height <= 0 || pixel.x < 0 || pixel.y < 0 || pixel.x >= width || pixel.y >= height) return false;
+            if (safe.width <= 0 || safe.height <= 0) safe = new Rect(0, 0, width, height);
+            return safe.Contains(new Vector2(pixel.x, pixel.y));
+        }
         private int seenStrengthFruitTick = -1;
         private float strengthFruitStarted = -10f;
         private Point strengthFruitPoint;
@@ -538,6 +547,8 @@ namespace SnakeClub
             string guideId = ""; int guideSegment = -1;
             float previousGuideDistance = 100f; Vector3 previousGuidePoint = default;
             bool guideFound = false, previousGuideFound = false;
+            Rect guideSafeArea = findFirstBite ? Screen.safeArea : default;
+            float guideScreenWidth = findFirstBite ? Screen.width : 0f, guideScreenHeight = findFirstBite ? Screen.height : 0f;
             if (!StrengthBodyVisual) strengthCameraSource = null;
             if (focus != null && focus.segments.Count > 0)
             {
@@ -653,9 +664,11 @@ namespace SnakeClub
                             float distance = dx * dx + dy * dy;
                             // Keep the target cue outside the player's own
                             // collision marker and sprite at close contact.
-                            if (distance >= 4f && distance < 100f)
+                            bool previous = snake.id == firstBiteId && i == firstBiteSegment;
+                            if (distance >= 4f && distance < 100f && (previous || distance < guideDistance) &&
+                                FirstBitePointOnScreen(view.WorldToScreenPoint(point + Vector3.up * .04f), guideSafeArea, guideScreenWidth, guideScreenHeight))
                             {
-                                if (snake.id == firstBiteId && i == firstBiteSegment)
+                                if (previous)
                                 { previousGuideDistance = distance; previousGuidePoint = point; previousGuideFound = true; }
                                 if (distance < guideDistance)
                                 { guideDistance = distance; guidePoint = point; guideId = snake.id; guideSegment = i; guideFound = true; }
