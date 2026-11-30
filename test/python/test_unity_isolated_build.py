@@ -10,6 +10,15 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+class RepositoryConfigurationTests(unittest.TestCase):
+    def test_checked_in_player_configuration_is_offline(self):
+        config = json.loads((ROOT / 'unity/Assets/Resources/GameConfig.json').read_text())
+        self.assertEqual(config.get('serverUrl'), '')
+        self.assertEqual(config.get('apiUrl'), '')
+        self.assertFalse(config.get('allowDevLogin'))
+        self.assertFalse(config.get('allowReferenceSkinPreview'))
+
+
 class IsolatedBuildTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

@@ -119,7 +119,7 @@ WebGL 指纹和客户端回放检查需要 Chrome，可用 `SNAKE_CHROME` 指定
 
 新完成的 v16 回执在原有 `s1` 终局摘要外增加 `s2` 研发摘要，纳入已有内部回放向量中的随机状态、AI 计时、命中冷却等数据；客户端要求两者均一致。已完成的旧 v16 回执仍原样返回，缺少 `s2` 时客户端明确提示缺少扩展校验。`s2` 仍是非加密终局摘要，不能证明整个过程或所有隐藏字段一致，也不提供防作弊保证。
 
-本地开发服务默认监听 `127.0.0.1:2567`。当前客户端的 API 配置使用 `2568`，以便和旧版房间服务并行运行。单机练习不需要启动它；正式账号进度、排行和探洞需要服务：
+本地开发服务默认监听 `127.0.0.1:2567`。仓库中的客户端配置默认离线，关闭开发登录和参考素材预览；单机练习不需要启动服务。联调账号功能时，可在隔离工程中将 `apiUrl` 设为 `http://127.0.0.1:2568`、将 `allowDevLogin` 设为 `true`，并启动本机开发服务。仅调试旧版房间时才将 `serverUrl` 显式设为 `ws://127.0.0.1:2567/ws`。不要将这些本机配置用于抖音玩家构建。正式账号进度、排行和探洞需要服务：
 
 ```sh
 # 仅供本机开发，启用回环地址上的设备登录
@@ -160,7 +160,7 @@ python3 scripts/backup-sqlite.py /secure/backups/game-2026-11-17.sqlite /safe/re
 
 新客户端使用 `X-Snake-Catalog: 2` 声明可读取新版角色目录。未声明的旧客户端仍可使用旧存档；账号拥有或装备新版角色时，服务端返回 426 而不返回旧客户端无法识别的角色编号。旧客户端可能只显示通用离线提示，正式部署仍需配套更新引导；该标记是兼容性声明，不是身份或权限验证。
 
-客户端 API 地址与开发登录开关位于 `unity/Assets/Resources/GameConfig.json`；默认地址只适用于同一台电脑。公开服务需要配置手机可访问的 HTTPS 地址、抖音域名白名单和平台身份鉴权。抖音 `AppID`、`AppSecret` 只通过服务端环境变量 `SNAKE_DOUYIN_APPID` 与 `SNAKE_DOUYIN_SECRET` 提供，**不要提交密钥或写进客户端**。`SNAKE_DEV_ADS=1` 仅供显式本地开发模拟，不能用于生产发奖。
+客户端 API 地址与开发登录开关位于 `unity/Assets/Resources/GameConfig.json`；仓库默认不连接服务。公开服务需要配置手机可访问的 HTTPS 地址、抖音域名白名单和平台身份鉴权。抖音 `AppID`、`AppSecret` 只通过服务端环境变量 `SNAKE_DOUYIN_APPID` 与 `SNAKE_DOUYIN_SECRET` 提供，**不要提交密钥或写进客户端**。`SNAKE_DEV_ADS=1` 仅供显式本地开发模拟，不能用于生产发奖。
 
 服务端按抖音 [code2Session 文档](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/game-engine/rd-to-SCgame/server/log-in/code-2-session)处理通用错误和可选详细 `errcode`：凭证无效返回 401，配置或平台异常返回 503，矛盾或格式错误的成功响应不会登录。此行为已用模拟响应测试；真实抖音登录和部署环境仍需验证。
 
