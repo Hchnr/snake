@@ -16,13 +16,18 @@ class PreviewScriptTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         scripts = self.root / 'scripts'
         scripts.mkdir()
-        for name in ('build-douyin-preview.py', 'preview_manifest.py', 'unity_defines.py', 'DouyinPreviewBuild.cs'):
+        for name in ('build-douyin-preview.py', 'preview_manifest.py', 'unity_defines.py', 'stage_music_candidate.py', 'DouyinPreviewBuild.cs'):
             shutil.copy2(ROOT / 'scripts' / name, scripts / name)
         unity = self.root / 'unity'
         for folder in ('Assets/Resources', 'Assets/Snake/Editor', 'Assets/Editor/ReferenceSkins',
                        'Assets/Plugins/ByteGame/com.bytedance.starksdk', 'Packages', 'ProjectSettings'):
             (unity / folder).mkdir(parents=True, exist_ok=True)
         (unity / 'Assets/Editor/ReferenceSkins/wenda.png').write_bytes(b'local reference fixture')
+        music = unity / 'Assets/Resources/Music'; music.mkdir()
+        (music / 'Battle.wav').write_bytes(b'original')
+        (music / 'Battle.wav.meta').write_text('guid: existing')
+        candidate = self.root / 'docs/audio-candidates'; candidate.mkdir(parents=True)
+        (candidate / 'flowerbed-fields-loop-26s.ogg').write_bytes(b'candidate')
         (unity / 'Assets/Plugins/ByteGame/com.bytedance.starksdk/package.json').write_text('{}')
         (unity / 'Assets/Resources/GameConfig.json').write_text(json.dumps({
             'serverUrl': 'ws://localhost', 'apiUrl': 'http://localhost',
@@ -44,6 +49,8 @@ capture.write_text(json.dumps({
     'referencePresent': (project / 'Assets/Editor/ReferenceSkins/wenda.png').exists(),
     'referenceOptIn': os.environ['SNAKE_DOUYIN_REFERENCE_PREVIEW'],
     'noGraphics': '-nographics' in sys.argv,
+    'candidateMusic': (project / 'Assets/Resources/Music/Battle.ogg').is_file(),
+    'originalMusic': (project / 'Assets/Resources/Music/Battle.wav').is_file(),
     'guard': '#error Douyin preview' in (project / 'Assets/Snake/Editor/DouyinPreviewBuild.cs').read_text()
 }))
 artifact = pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_OUTPUT']) / 'tt-minigame'
@@ -81,11 +88,13 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
     def tearDown(self):
         self.temp.cleanup()
 
-    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False):
+    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False, candidate_music=False):
         capture = self.root / 'capture.json'
         output = self.root / ('internal' if include_reference else 'normal')
         command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
                    '--appid', 'test-appid', '--output', str(output)]
+        if candidate_music:
+            command.append('--candidate-battle-music')
         if include_reference:
             command.append('--include-reference-skins')
         if fixed_pve:
@@ -141,6 +150,21 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         changed = json.loads((output / 'snake-preview-build.json').read_text())
         self.assertNotEqual(manifest['staged_project_sha256'], changed['staged_project_sha256'])
         self.assertEqual(manifest['exported_project_sha256'], changed['exported_project_sha256'])
+
+    def test_candidate_music_is_opt_in_and_recorded(self):
+        baseline = self.build()
+        self.assertTrue(baseline['originalMusic'])
+        self.assertFalse(baseline['candidateMusic'])
+        first = json.loads((self.root / 'normal/snake-preview-build.json').read_text())
+        self.assertIsNone(first['battle_music_candidate'])
+        (self.root / 'normal').rename(self.root / 'baseline')
+        candidate = self.build(candidate_music=True)
+        self.assertFalse(candidate['originalMusic'])
+        self.assertTrue(candidate['candidateMusic'])
+        second = json.loads((self.root / 'normal/snake-preview-build.json').read_text())
+        self.assertEqual(second['battle_music_candidate'], 'flowerbed-fields-loop-26s')
+        self.assertNotEqual(first['staged_project_sha256'], second['staged_project_sha256'])
+        self.assertEqual((self.root / 'unity/Assets/Resources/Music/Battle.wav').read_bytes(), b'original')
 
     def test_fixed_pve_preview_is_explicit_and_offline(self):
         result = self.build(fixed_pve=True)
