@@ -19,8 +19,11 @@ parser.add_argument('--fixed-pve-preview', action='store_true', help='enable exp
 parser.add_argument('--strength-pve-preview', action='store_true', help='enable experimental strength body-eating in offline practice')
 parser.add_argument('--fixed-pve-local-api', help='enable local fixed PvE verification against http://127.0.0.1:PORT')
 parser.add_argument('--local-strength-pve-api', help='enable local v13 strength verification against http://127.0.0.1:PORT')
+parser.add_argument('--local-strength-pve-v16', action='store_true', help='use the v16 local verifier with --local-strength-pve-api')
 parser.add_argument('--no-graphics', action='store_true', help='run the build with Unity -nographics (availability depends on build target)')
 args = parser.parse_args()
+if args.local_strength_pve_v16 and not args.local_strength_pve_api:
+    parser.error('--local-strength-pve-v16 requires --local-strength-pve-api')
 if args.local_strength_pve_api and (not args.offline_practice or args.comparison_preview or args.fixed_pve_preview or args.strength_pve_preview or args.fixed_pve_local_api):
     parser.error('--local-strength-pve-api requires --offline-practice and cannot be combined with another preview or verifier')
 if args.strength_pve_preview and (not args.offline_practice or args.comparison_preview or args.fixed_pve_local_api):
@@ -67,8 +70,10 @@ with tempfile.TemporaryDirectory(prefix='snake-unity-build-') as directory:
         config['experimentalComparison'] = args.comparison_preview
         config['experimentalStrengthPveServer'] = False
         config['experimentalLocalStrengthPveServer'] = False
+        config['experimentalLocalStrengthPveV16'] = False
         if args.local_strength_pve_api:
-            config.update(apiUrl=args.local_strength_pve_api, allowDevLogin=True, experimentalLocalStrengthPveServer=True)
+            config.update(apiUrl=args.local_strength_pve_api, allowDevLogin=True, experimentalLocalStrengthPveServer=True,
+                          experimentalLocalStrengthPveV16=args.local_strength_pve_v16)
         if args.fixed_pve_local_api:
             config.update(apiUrl=args.fixed_pve_local_api, allowDevLogin=True, experimentalFixedPveServer=True)
         else:

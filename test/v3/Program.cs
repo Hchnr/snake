@@ -21,14 +21,16 @@ if ((args.Length == 3 && args[0] == "strength-replay") || (args.Length == 4 && a
 }
 
 // Deterministic development fixture matching v13's recorded steering semantics.
-if (args.Length == 3 && args[0] == "strength-local-v13-replay")
+if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "strength-local-v16-replay"))
 {
     int seed = int.Parse(args[1]); bool first = args[2] == "1";
+    bool v16 = args[0] == "strength-local-v16-replay";
     var world = new PveFixedWorld(seed, first, null, strengthPreview: true,
         localAdvantage: true, localOpeningFood: true, localOpeningEncounter: true,
         localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
         localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true,
-        localSqueezeEscape: true, localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true);
+        localSqueezeEscape: true, localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true,
+        localFreeBoost: v16, localOpeningDefense: v16, localOpeningFruit: v16);
     var inputs = new List<byte>();
     while (!world.Finished)
     {

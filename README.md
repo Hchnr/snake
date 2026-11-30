@@ -115,6 +115,8 @@ WebGL 指纹和客户端回放检查需要 Chrome，可用 `SNAKE_CHROME` 指定
 
 另一个独立的 v13 默认试玩服务端研发接口仅在非生产环境且显式设置 `SNAKE_LOCAL_STRENGTH_EVAL=1` 时注册：`POST /api/v3/internal/local-strength-pve/start` 签发随机种子、规则版本、由服务端账号教学状态确定的首局快照及凭证，`POST /api/v3/internal/local-strength-pve/verify` 验证完整输入和最低对局时长并返回零奖励回执。新凭证绑定模式、种子、起止时间和首局快照；同一完成回执可幂等重试。接口不更新账号成长、排行或奖励；其首局状态由服务端决定，不等同于默认离线试玩在本机保存的首局状态。连接的直接对端还必须是回环地址，但这不能防止公开反向代理把外部请求转到本机；不得将实验路径经未隔离的代理暴露。本机验证客户端可用 `python3 scripts/build-unity-isolated.py webgl --offline-practice --no-graphics --local-strength-pve-api http://127.0.0.1:2568 --output /tmp/snake-local-strength-preview` 构建，其他模式不可同时启用；TTSDK 玩家构建强制关闭该实验。服务端回归由 `sh scripts/test-v3.sh` 执行；完整无头触摸联调可运行上面的 `--local-v13` 命令。该接口只用于研发：状态摘要为非加密诊断指纹，不能证明输入来自真人或防作弊；真实抖音设备、正式奖励和公开部署均未验证。
 
+同一研发开关另启用版本隔离的 `/api/v3/internal/local-strength-pve/v16/start` 和 `/verify`，用于与默认离线试玩的 v16 规则对照；v13 和 v16 不能交叉验证，旧端点保留 v13。隔离构建在上述命令上额外加 `--local-strength-pve-v16`，完整本机无头联调使用 `python3 scripts/test-strength-pve-client-e2e.py --local-v16`。v16 同样只允许非生产环境的回环连接，不发奖励、不更新成长或排行，也不能经公开反向代理暴露。其首局快照由服务端账号状态决定；这不代表与本机离线教学状态同步，也不意味着正式服务或抖音设备已经验证。
+
 本地开发服务默认监听 `127.0.0.1:2567`。当前客户端的 API 配置使用 `2568`，以便和旧版房间服务并行运行。单机练习不需要启动它；正式账号进度、排行和探洞需要服务：
 
 ```sh

@@ -92,11 +92,27 @@ pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
         self.assertEqual(data['config']['serverUrl'], '')
         self.assertTrue(data['config']['allowDevLogin'])
         self.assertTrue(data['config']['experimentalLocalStrengthPveServer'])
+        self.assertFalse(data['config']['experimentalLocalStrengthPveV16'])
         for key in ('experimentalFixedPve', 'experimentalStrengthPve', 'experimentalFixedPveServer', 'experimentalStrengthPveServer', 'experimentalComparison'):
             self.assertFalse(data['config'][key], key)
         self.assertFalse(data['reference'])
         self.assertIn('-nographics', data['args'])
         self.assertEqual(json.loads(self.config.read_text())['apiUrl'], 'http://local')
+
+    def test_local_v16_requires_verifier_and_sets_only_copied_config(self):
+        base = [sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl', '--output', str(self.root / 'out')]
+        invalid = subprocess.run(base + ['--offline-practice', '--local-strength-pve-v16'], capture_output=True, text=True)
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn('requires --local-strength-pve-api', invalid.stderr)
+        capture = self.root / 'capture-v16.json'
+        env = {**os.environ, 'UNITY_EDITOR': str(self.editor), 'SNAKE_TEST_CAPTURE': str(capture)}
+        result = subprocess.run(base + ['--offline-practice', '--local-strength-pve-api', 'http://127.0.0.1:2568',
+                                        '--local-strength-pve-v16'], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = json.loads(capture.read_text())['config']
+        self.assertTrue(config['experimentalLocalStrengthPveServer'])
+        self.assertTrue(config['experimentalLocalStrengthPveV16'])
+        self.assertNotIn('experimentalLocalStrengthPveV16', json.loads(self.config.read_text()))
 
 
 if __name__ == '__main__':

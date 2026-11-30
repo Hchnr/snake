@@ -2401,6 +2401,9 @@ namespace SnakeClub.Tests.Editor
             Require(startCheck != null && receiptCheck != null, "missing local v13 validation helpers");
             bool ValidStart(ApiReply value) => (bool)startCheck.Invoke(null, new object[] { value });
             bool ValidReceipt(ApiReply value, PveFixedWorld valueWorld) => (bool)receiptCheck.Invoke(null, new object[] { value, valueWorld });
+            var v16StartCheck = typeof(SnakeGameApp).GetMethod("ValidLocalStrengthV16Start", BindingFlags.Static | BindingFlags.NonPublic);
+            var v16ReceiptCheck = typeof(SnakeGameApp).GetMethod("LocalStrengthV16ReceiptMatches", BindingFlags.Static | BindingFlags.NonPublic);
+            Require(v16StartCheck != null && v16ReceiptCheck != null, "missing local v16 validation helpers");
             var parsed = JsonUtility.FromJson<ApiReply>("{\"ok\":true,\"runId\":\"run\",\"token\":\"token\",\"mode\":\"strength-local-eval\",\"rules\":\"strength-local-advantage-13\",\"seed\":73,\"localStrengthStartConfig\":{\"version\":\"local-strength-eval-setup-1\",\"firstRun\":true,\"firstRunCode\":1}}");
             Require(ValidStart(parsed), "valid v13 start reply rejected");
             var invalid = JsonUtility.FromJson<ApiReply>("{\"ok\":true,\"runId\":\"run\",\"token\":\"token\",\"mode\":\"strength-local-eval\",\"rules\":\"strength-local-advantage-13\",\"localStrengthStartConfig\":{\"version\":\"local-strength-eval-setup-1\",\"firstRun\":true}}");
@@ -2451,6 +2454,24 @@ namespace SnakeClub.Tests.Editor
                 Require(!((bool)Field("firstRun").GetValue(app)) && normalWorld.LocalOpeningBoost &&
                     normalWorld.Fighters[0].shieldTicks == 60 && normalWorld.RenderState().remaining == 90,
                     "server returning-player snapshot did not control the v13 world");
+                Call("BackToMenu");
+                var v16 = JsonUtility.FromJson<ApiReply>("{\"ok\":true,\"runId\":\"v16\",\"token\":\"token\",\"mode\":\"strength-local-eval\",\"rules\":\"strength-local-advantage-16\",\"seed\":73,\"localStrengthStartConfig\":{\"version\":\"local-strength-eval-setup-1\",\"firstRun\":true,\"firstRunCode\":1}}");
+                v16.startConfig = null; // The local strength endpoint does not supply a PvE start snapshot.
+                Require((bool)v16StartCheck.Invoke(null, new object[] { v16 }) && !ValidStart(v16), "v16 start was not isolated from v13");
+                ((PlayerProgress)Field("practiceProfile").GetValue(app)).selectedSkin = 1;
+                Call("BeginFixedPveWithRun", v16);
+                var v16World = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(v16World.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules && v16World.LocalFreeBoost &&
+                    v16World.LocalOpeningDefense && v16World.LocalOpeningFruit && renderer.SelectedSkin == 1,
+                    "v16 start did not preserve the rules or selected visual skin");
+                while (!v16World.Finished) v16World.Step(0, false, false);
+                var v16Receipt = new ApiReply { ok = true, verified = true, experimental = true, rules = v16World.RulesVersion,
+                    rewards = 0, ticks = v16World.Tick, winner = v16World.Winner, kills = v16World.Fighters[0].kills,
+                    length = v16World.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(v16World) };
+                Require((bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }) && !ValidReceipt(v16Receipt, v16World),
+                    "v16 receipt was not isolated from v13");
+                v16Receipt.rewards = 1;
+                Require(!(bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }), "reward-bearing v16 receipt accepted");
                 Call("BackToMenu"); Call("RequestPve");
                 var fallback = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(fallback != null && fallback.LocalOpeningBoost && Field("activeRun").GetValue(app) == null &&

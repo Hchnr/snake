@@ -199,10 +199,22 @@ namespace SnakeClub
             !string.IsNullOrEmpty(reply.runId) && !string.IsNullOrEmpty(reply.token) &&
             reply.localStrengthStartConfig != null && reply.localStrengthStartConfig.Supported;
 
+        internal static bool ValidLocalStrengthV16Start(ApiReply reply) => reply != null && reply.ok &&
+            reply.mode == "strength-local-eval" && reply.rules == PveFixedRecording.LocalStrengthOpeningFruitRules &&
+            !string.IsNullOrEmpty(reply.runId) && !string.IsNullOrEmpty(reply.token) &&
+            reply.localStrengthStartConfig != null && reply.localStrengthStartConfig.Supported;
+
         internal static bool LocalStrengthReceiptMatches(ApiReply reply, PveFixedWorld world) =>
             reply != null && world != null && world.LocalOpeningBoost && reply.ok && reply.verified && reply.experimental &&
             reply.rules == PveFixedRecording.LocalStrengthOpeningBoostRules && reply.rewards == 0 && reply.ticks == world.Tick &&
             reply.winner == world.Winner && reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
+            StrengthStateDigest.Matches(world, reply.stateDigest);
+
+        internal static bool LocalStrengthV16ReceiptMatches(ApiReply reply, PveFixedWorld world) =>
+            reply != null && world != null && world.LocalOpeningFruit && reply.ok && reply.verified && reply.experimental &&
+            reply.rules == PveFixedRecording.LocalStrengthOpeningFruitRules && world.RulesVersion == reply.rules &&
+            reply.rewards == 0 && reply.ticks == world.Tick && reply.winner == world.Winner &&
+            reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
             StrengthStateDigest.Matches(world, reply.stateDigest);
 
         private void RequestPve()
@@ -213,10 +225,11 @@ namespace SnakeClub
             {
                 if (!api.Connected) { BeginFixedPve(); resultNote = "本机验证服务未连接 · 离线试玩，不计奖励"; return; }
                 busy = true;
-                api.Post("internal/local-strength-pve/start", new ApiRequest(), reply =>
+                bool localV16 = api.Config.LocalStrengthPveV16ServerPreview;
+                api.Post(localV16 ? "internal/local-strength-pve/v16/start" : "internal/local-strength-pve/start", new ApiRequest(), reply =>
                 {
                     busy = false;
-                    if (ValidLocalStrengthStart(reply)) BeginFixedPveWithRun(reply);
+                    if (localV16 ? ValidLocalStrengthV16Start(reply) : ValidLocalStrengthStart(reply)) BeginFixedPveWithRun(reply);
                     else { BeginFixedPve(); resultNote = "本机实验开局不可用 · 离线试玩，不计奖励"; }
                 });
                 return;
@@ -412,11 +425,12 @@ namespace SnakeClub
             { resultNote = world != null && world.StrengthPreview ? "强弱吞食试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行"; return; }
             string player = activePlayerId;
             resultNote = "正在验证本机回放 · 不计奖励或排行";
-            api.Post(localStrength ? "internal/local-strength-pve/verify" : strength ? "internal/strength-pve/verify" : "internal/fixed-pve/verify", new ApiRequest { runId = run.runId, token = run.token,
+            bool localV16 = localStrength && world.LocalOpeningFruit;
+            api.Post(localV16 ? "internal/local-strength-pve/v16/verify" : localStrength ? "internal/local-strength-pve/verify" : strength ? "internal/strength-pve/verify" : "internal/fixed-pve/verify", new ApiRequest { runId = run.runId, token = run.token,
                 inputs = Convert.ToBase64String(runInputs.ToArray()) }, reply =>
             {
                 if (fixedPve != world || activeRun != run || activePlayerId != player || !api.Connected || api.Profile.playerId != player) return;
-                bool matches = localStrength ? LocalStrengthReceiptMatches(reply, world) : reply.ok && reply.verified && reply.experimental && reply.rules == (strength ? PveFixedRecording.ExperimentalStrengthRules : PveFixedRecording.ExperimentalRules) &&
+                bool matches = localV16 ? LocalStrengthV16ReceiptMatches(reply, world) : localStrength ? LocalStrengthReceiptMatches(reply, world) : reply.ok && reply.verified && reply.experimental && reply.rules == (strength ? PveFixedRecording.ExperimentalStrengthRules : PveFixedRecording.ExperimentalRules) &&
                     reply.rewards == 0 && reply.ticks == world.Tick && reply.winner == world.Winner &&
                     reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
                     (strength ? StrengthStateDigest.Matches(world, reply.stateDigest) : reply.eventPoints == world.Fighters[0].eventPoints);
