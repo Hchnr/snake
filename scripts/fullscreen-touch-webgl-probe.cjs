@@ -216,6 +216,16 @@ async function main() {
     console.log('PASS artificial no-bite result shows coaching and practice status');
     return;
   }
+  if (process.env.SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT) {
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_LOCAL_BEST 强弱吞食试玩 · 不计账号奖励或排行 | 本机普通局最高吞食 7 节 stored=7'), 'local best result');
+    await delay(300);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS controlled local best result persisted and displayed');
+    return;
+  }
   // First-time practice intentionally waits for real gameplay input. Start
   // at the physical corner, including any margin outside the centered UI.
   await drag('first-input physical top-left', (8 - viewportLeft) / viewportScale,

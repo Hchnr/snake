@@ -457,7 +457,12 @@ namespace SnakeClub
             bool strength = localStrength || (world != null && world.StrengthPreview && run != null && run.mode == "strength-eval" && api.Config.StrengthPveServerPreview);
             bool fixedEval = world != null && !world.StrengthPreview && run != null && run.mode == "fixed-eval" && api.Config.FixedPveServerPreview;
             if ((!strength && !fixedEval) || !api.Connected || api.Profile.playerId != activePlayerId)
-            { resultNote = world != null && world.StrengthPreview ? "强弱吞食试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行"; return; }
+            {
+                resultNote = world != null && world.StrengthPreview ? "强弱吞食试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
+                string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null);
+                if (!string.IsNullOrEmpty(personalBest)) resultNote += "\n" + personalBest;
+                return;
+            }
             string player = activePlayerId;
             resultNote = "正在验证本机回放 · 不计奖励或排行";
             bool localV17 = localStrength && world.LocalBiteGuard;
@@ -476,6 +481,25 @@ namespace SnakeClub
                     "回执缺少状态校验 · 不计奖励或排行" : reply.ok ?
                     "本机回放结果不一致 · 不计奖励或排行" : "本机回放未验证 · 不计奖励或排行";
             });
+        }
+
+        // Device-local, non-reward record. Compare only ordinary completed
+        // offline runs with the same rules; never change account progression.
+        private static string SaveStrengthPracticeBest(PveFixedWorld world, bool first, int actions, bool offline)
+        {
+            if (!offline || first || actions <= 0 || world == null || !world.Finished || world.PlayerSegmentsEaten < 0) return "";
+            string key = world.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules ? "snake.v3.bestBites.v16" :
+                world.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules ? "snake.v3.bestBites.v17" : "";
+            if (string.IsNullOrEmpty(key)) return "";
+            try
+            {
+                int previous = Mathf.Max(0, PlayerPrefs.GetInt(key, 0));
+                int best = Mathf.Max(previous, world.PlayerSegmentsEaten);
+                if (best == 0) return "";
+                if (best > previous) { PlayerPrefs.SetInt(key, best); PlayerPrefs.Save(); }
+                return "本机普通局最高吞食 " + best + " 节";
+            }
+            catch (Exception) { return ""; }
         }
 
         // Never replace unreadable settlement data with an empty queue. A damaged

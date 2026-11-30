@@ -20,6 +20,7 @@ of an active loop buff and a visible energy pickup.
 Set SNAKE_TOUCH_TIMER_SCREENSHOT to inspect a display-only five-second timer.
 Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
+Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
 the actual two-bite cue; this is not a human touch or phone test. Set
 SNAKE_TOUCH_BITE_GUARD=1 alongside it to exercise the offline v17 guard.
@@ -224,6 +225,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // disposable result fixture\n' + before)
+        before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+        code = inject_once(code, before, before + '\n            if (controlActions == 0) return; // wait for an actual drag')
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
@@ -342,6 +348,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                     typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
                 }
                 runInputs.Add(heading);''')
+    if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 2)
+                {
+                    typeof(PveFixedWorld).GetProperty("PlayerSegmentsEaten").SetValue(fixedPve, 7);
+                    typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
+                }
+                runInputs.Add(heading);''')
     if os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 40) { fixedPve.Fighters[0].motion.Grow(32); Debug.Log("SNAKE_TOUCH_GROWN"); }
                 if (fixedPve.Tick == 1 || fixedPve.Tick == 100) Debug.Log("SNAKE_TOUCH_GROWTH_ZOOM " + fixedPve.Tick + " " + Camera.main.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
@@ -350,6 +363,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
         after = '                        Debug.Log("SNAKE_TOUCH_COACHING " + details.Replace("\\n", " | "));\n' + before
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '                        Debug.Log("SNAKE_TOUCH_LOCAL_BEST " + details.Replace("\\n", " | ") + " stored=" + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0));\n' + before
         code = inject_once(code, before, after)
     before = '                else { paused = !paused; if (paused) feedback.SuspendAudio(); }'
     after = '                else { paused = !paused; Debug.Log("SNAKE_TOUCH_PAUSED " + (paused ? 1 : 0)); if (paused) feedback.SuspendAudio(); }'

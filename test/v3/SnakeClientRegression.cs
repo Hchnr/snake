@@ -65,6 +65,7 @@ namespace SnakeClub.Tests.Editor
                 TestMusicDucking();
                 TestSoundEffectFailureIsolation();
                 TestPendingStorageProtection();
+                TestLocalStrengthBest();
                 TestFixedPvePreviewFlow();
                 TestBiteGuardPreviewFlow();
                 TestStrengthPracticeFirstRun();
@@ -2770,6 +2771,46 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity offline comparison is isolated and selectable");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestLocalStrengthBest()
+        {
+            string[] keys = { "snake.v3.bestBites.v16", "snake.v3.bestBites.v17" };
+            bool[] present = { PlayerPrefs.HasKey(keys[0]), PlayerPrefs.HasKey(keys[1]) };
+            int[] saved = { PlayerPrefs.GetInt(keys[0], 0), PlayerPrefs.GetInt(keys[1], 0) };
+            try
+            {
+                foreach (string key in keys) PlayerPrefs.DeleteKey(key);
+                var method = typeof(SnakeGameApp).GetMethod("SaveStrengthPracticeBest", BindingFlags.Static | BindingFlags.NonPublic);
+                Require(method != null, "local best handler missing");
+                PveFixedWorld World(bool guard) => new PveFixedWorld(1, false, null, true, localAdvantage: true, localOpeningFood: true,
+                    localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
+                    localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
+                    localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true,
+                    localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: guard);
+                string Save(PveFixedWorld world, bool first, int actions, bool offline) =>
+                    (string)method.Invoke(null, new object[] { world, first, actions, offline });
+                void Set(PveFixedWorld world, string property, object value) =>
+                    typeof(PveFixedWorld).GetProperty(property).GetSetMethod(true).Invoke(world, new[] { value });
+                var v16 = World(false); var v17 = World(true);
+                Set(v16, "PlayerSegmentsEaten", 7);
+                Require(Save(v16, false, 1, true) == "" && !PlayerPrefs.HasKey(keys[0]), "unfinished practice saved a record");
+                Set(v16, "Finished", true);
+                Require(Save(v16, true, 1, true) == "" && Save(v16, false, 0, true) == "" && Save(v16, false, 1, false) == "",
+                    "tutorial, unattended or server run saved a local best");
+                Require(Save(v16, false, 1, true) == "本机普通局最高吞食 7 节" && PlayerPrefs.GetInt(keys[0]) == 7, "completed local best missing");
+                Set(v16, "PlayerSegmentsEaten", 2);
+                Require(Save(v16, false, 1, true) == "本机普通局最高吞食 7 节" && PlayerPrefs.GetInt(keys[0]) == 7, "lower result overwrote local best");
+                Set(v17, "Finished", true); Set(v17, "PlayerSegmentsEaten", 4);
+                Require(Save(v17, false, 1, true) == "本机普通局最高吞食 4 节" && PlayerPrefs.GetInt(keys[1]) == 4 && PlayerPrefs.GetInt(keys[0]) == 7,
+                    "guard and ordinary rule records were mixed");
+                Debug.Log("PASS Unity local strength best is isolated by rule and only records completed active practice");
+            }
+            finally
+            {
+                for (int i = 0; i < keys.Length; i++) if (present[i]) PlayerPrefs.SetInt(keys[i], saved[i]); else PlayerPrefs.DeleteKey(keys[i]);
+                PlayerPrefs.Save();
+            }
         }
 
         private static void TestPendingStorageProtection()
