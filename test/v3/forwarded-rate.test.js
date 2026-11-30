@@ -69,10 +69,28 @@ test('invalid proxy settings fail before opening storage', () => {
       const db = path.join(dir, 'should-not-exist.sqlite');
       const env = { ...process.env, SNAKE_ENV: environment, SNAKE_TRUSTED_PROXY_IP: proxy,
         SNAKE_SQLITE_FILE: db, SNAKE_SESSION_KEY: 'x'.repeat(32), SNAKE_DOUYIN_APPID: 'test', SNAKE_DOUYIN_SECRET: 'test' };
+      delete env.ASPNETCORE_FORWARDEDHEADERS_ENABLED;
       const result = spawnSync('dotnet', [dll], { cwd: root, env, encoding: 'utf8', timeout: 10000 });
       assert.notEqual(result.status, 0);
       assert.match(result.stderr + result.stdout, /SNAKE_TRUSTED_PROXY_IP/);
       assert.equal(fs.existsSync(db), false);
     }
+    for (const environment of ['production', 'development']) {
+      const db = path.join(dir, 'should-not-exist.sqlite');
+      const env = { ...process.env, SNAKE_ENV: environment, ASPNETCORE_FORWARDEDHEADERS_ENABLED: 'true',
+        SNAKE_SQLITE_FILE: db, SNAKE_SESSION_KEY: 'x'.repeat(32), SNAKE_DOUYIN_APPID: 'test', SNAKE_DOUYIN_SECRET: 'test' };
+      delete env.SNAKE_TRUSTED_PROXY_IP;
+      const result = spawnSync('dotnet', [dll], { cwd: root, env, encoding: 'utf8', timeout: 10000 });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr + result.stdout, /ASPNETCORE_FORWARDEDHEADERS_ENABLED/);
+      assert.equal(fs.existsSync(db), false);
+    }
+    const env = { ...process.env, SNAKE_ENV: 'development', SNAKE_SQLITE_FILE: path.join(dir, 'should-not-exist.sqlite') };
+    delete env.SNAKE_TRUSTED_PROXY_IP;
+    delete env.ASPNETCORE_FORWARDEDHEADERS_ENABLED;
+    const configured = spawnSync('dotnet', [dll, '--forwardedHeaders_Enabled=true'], { cwd: root, env, encoding: 'utf8', timeout: 10000 });
+    assert.notEqual(configured.status, 0);
+    assert.match(configured.stderr + configured.stdout, /ASPNETCORE_FORWARDEDHEADERS_ENABLED/);
+    assert.equal(fs.existsSync(env.SNAKE_SQLITE_FILE), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

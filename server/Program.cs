@@ -11,6 +11,12 @@ using SnakeClub.Core;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.IncludeFields = true);
 bool production = GameApi.IsProductionEnvironment();
+// The hosting startup can add an unrestricted forwarded-header middleware
+// before our pipeline. Reject it even in development, where loopback gates
+// must reflect the actual socket peer.
+if (string.Equals(builder.Configuration["forwardedHeaders_Enabled"], "true", StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_FORWARDEDHEADERS_ENABLED"), "true", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("ASPNETCORE_FORWARDEDHEADERS_ENABLED cannot be enabled; use SNAKE_TRUSTED_PROXY_IP in production.");
 // Never trust forwarded addresses implicitly. Development-only loopback
 // endpoints continue to use the actual socket peer.
 string? trustedProxyValue = Environment.GetEnvironmentVariable("SNAKE_TRUSTED_PROXY_IP");
