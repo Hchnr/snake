@@ -407,7 +407,10 @@ namespace SnakeClub
                         string highlight = fixedPve != null && fixedPve.StrengthPreview ? StrengthMatchSummary.Text(fixedPve) :
                             matchHighlights.BestCapture > 0 ? "最佳围猎 · 一次圈住 " + matchHighlights.BestCapture + " 个对手" : "";
                         string outcome = fixedPve != null && fixedPve.StrengthPreview ? StrengthMatchOutcome.Explain(state, playerId) : MatchOutcome.Explain(state, playerId);
-                        homeScreen.SetResult(title, stats, outcome, resultNote, busy, share, adCoins, highlight, resultWon);
+                        string advice = activeRun == null && (defaultStrengthPractice || api.Config.StrengthPvePreview)
+                            ? StrengthMatchSummary.Coaching(fixedPve, resultWon) : "";
+                        string details = string.IsNullOrEmpty(advice) ? resultNote : resultNote + "\n" + advice;
+                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);
                     }
                 }
             }

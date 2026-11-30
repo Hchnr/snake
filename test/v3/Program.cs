@@ -3411,6 +3411,7 @@ static void StrengthNoticeCases()
     Check(reversed.PlayerSegmentsEaten == 4 && reversed.PlayerSegmentsLostToBites == 2, "body-bite totals did not accumulate actual segments");
     typeof(PveFixedWorld).GetProperty("Finished").SetValue(reversed, true);
     Check(StrengthMatchSummary.Text(reversed) == "吃到 4 节 · 被吃 2 节", "finished summary did not report actual totals");
+    Check(StrengthMatchSummary.Coaching(reversed, false) == "", "coaching ignored an actual successful bite");
     Check(StrengthMatchSummary.Text(null) == "" && StrengthMatchSummary.Text(new PveFixedWorld(1, false, null)) == "", "summary leaked into other modes");
     var boostOnly = new PveFixedWorld(99, false, null, strengthPreview: true);
     foreach (var fighter in boostOnly.Fighters) fighter.shieldTicks = 1000;
@@ -3418,6 +3419,11 @@ static void StrengthNoticeCases()
     for (int i = 0; i < 60; i++) boostOnly.Step(0, true);
     Check(boostOnly.Fighters[0].motion.Length < 16 && boostOnly.PlayerSegmentsLostToBites == 0 && boostOnly.PlayerSegmentsEaten == 0,
         "boost consumption was counted as body damage");
+    Check(StrengthMatchSummary.Coaching(boostOnly, false) == "", "coaching appeared before the match ended");
+    typeof(PveFixedWorld).GetProperty("Finished").SetValue(boostOnly, true);
+    Check(StrengthMatchSummary.Coaching(boostOnly, false).Contains("金点") && StrengthMatchSummary.Coaching(boostOnly, true) == "" &&
+        StrengthMatchSummary.Coaching(null, false) == "" && StrengthMatchSummary.Coaching(new PveFixedWorld(1, false, null), false) == "",
+        "no-bite coaching leaked into wins, live games or legacy mode");
 }
 
 static void StrengthFairnessCases()

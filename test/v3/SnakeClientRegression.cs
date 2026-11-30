@@ -228,6 +228,13 @@ namespace SnakeClub.Tests.Editor
                 screen.SetResult("吞食结束", "当前长度 16 · 淘汰 0\n最长 20", "本局已出局", "试玩不计账号奖励", false, false, 0,
                     "吃到 4 节 · 被吃 2 节");
                 Require(FindText("Result highlight").text == "吃到 4 节 · 被吃 2 节", "strength bite summary was not shown");
+                screen.SetResult("吞食结束", "当前长度 5 · 淘汰 0\n最长 16", "本局已出局",
+                    "强弱吞食试玩 · 不计账号奖励或排行\n下局试试：留意金点，从尾部接近", false, false, 0, "吃到 0 节 · 被吃 3 节");
+                Canvas.ForceUpdateCanvases();
+                var coachingDetails = FindText("Result details");
+                Require(coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height &&
+                    coachingDetails.text.Contains("不计账号奖励") && coachingDetails.text.Contains("留意金点"),
+                    "practice coaching did not fit with the no-rewards notice");
                 screen.SetResult("围猎结束", "最长 16 · 淘汰 0", "本局已出局", "离线练习 · 不计账号奖励", false, false, 0);
                 Require(FindText("Result details").text.Contains("不计账号奖励") && !FindButton("Result share").gameObject.activeSelf,
                     "practice results retained verified rewards or sharing");

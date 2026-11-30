@@ -12,6 +12,8 @@ Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
 check a disposable scene with opponent artwork moved over the natural label.
 Set SNAKE_TOUCH_POWER_SCREENSHOT to capture a forced display-only combination
 of an active loop buff and a visible energy pickup.
+Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
+practice result; this fixture does not represent a natural defeat.
 """
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -170,11 +172,22 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
     after = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));\n                runInputs.Add(heading);'
+    if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 2)
+                {
+                    fixedPve.Fighters[0].alive = false;
+                    typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
+                }
+                runInputs.Add(heading);''')
     if os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 40) { fixedPve.Fighters[0].motion.Grow(32); Debug.Log("SNAKE_TOUCH_GROWN"); }
                 if (fixedPve.Tick == 1 || fixedPve.Tick == 100) Debug.Log("SNAKE_TOUCH_GROWTH_ZOOM " + fixedPve.Tick + " " + Camera.main.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
                 runInputs.Add(heading);''')
     code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '                        Debug.Log("SNAKE_TOUCH_COACHING " + details.Replace("\\n", " | "));\n' + before
+        code = inject_once(code, before, after)
     before = '                else { paused = !paused; if (paused) feedback.SuspendAudio(); }'
     after = '                else { paused = !paused; Debug.Log("SNAKE_TOUCH_PAUSED " + (paused ? 1 : 0)); if (paused) feedback.SuspendAudio(); }'
     code = inject_once(code, before, after)

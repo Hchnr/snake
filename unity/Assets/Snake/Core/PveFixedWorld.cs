@@ -1272,6 +1272,14 @@ namespace SnakeClub.Core
             if (world == null || !world.StrengthPreview || !world.Finished) return "";
             return "吃到 " + world.PlayerSegmentsEaten + " 节 · 被吃 " + world.PlayerSegmentsLostToBites + " 节";
         }
+
+        // Offer one concrete next step only after an unsuccessful practice in
+        // which no body was eaten. Fruit and boost consumption are not bites.
+        public static string Coaching(PveFixedWorld world, bool won)
+        {
+            if (world == null || !world.StrengthPreview || !world.Finished || won || world.PlayerSegmentsEaten != 0) return "";
+            return "下局试试：留意金点，从尾部接近";
+        }
     }
 
     // Display the actual local, time-limited attack/defence modifier.

@@ -111,6 +111,16 @@ async function main() {
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 0'), 'restore default view');
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (process.env.SNAKE_TOUCH_COACHING_SCREENSHOT) {
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_COACHING 强弱吞食试玩 · 不计账号奖励或排行 | 下局试试：留意金点，从尾部接近'), 'artificial no-bite result');
+    await delay(300);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_COACHING_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS artificial no-bite result shows coaching and practice status');
+    return;
+  }
   // First-time practice intentionally waits for real gameplay input. Start
   // at the physical corner, including any margin outside the centered UI.
   await drag('first-input physical top-left', (8 - viewportLeft) / viewportScale,
