@@ -153,6 +153,7 @@ async function main() {
   }
   if (process.env.SNAKE_TOUCH_STREAK_SCREENSHOT) {
     const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_STREAK \d+ attack=234 .*2 连吃/.test(e)), 'actual two-bite streak', 90000);
+    if (process.env.SNAKE_TOUCH_BITE_GUARD === '1') await waitFor(() => events.find(e => /SNAKE_TOUCH_GUARD [1-9]\d*/.test(e)), 'active guard HUD');
     await delay(150);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_STREAK_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));

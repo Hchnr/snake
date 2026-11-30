@@ -33,7 +33,10 @@ namespace SnakeClub.Tests.Editor
                 var strengthConfig = new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
                     serverUrl = "", apiUrl = "", allowDevLogin = false };
                 Require(strengthConfig.StrengthPvePreview, "offline strength preview was rejected");
+                Require(!strengthConfig.BiteGuardPreview, "guard must require explicit opt-in");
+                strengthConfig.experimentalBiteGuard = true; Require(strengthConfig.BiteGuardPreview, "offline guard preview was rejected");
                 strengthConfig.apiUrl = "https://example.invalid"; Require(!strengthConfig.StrengthPvePreview, "strength preview allowed an API backend");
+                Require(!strengthConfig.BiteGuardPreview, "guard allowed an API backend");
                 strengthConfig.apiUrl = ""; strengthConfig.allowDevLogin = true; Require(!strengthConfig.StrengthPvePreview, "strength preview allowed login");
                 strengthConfig.allowDevLogin = false; strengthConfig.experimentalComparison = true; Require(!strengthConfig.StrengthPvePreview, "strength preview allowed comparison mode");
                 strengthConfig.experimentalComparison = false; strengthConfig.experimentalFixedPveServer = true; Require(!strengthConfig.StrengthPvePreview, "strength preview allowed verifier mode");

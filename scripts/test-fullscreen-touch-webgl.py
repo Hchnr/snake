@@ -20,7 +20,8 @@ of an active loop buff and a visible energy pickup.
 Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
-the actual v16 two-bite cue; this is not a human touch or phone test.
+the actual two-bite cue; this is not a human touch or phone test. Set
+SNAKE_TOUCH_BITE_GUARD=1 alongside it to exercise the offline v17 guard.
 Set SNAKE_TOUCH_STYLE_AUDIT=1 to check label style reuse during IMGUI drawing.
 """
 from functools import partial
@@ -69,6 +70,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+    if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1':
+        config['experimentalBiteGuard'] = True
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
@@ -117,6 +120,9 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, '            { labelSkin = GUI.skin; labelStyle = new GUIStyle(GUI.skin.label); diagnosticLabelStyleCreates++; }')
         before = '            GUI.Label(rect, text, ConfigureStyle(labelStyle, size, color, alignment, bold));'
         code = inject_once(code, before, '            if (++diagnosticLabelCalls == 200) Debug.Log("SNAKE_TOUCH_STYLE labels=200 creates=" + diagnosticLabelStyleCreates);\n' + before)
+    if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1':
+        before = '                Panel(new Rect(275, 390, 490, 70), new Color(.08f, .25f, .38f, .92f));'
+        code = inject_once(code, before, '                if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_GUARD " + fixedPve.BiteGuardRemaining);\n' + before)
     if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private bool diagnosticStreakLogged;\n        private float diagnosticStreakFreezeUntil;\n' + before)

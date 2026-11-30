@@ -266,7 +266,8 @@ namespace SnakeClub
                 localCappedStart: localStrength, localStableBlocked: localStrength, localRecoveryPriority: localStrength,
                 localSqueezeEscape: localStrength, localMultiBite: localStrength, localHeadTieAfterBite: localStrength, localOpeningBoost: localStrength,
                 localFreeBoost: localStrength && (!localStrengthRun || localStrengthV16Run), localOpeningDefense: localStrength && (!localStrengthRun || localStrengthV16Run),
-                localOpeningFruit: localStrength && (!localStrengthRun || localStrengthV16Run));
+                localOpeningFruit: localStrength && (!localStrengthRun || localStrengthV16Run),
+                localBiteGuard: run == null && api.Config.BiteGuardPreview);
             state = fixedPve.RenderState();
             strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);
             matchHighlights.Reset(); matchHighlights.Observe(state, playerId);
@@ -925,6 +926,11 @@ namespace SnakeClub
                 Label(new Rect(300, 235, 500, 45), "造型素材不可用 · 备用显示", 19, new Color(.9f, .92f, .84f), TextAnchor.MiddleCenter);
             if (state != null) DrawMiniMap(state);
             string depthHint = depthMode ? DepthChallenge.ObjectiveHint(depthRoom, state, playerId) : "";
+            if (fixedPve != null && fixedPve.BiteGuardRemaining > 0)
+            {
+                Panel(new Rect(275, 390, 490, 70), new Color(.08f, .25f, .38f, .92f));
+                Label(new Rect(285, 395, 470, 60), "护尾 " + Mathf.CeilToInt(fixedPve.BiteGuardRemaining / (float)PveFixedWorld.TickRate) + "秒 · 受击少失身体", 26, new Color(.68f, .93f, 1f), TextAnchor.MiddleCenter, true);
+            }
             if (showPowerPanel)
             {
                 string powerHint = StrengthPowerNotice.Text(strengthBuff, loopBuff, state.strengthPickupPending,
@@ -1076,7 +1082,7 @@ namespace SnakeClub
                 if (strengthGuide)
                 {
                     Label(new Rect(180, 625, 720, 375),
-                        (fixedPve.LocalOpeningFruit ? "开局15秒吸果、攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningDefense ? "开局15秒攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningBoost ? "开局15秒攻防强化（含出生保护）\n" : fixedPve.LocalStrengthAdvantage ? "本局玩家自带攻防优势\n" : "") + "全屏拖动转向 · 双指加速\n" + (fixedPve.LocalFreeBoost ? "累计前8秒加速免耗长度\n" : "") + "更强吃身体 · 较弱会弹开\n金点及箭头指弱点 · 红叉提示危险\n围住对手可短时强化攻防\n时间到比长度，同长比淘汰",
+                        (fixedPve.LocalOpeningFruit ? "开局15秒吸果、攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningDefense ? "开局15秒攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningBoost ? "开局15秒攻防强化（含出生保护）\n" : fixedPve.LocalStrengthAdvantage ? "本局玩家自带攻防优势\n" : "") + "全屏拖动转向 · 双指加速\n" + (fixedPve.LocalBiteGuard ? "吃到身体获3秒护尾 · 受击每位对手最多吃1节\n15秒冷却 · 不防撞头\n" : "") + (fixedPve.LocalFreeBoost ? "累计前8秒加速免耗长度\n" : "") + "更强吃身体 · 较弱会弹开\n金点及箭头指弱点 · 红叉提示危险\n围住对手可短时强化攻防\n时间到比长度，同长比淘汰",
                         32, new Color(.76f, .92f, .90f), TextAnchor.MiddleCenter);
                 }
                 if (Button(strengthGuide ? new Rect(265, 1010, 550, 90) : new Rect(265, 825, 550, 90), "继续对战", new Color(.10f, .60f, .49f))) paused = false;

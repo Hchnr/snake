@@ -17,11 +17,14 @@ parser.add_argument('--offline-practice', action='store_true', help='disable dev
 parser.add_argument('--comparison-preview', action='store_true', help='enable offline A/B/C gameplay comparison')
 parser.add_argument('--fixed-pve-preview', action='store_true', help='enable experimental integer PvE in an offline practice build')
 parser.add_argument('--strength-pve-preview', action='store_true', help='enable experimental strength body-eating in offline practice')
+parser.add_argument('--bite-guard-preview', action='store_true', help='enable offline v17 bite guard experiment; requires --strength-pve-preview')
 parser.add_argument('--fixed-pve-local-api', help='enable local fixed PvE verification against http://127.0.0.1:PORT')
 parser.add_argument('--local-strength-pve-api', help='enable local v13 strength verification against http://127.0.0.1:PORT')
 parser.add_argument('--local-strength-pve-v16', action='store_true', help='use the v16 local verifier with --local-strength-pve-api')
 parser.add_argument('--no-graphics', action='store_true', help='run the build with Unity -nographics (availability depends on build target)')
 args = parser.parse_args()
+if args.bite_guard_preview and not args.strength_pve_preview:
+    parser.error('--bite-guard-preview requires --strength-pve-preview')
 if args.local_strength_pve_v16 and not args.local_strength_pve_api:
     parser.error('--local-strength-pve-v16 requires --local-strength-pve-api')
 if args.local_strength_pve_api and (not args.offline_practice or args.comparison_preview or args.fixed_pve_preview or args.strength_pve_preview or args.fixed_pve_local_api):
@@ -67,6 +70,7 @@ with tempfile.TemporaryDirectory(prefix='snake-unity-build-') as directory:
         config_path = project / 'Assets/Resources/GameConfig.json'
         config = json.loads(config_path.read_text())
         config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False, experimentalFixedPve=args.fixed_pve_preview, experimentalStrengthPve=args.strength_pve_preview)
+        config['experimentalBiteGuard'] = args.bite_guard_preview
         config['experimentalComparison'] = args.comparison_preview
         config['experimentalStrengthPveServer'] = False
         config['experimentalLocalStrengthPveServer'] = False
