@@ -8,6 +8,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import os
+import json
 import shutil
 import subprocess
 import sys
@@ -31,6 +32,22 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Content-Length', str(len(payload)))
             self.end_headers(); self.wfile.write(payload); return
         super().do_GET()
+    def do_POST(self):
+        if self.path != '/api/v3/match/finish':
+            self.send_error(404); return
+        body = self.rfile.read(int(self.headers.get('Content-Length', '0')))
+        try: run_id = json.loads(body).get('runId')
+        except (ValueError, UnicodeError): run_id = None
+        if run_id != 'fixture-run':
+            self.send_error(400); return
+        self.server.settlement_attempts += 1
+        broken = self.server.settlement_attempts == 1
+        payload = (b'{"ok":true,"profile":{"playerId":"probe","revision":99,"coins":999}}' if broken else
+                   b'{"ok":true,"profile":{"playerId":"probe","revision":2,"coins":40}}')
+        self.send_response(502 if broken else 200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers(); self.wfile.write(payload)
     def guess_type(self, path):
         path = str(path)
         return super().guess_type(path[:-3] if path.endswith('.gz') else path)
@@ -45,10 +62,12 @@ with tempfile.TemporaryDirectory(prefix='snake-api-http-fault-') as directory:
     for name in ('Assets', 'Packages', 'ProjectSettings'):
         shutil.copytree(root / 'unity' / name, project / name, ignore=shutil.ignore_patterns('ByteGame', 'ByteGame.meta', 'ReferenceSkins', 'ReferenceSkins.meta', '.DS_Store'))
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(output)))
+    server.settlement_attempts = 0
     thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
     try:
         url = f'http://127.0.0.1:{server.server_port}'
-        fixture = '''using System.Reflection;
+        fixture = '''using System.Collections;
+using System.Reflection;
 using UnityEngine;
 using SnakeClub;
 public sealed class ApiFaultProbe : MonoBehaviour {
@@ -65,10 +84,38 @@ public sealed class ApiFaultProbe : MonoBehaviour {
                 if (fault.ok || fault.httpStatus != 502 || client.Connected || client.Profile == null || client.Profile.coins != 35) { Fail("fault"); return; }
                 client.Get("probe/good", recovered => {
                     if (!recovered.ok || !client.Connected || client.Profile == null || client.Profile.coins != 35) { Fail("recovery"); return; }
-                    Debug.Log("SNAKE_API_FAULT_PASS");
+                    StartCoroutine(CheckSettlement());
                 });
             });
         });
+    }
+    IEnumerator CheckSettlement() {
+        var app = FindFirstObjectByType<SnakeGameApp>();
+        if (app == null) { Fail("missing app"); yield break; }
+        app.enabled = false;
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(SnakeGameApp);
+        type.GetField("api", flags).SetValue(app, client);
+        type.GetField("appFocused", flags).SetValue(app, true);
+        type.GetField("appPaused", flags).SetValue(app, false);
+        type.GetField("platformVisible", flags).SetValue(app, true);
+        type.GetField("adShowing", flags).SetValue(app, false);
+        PlayerPrefs.SetString("snake.v3.pending", "{\\"entries\\":[{\\"playerId\\":\\"probe\\",\\"runId\\":\\"fixture-run\\",\\"token\\":\\"fixture\\",\\"mode\\":\\"pve\\"}]}");
+        PlayerPrefs.Save();
+        var flush = type.GetMethod("FlushPending", flags);
+        var flushing = type.GetField("flushing", flags);
+        flush.Invoke(app, null);
+        yield return new WaitUntil(() => !(bool)flushing.GetValue(app));
+        if (!PlayerPrefs.GetString("snake.v3.pending").Contains("fixture-run") || client.Profile.coins != 35 || client.Connected) { Fail("queue after failure"); yield break; }
+        bool completed = false;
+        client.Get("probe/good", reply => completed = reply.ok);
+        yield return new WaitUntil(() => completed);
+        // Resume the app's real Update/PumpPending path and bounded backoff.
+        app.enabled = true;
+        float deadline = Time.realtimeSinceStartup + 12f;
+        yield return new WaitUntil(() => !PlayerPrefs.GetString("snake.v3.pending").Contains("fixture-run") || Time.realtimeSinceStartup >= deadline);
+        if (PlayerPrefs.GetString("snake.v3.pending").Contains("fixture-run") || client.Profile.coins != 40 || !client.Connected) { Fail("queue after retry"); yield break; }
+        Debug.Log("SNAKE_API_FAULT_PASS");
     }
     static void Fail(string stage) { Debug.LogError("SNAKE_API_FAULT_FAIL " + stage); }
 }'''.replace('URL', url)
@@ -85,5 +132,6 @@ public sealed class ApiFaultProbe : MonoBehaviour {
         print('Checking local HTTP responses in muted headless Chrome...', flush=True)
         result = subprocess.run(['node', str(root / 'scripts/api-http-fault-probe.cjs'), str(chrome), url + '/'], timeout=90, check=False)
         if result.returncode: sys.exit(result.returncode)
+        if server.settlement_attempts != 2: sys.exit(f'Expected two actual settlement requests, got {server.settlement_attempts}')
     finally:
         server.shutdown(); server.server_close(); thread.join(timeout=5)

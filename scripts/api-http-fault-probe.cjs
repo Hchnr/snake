@@ -31,7 +31,7 @@ function call(method, params = {}) { return new Promise((resolve, reject) => { c
     if (event.id && pending.has(event.id)) { const p = pending.get(event.id); pending.delete(event.id); event.error ? p.reject(Error(event.error.message)) : p.resolve(event.result); }
     if (event.method === 'Runtime.consoleAPICalled') {
       const text = event.params.args.map(a => a.value || a.description || '').join(' ');
-      if (text.includes('SNAKE_API_FAULT_PASS')) done(0, 'PASS: real HTTP 502 false-success rejected; profile retained; 200 recovery applied.');
+      if (text.includes('SNAKE_API_FAULT_PASS')) done(0, 'PASS: HTTP 502 rejected; profile and pending settlement retained; recovery and actual retry succeeded.');
       else if (text.includes('SNAKE_API_FAULT_FAIL')) done(1, text);
     }
   };
