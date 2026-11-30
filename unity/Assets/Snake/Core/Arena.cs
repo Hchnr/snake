@@ -1046,6 +1046,52 @@ namespace SnakeClub.Core
             if (!float.IsNaN(anchor.x) && !float.IsNaN(anchor.y) && !float.IsInfinity(anchor.x) && !float.IsInfinity(anchor.y)) anchors.Add(anchor);
         }
 
+        // Prefer a short direct leader; if it crosses an opponent, try bounded
+        // orthogonal detours around the projected artwork. This is cosmetic.
+        public bool TryRoutePlayerLeader(Point start, Point end, out Point first, out Point second)
+        {
+            first = start; second = end;
+            if (!Finite(start) || !Finite(end)) return false;
+            if (ClearLeaderSegment(start, end)) return true;
+            float best = float.PositiveInfinity;
+            int candidates = 2 + preferredAvoidance.Count * 2;
+            for (int i = 0; i < candidates; i++)
+            {
+                float x = i == 0 ? start.x : i == 1 ? end.x :
+                    (i % 2 == 0 ? preferredAvoidance[(i - 2) / 2].x - 10 :
+                        preferredAvoidance[(i - 2) / 2].x + preferredAvoidance[(i - 2) / 2].width + 10);
+                if (x < 30 || x > 1050) continue;
+                Point a = new Point(x, start.y), b = new Point(x, end.y);
+                float length = Math.Abs(x - start.x) + Math.Abs(end.y - start.y) + Math.Abs(end.x - x);
+                if (length >= best || !ClearLeaderSegment(start, a) || !ClearLeaderSegment(a, b) || !ClearLeaderSegment(b, end)) continue;
+                best = length; first = a; second = b;
+            }
+            return !float.IsPositiveInfinity(best);
+        }
+
+        private static bool Finite(Point p) => !float.IsNaN(p.x) && !float.IsNaN(p.y) && !float.IsInfinity(p.x) && !float.IsInfinity(p.y);
+        private bool ClearLeaderSegment(Point a, Point b)
+        {
+            foreach (var area in preferredAvoidance)
+            {
+                float t0 = 0, t1 = 1, dx = b.x - a.x, dy = b.y - a.y;
+                const float margin = 5f;
+                if (ClipLeader(-dx, a.x - (area.x - margin), ref t0, ref t1) &&
+                    ClipLeader(dx, area.x + area.width + margin - a.x, ref t0, ref t1) &&
+                    ClipLeader(-dy, a.y - (area.y - margin), ref t0, ref t1) &&
+                    ClipLeader(dy, area.y + area.height + margin - a.y, ref t0, ref t1)) return false;
+            }
+            return true;
+        }
+        private static bool ClipLeader(float p, float q, ref float t0, ref float t1)
+        {
+            if (Math.Abs(p) < .0001f) return q >= 0;
+            float r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+            return true;
+        }
+
         public bool TryPlace(Point anchor, out Point topLeft) => TryPlace(null, anchor, out topLeft);
         public bool TryPlace(string id, Point anchor, out Point topLeft) => Place(id, anchor, false, out topLeft);
         public bool TryPlacePlayer(string id, Point anchor, out Point topLeft) => Place(id, anchor, true, out topLeft);

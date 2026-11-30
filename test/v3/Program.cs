@@ -603,6 +603,19 @@ static void NameplateCases()
     layout.BeginFrame(2); layout.AddAnchor(playerAnchor); layout.Reserve(0, 0, 1080, 1920);
     Check(!layout.TryPlacePlayer("you", playerAnchor, out _), "soft fallback ignored a hard obstacle");
     layout.ClearHistory();
+    var routeStart = new Point(450, 600); var routeEnd = new Point(550, 800);
+    Check(layout.TryRoutePlayerLeader(routeStart, routeEnd, out var directA, out var directB) &&
+        directA.x == routeStart.x && directA.y == routeStart.y && directB.x == routeEnd.x && directB.y == routeEnd.y,
+        "clear leader did not stay direct");
+    layout.PreferAvoid(400, 650, 200, 100);
+    Check(layout.TryRoutePlayerLeader(routeStart, routeEnd, out var bendA, out var bendB) &&
+        bendA.x == 390 && bendB.x == 390 && bendA.y == 600 && bendB.y == 800,
+        "leader did not take a stable path around opponent artwork");
+    Check(!layout.TryRoutePlayerLeader(routeStart, new Point(500, 700), out _, out _),
+        "leader reported a clear route to an endpoint inside an opponent");
+    Check(!layout.TryRoutePlayerLeader(new Point(float.NaN, 0), routeEnd, out _, out _),
+        "leader accepted invalid coordinates");
+    layout.ClearHistory();
     // The opponent's anchor may be below the player's sprite top while its
     // otherwise valid label falls across the player's actual illustration.
     var playerTop = new Point(538, 610); var crowdedOpponent = new Point(600, 816);
