@@ -855,6 +855,13 @@ namespace SnakeClub
                             Vector3 toward = new Vector3(offset.x, 0, offset.y).normalized;
                             Vector3 across = new Vector3(-toward.z, 0, toward.x);
                             Vector3 tip = center + toward * 2.3f + Vector3.down * .43f;
+                            bool strengthThreat = StrengthBodyVisual && !LegacyDangerWarning;
+                            // In strength mode this cue warns about a real
+                            // dangerous head and must remain visible over art.
+                            dangerArrow.sharedMaterial = strengthThreat && damageImpactMaterial != null ? damageImpactMaterial : trailLineMaterial;
+                            dangerArrow.widthMultiplier = strengthThreat ? .25f : .18f;
+                            dangerArrow.startColor = dangerArrow.endColor = strengthThreat
+                                ? new Color(1f, .36f, .20f, 1f) : new Color(1f, .68f, .28f, 1f);
                             dangerArrow.enabled = true;
                             dangerArrow.SetPosition(0, tip - toward * .55f + across * .38f);
                             dangerArrow.SetPosition(1, tip);

@@ -25,6 +25,8 @@ Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
 Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
+Set SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT to inspect a real head-threat warning
+in a stationary, artificially arranged scene.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
 the actual two-bite cue; this is not a human touch or phone test. Set
 SNAKE_TOUCH_BITE_GUARD=1 alongside it to exercise the offline v17 guard.
@@ -155,6 +157,19 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         front_path.write_text(inject_once(front, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // disposable head-threat fixture\n' + before)
+        before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+        code = inject_once(code, before, before + '\n            if (state != null && state.phase == "running") return; // controlled stationary scene')
+        before = '            if (strengthHeadWarning)\n'
+        after = '''            if (strengthHeadWarning && Event.current.type == EventType.Repaint)
+            {
+                var arrow = (LineRenderer)typeof(ArenaRenderer).GetField("dangerArrow", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(arenaRenderer);
+                Debug.Log("SNAKE_TOUCH_REAL_HEAD_THREAT " + state.strengthHeadThreat + " arrow=" + arrow.enabled);
+            }
+''' + before
+        code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
         before = '            nameplateEntries.Add(new NameplateEntry { box = new Rect(placed.x, placed.y, NameplateLayout.Width, NameplateLayout.Height),'
         after = '            if (label.Contains("弱点") && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_FIRST_BITE_LABEL " + label);\n' + before
@@ -341,7 +356,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
+        shield_override += '''            var diagnosticThreatFighters = (PveFixedFighter[])fixedPve.Fighters;
+            diagnosticThreatFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+            diagnosticThreatFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(-4000, 0, 0, 80));
+            for (int i = 2; i < diagnosticThreatFighters.Length; i++) diagnosticThreatFighters[i].alive = false;
+'''
     if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
         shield_override += '''            var diagnosticHeadFighters = (PveFixedFighter[])fixedPve.Fighters;
             diagnosticHeadFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));

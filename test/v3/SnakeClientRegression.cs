@@ -2958,8 +2958,15 @@ namespace SnakeClub.Tests.Editor
                 fighters[1].shieldTicks = 0; fighters[0].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
                 Require(!ring.enabled, "guidance appeared while the player was protected");
                 fighters[0].shieldTicks = 0; state = world.RenderState();
+                renderer.LegacyDangerWarning = false;
                 typeof(ArenaState).GetField("strengthHeadThreat", flags).SetValue(state, "bot-1"); renderer.Draw(state, "you");
                 Require(!ring.enabled, "first-bite guidance competed with a nearby lethal head warning");
+                var danger = (LineRenderer)typeof(ArenaRenderer).GetField("dangerArrow", flags).GetValue(renderer);
+                var overlay = (Material)typeof(ArenaRenderer).GetField("damageImpactMaterial", flags).GetValue(renderer);
+                var fallback = (Material)typeof(ArenaRenderer).GetField("trailLineMaterial", flags).GetValue(renderer);
+                Require(danger.enabled && Mathf.Abs(danger.widthMultiplier - .25f) < .001f &&
+                    danger.startColor.r > danger.startColor.g && danger.sharedMaterial == (overlay != null ? overlay : fallback),
+                    "head-threat arrow did not use its visible strength-mode presentation");
                 state = world.RenderState(); renderer.GuideFirstBite = false; renderer.Draw(state, "you");
                 Require(!ring.enabled, "disabled guidance remained visible");
                 Debug.Log("PASS Unity first-bite guide follows eligible nearby body and respects protection");

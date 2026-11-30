@@ -187,6 +187,14 @@ async function main() {
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 0'), 'restore default view');
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (process.env.SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT) {
+    const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_REAL_HEAD_THREAT bot-1 arrow=True')), 'actual nearby head threat');
+    await delay(200);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS actual head-threat warning in controlled scene: ' + line);
+    return;
+  }
   if (process.env.SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT) {
     const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_CONSUME 护尾生效 · 失 2 节')), 'real guard consumption');
     if (process.env.SNAKE_TOUCH_MUSIC_DUCK === '1') {
