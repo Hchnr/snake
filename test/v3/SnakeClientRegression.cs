@@ -1203,6 +1203,22 @@ namespace SnakeClub.Tests.Editor
                 !Coach(true, false, "", "", "bot-1") && !Coach(false, true, "", "", "bot-1") &&
                 !Coach(false, false, "受伤", "", "bot-1") && !Coach(false, false, "", "围猎", "bot-1"),
                 "first-bite coaching ignored target or higher-priority feedback");
+            var headDirection = typeof(SnakeGameApp).GetMethod("TryHeadThreatScreenDirection", flags);
+            Require(headDirection != null, "head-threat screen direction helper missing");
+            bool Direction(Vector3 from, Vector3 to, out Vector2 value)
+            {
+                object[] args = { from, to, Vector2.zero };
+                bool valid = (bool)headDirection.Invoke(null, args); value = (Vector2)args[2]; return valid;
+            }
+            var origin = new Vector3(100, 100, 1);
+            Require(Direction(origin, new Vector3(140, 130, 1), out var projectedDirection) && projectedDirection.x == 40 && projectedDirection.y == -30 &&
+                Direction(origin, new Vector3(80, 100, 1), out var leftDirection) && leftDirection.x < 0 && leftDirection.y == 0 &&
+                Direction(origin, new Vector3(120, 100, 1), out var rightDirection) && rightDirection.x > 0 && rightDirection.y == 0 &&
+                Direction(origin, new Vector3(100, 120, 1), out var upDirection) && upDirection.x == 0 && upDirection.y < 0 &&
+                Direction(origin, new Vector3(100, 80, 1), out var downDirection) && downDirection.x == 0 && downDirection.y > 0 &&
+                !Direction(origin, origin, out _) && !Direction(origin, new Vector3(100, 100, -1), out _) &&
+                !Direction(origin, new Vector3(float.NaN, 100, 1), out _) &&
+                !Direction(origin, new Vector3(float.MaxValue, 100, 1), out _), "head-threat GUI direction invalid");
             bool[] Choose(string protection, string contact, string capture, string recovery, bool intro, bool parallelExpiry = false)
             {
                 object[] args = { protection, contact, capture, recovery, intro, parallelExpiry, false, false, false };

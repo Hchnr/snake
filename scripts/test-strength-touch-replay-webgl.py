@@ -14,6 +14,8 @@ capture an actual first-bite guide without freezing or repositioning snakes.
 Set SNAKE_STRENGTH_CAPTURE_HEAD_THREAT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 observe an actual stronger-head warning during an unmodified match; the
 asynchronous screenshot may be taken after the warning has disappeared.
+Add SNAKE_STRENGTH_FREEZE_HEAD_THREAT=1 to freeze the simulation briefly only
+after that real event, so a screenshot can inspect the triggered frame.
 Set SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY=1 to require that real damage
 and recovery guidance are shown together at least once in the match.
 This does not replace device, Douyin or multitouch hardware validation.
@@ -60,6 +62,8 @@ if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1' and not os.environ
     sys.exit('SNAKE_STRENGTH_CAPTURE_FIRST_BITE requires SNAKE_STRENGTH_CAPTURE_DIR.')
 if os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
     sys.exit('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT requires SNAKE_STRENGTH_CAPTURE_DIR.')
+if os.environ.get('SNAKE_STRENGTH_FREEZE_HEAD_THREAT') == '1' and os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') != '1':
+    sys.exit('SNAKE_STRENGTH_FREEZE_HEAD_THREAT requires head-threat capture.')
 # The default recovery scenario holds the simulation at tick 9 until the
 # actual touch arrives. Custom seeds and visual capture scenarios stay natural.
 pin_opening = (require_recovery == '1' and opening_left == '0' and
@@ -98,15 +102,31 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
     if os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') == '1':
+        freeze_head_threat = os.environ.get('SNAKE_STRENGTH_FREEZE_HEAD_THREAT') == '1'
         before = '        [NonSerialized] private bool initializedInDomain;'
-        code = inject_once(code, before, '        private bool diagnosticHeadThreatLogged;\n' + before)
+        fields = '        private bool diagnosticHeadThreatLogged;\n'
+        if freeze_head_threat:
+            fields += '        private float diagnosticHeadThreatFreezeUntil;\n'
+        code = inject_once(code, before, fields + before)
+        if freeze_head_threat:
+            before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+            code = inject_once(code, before, before + '\n            if (Time.realtimeSinceStartup < diagnosticHeadThreatFreezeUntil) { stepTimer = 0; return; }')
         before = '            if (strengthHeadWarning)\n'
         after = '''            if (strengthHeadWarning && !diagnosticHeadThreatLogged && Event.current.type == EventType.Repaint)
             {
                 var arrow = (LineRenderer)typeof(ArenaRenderer).GetField("dangerArrow", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(arenaRenderer);
-                if (arrow.enabled) { diagnosticHeadThreatLogged = true; Debug.Log("SNAKE_TOUCH_REAL_HEAD_THREAT " + state.tick + " " + state.strengthHeadThreat); }
+                if (arrow.enabled)
+                {
+                    diagnosticHeadThreatLogged = true; HEAD_THREAT_FREEZE
+                    var camera = (Camera)typeof(ArenaRenderer).GetField("view", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(arenaRenderer);
+                    Vector3 tip = camera.WorldToScreenPoint(arrow.GetPosition(1));
+                    Debug.Log("SNAKE_TOUCH_REAL_HEAD_THREAT " + state.tick + " " + state.strengthHeadThreat + " tip=" +
+                        tip.x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "," +
+                        (Screen.height - tip.y).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+                }
             }
 ''' + before
+        after = after.replace('HEAD_THREAT_FREEZE', 'diagnosticHeadThreatFreezeUntil = Time.realtimeSinceStartup + 2f;' if freeze_head_threat else '')
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1':
         before = '        [NonSerialized] private bool initializedInDomain;'

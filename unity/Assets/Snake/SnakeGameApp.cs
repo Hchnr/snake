@@ -722,6 +722,19 @@ namespace SnakeClub
         internal static bool FirstBiteCoachVisible(bool protection, bool recovery, string contact, string capture, string target)
             => !protection && !recovery && string.IsNullOrEmpty(contact) && string.IsNullOrEmpty(capture) && !string.IsNullOrEmpty(target);
 
+        internal static bool TryHeadThreatScreenDirection(Vector3 player, Vector3 threat, out Vector2 direction)
+        {
+            direction = default;
+            if (player.z <= 0 || threat.z <= 0 || float.IsNaN(player.x) || float.IsNaN(player.y) || float.IsNaN(player.z) ||
+                float.IsNaN(threat.x) || float.IsNaN(threat.y) || float.IsNaN(threat.z) ||
+                float.IsInfinity(player.x) || float.IsInfinity(player.y) || float.IsInfinity(player.z) ||
+                float.IsInfinity(threat.x) || float.IsInfinity(threat.y) || float.IsInfinity(threat.z)) return false;
+            // Camera coordinates use bottom-left; IMGUI coordinates use top-left.
+            direction = new Vector2(threat.x - player.x, player.y - threat.y);
+            float lengthSquared = direction.sqrMagnitude;
+            return !float.IsNaN(lengthSquared) && !float.IsInfinity(lengthSquared) && lengthSquared > .01f;
+        }
+
         internal static void AppendRecoveryHeadlineObstacle(List<Rect> obstacles, bool visible, Rect headline, Rect safe, float width, float height)
         {
             if (!visible) return;
@@ -1061,9 +1074,13 @@ namespace SnakeClub
             {
                 Panel(new Rect(250, 1635, 580, 74), new Color(.12f, .075f, .04f, .90f));
                 var threat = state.snakes.Find(s => s.id == state.strengthHeadThreat);
-                bool hasDirection = me != null && me.segments.Count > 0 && threat != null && threat.segments.Count > 0 &&
-                    (threat.segments[0] - me.segments[0]).Length > .01f;
-                Label(new Rect(270, 1640, 540, 64), hasDirection ? "附近有强敌 · 留意方向箭头" : "附近有强敌 · 注意碰头", 23, new Color(1f, .89f, .65f), TextAnchor.MiddleCenter, true);
+                Vector2 direction = default;
+                bool hasDirection = me != null && me.segments != null && me.segments.Count > 0 && threat != null &&
+                    threat.segments != null && threat.segments.Count > 0 && TryHeadThreatScreenDirection(
+                        arenaRenderer.HeadToScreen(me.segments[0]), arenaRenderer.HeadToScreen(threat.segments[0]), out direction);
+                if (hasDirection) DrawEdgeArrow(new Rect(260, 1645, 60, 54), direction, new Color(1f, .42f, .25f));
+                Label(hasDirection ? new Rect(320, 1640, 480, 64) : new Rect(270, 1640, 540, 64),
+                    "附近有强敌 · 注意碰头", 30, new Color(1f, .89f, .65f), TextAnchor.MiddleCenter, true);
             }
             else if (!paused && !(fixedPve != null && fixedPve.StrengthPreview) && DangerProbe.Find(state, playerId, out _))
                 Label(new Rect(270, 1640, 540, 64), "附近有危险 · 留意方向标记", 23, new Color(1f, .89f, .65f), TextAnchor.MiddleCenter, true);
