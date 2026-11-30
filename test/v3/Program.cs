@@ -3753,6 +3753,21 @@ static void StrengthLoopCases()
     detect.Invoke(aiMatch, null); apply.Invoke(aiMatch, null);
     Check(aiFighters[0].alive && aiMatch.StrengthLoopTicks("bot-1") == 80 && aiMatch.TryGetStrength("bot-1", out var aiPower, out _) &&
         aiPower.effectFactor == 1100, "AI did not receive the same loop reward");
+    // Real geometry for both events; the fighter motions are deliberately
+    // exchanged between applications to create a controlled overlap case.
+    var consecutive = MakeWorld(); consecutive.Step((byte)(foundStep * foundTurn), false);
+    var actors = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(consecutive);
+    var playerLoop = actors[0].motion; var enclosed = actors[1].motion;
+    Check(consecutive.RenderState().captureOwner == "you" && consecutive.StrengthLoopTicks("you") == 80,
+        "player closure did not establish the first event");
+    actors[0] = new PveFixedFighter("you", enclosed);
+    actors[1] = new PveFixedFighter("bot-1", playerLoop);
+    detect.Invoke(consecutive, null); apply.Invoke(consecutive, null);
+    var latest = consecutive.RenderState();
+    Check(latest.captureOwner == "bot-1" && consecutive.StrengthLoopTicks("bot-1") == 80 && consecutive.StrengthLoopTicks("you") == 79,
+        "controlled second closure did not produce the AI event");
+    Check(CaptureNotice.Text(latest, "you", false, true, consecutive.StrengthLoopTicks("you")) == "围住对手 · 攻防提升！",
+        "actual AI closure hid the player's active loop notice");
     var legacy = new PveFixedWorld(52, false, null);
     Check(legacy.StrengthLoopTicks("you") == 0, "operation bonus leaked into legacy rules");
 }
