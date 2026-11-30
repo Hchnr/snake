@@ -24,6 +24,7 @@ namespace SnakeClub
         public bool experimentalFixedPve;
         public bool experimentalStrengthPve;
         public bool experimentalBiteGuard;
+        public bool experimentalOpportunitySpawn;
         public bool experimentalFixedPveServer;
         public bool experimentalStrengthPveServer;
         public bool experimentalLocalStrengthPveServer;
@@ -108,8 +109,9 @@ namespace SnakeClub
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthPvePreview => experimentalStrengthPve && FixedPvePreview && !experimentalFixedPveServer && !experimentalComparison;
         public bool BiteGuardPreview => experimentalBiteGuard && StrengthPvePreview;
+        public bool OpportunitySpawnPreview => experimentalOpportunitySpawn && StrengthPvePreview && !experimentalBiteGuard && !experimentalGuardComparison;
         public bool GuardComparisonPreview => experimentalGuardComparison && !experimentalComparison && !experimentalFixedPve &&
-            !experimentalStrengthPve && !experimentalBiteGuard && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
+            !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
             !experimentalLocalStrengthPveServer && !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 &&
             !allowDevLogin && string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthRulesPreview => StrengthPvePreview || StrengthPveServerPreview || LocalStrengthPveServerPreview;

@@ -18,6 +18,7 @@ parser.add_argument('--comparison-preview', action='store_true', help='enable of
 parser.add_argument('--fixed-pve-preview', action='store_true', help='enable experimental integer PvE in an offline practice build')
 parser.add_argument('--strength-pve-preview', action='store_true', help='enable experimental strength body-eating in offline practice')
 parser.add_argument('--bite-guard-preview', action='store_true', help='enable offline v17 bite guard experiment; requires --strength-pve-preview')
+parser.add_argument('--opportunity-spawn-preview', action='store_true', help='enable isolated ordinary-round opening spawn candidate; requires --strength-pve-preview')
 parser.add_argument('--guard-comparison-preview', action='store_true', help='offer isolated v16/v17 guard comparison')
 parser.add_argument('--fixed-pve-local-api', help='enable local fixed PvE verification against http://127.0.0.1:PORT')
 parser.add_argument('--local-strength-pve-api', help='enable local strength verification against http://127.0.0.1:PORT (v13 by default)')
@@ -29,6 +30,8 @@ if args.guard_comparison_preview and (not args.offline_practice or args.comparis
     parser.error('--guard-comparison-preview requires offline practice and cannot be combined with another preview or verifier')
 if args.bite_guard_preview and not args.strength_pve_preview:
     parser.error('--bite-guard-preview requires --strength-pve-preview')
+if args.opportunity_spawn_preview and (not args.strength_pve_preview or args.bite_guard_preview):
+    parser.error('--opportunity-spawn-preview requires --strength-pve-preview and cannot combine with bite guard')
 if args.local_strength_pve_v16 and args.local_strength_pve_v17:
     parser.error('choose only one local strength verifier version')
 if (args.local_strength_pve_v16 or args.local_strength_pve_v17) and not args.local_strength_pve_api:
@@ -77,6 +80,7 @@ with tempfile.TemporaryDirectory(prefix='snake-unity-build-') as directory:
         config = json.loads(config_path.read_text())
         config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False, experimentalFixedPve=args.fixed_pve_preview, experimentalStrengthPve=args.strength_pve_preview)
         config['experimentalBiteGuard'] = args.bite_guard_preview
+        config['experimentalOpportunitySpawn'] = args.opportunity_spawn_preview
         config['experimentalComparison'] = args.comparison_preview
         config['experimentalGuardComparison'] = args.guard_comparison_preview
         config['experimentalStrengthPveServer'] = False
