@@ -81,6 +81,7 @@ namespace SnakeClub.Tests.Editor
                 TestFallbackOpeningBoostVisual();
                 TestFallbackStrengthMarkerVisibility();
                 TestArenaInlaysStayBelowFruit();
+                TestAmbientFloorGlints();
                 TestReferenceLayers();
                 TestStrengthPickupWarningVisual();
                 TestStrengthLevelVisual();
@@ -2387,6 +2388,58 @@ namespace SnakeClub.Tests.Editor
                 state.strengthPickupVisible = false; renderer.Draw(state, "you");
                 Require(!ring.enabled && !orb.activeSelf, "expired pickup remained visible");
                 Debug.Log("PASS Unity pickup warning and collectible use the same location");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestAmbientFloorGlints()
+        {
+            var root = new GameObject("Ambient floor glints regression");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true;
+                var world = new PveFixedWorld(7, false, null, true); var state = world.RenderState();
+                string Snapshot()
+                {
+                    var values = new System.Collections.Generic.List<int>();
+                    typeof(PveFixedWorld).GetMethod("AppendReplayDiagnostics", flags).Invoke(world, new object[] { new Action<int>(values.Add) });
+                    return string.Join(",", values);
+                }
+                string before = Snapshot();
+                renderer.Draw(state, "you");
+                var type = typeof(ArenaRenderer);
+                var mesh = (Mesh)type.GetField("ambientMesh", flags).GetValue(renderer);
+                var clock = (ArenaVisualClock)type.GetField("visualClock", flags).GetValue(renderer);
+                Require((bool)type.GetField("ambientVisible", flags).GetValue(renderer) && mesh.vertexCount == 392,
+                    "ambient effect did not use its bounded shared mesh");
+                var initial = mesh.vertices;
+                Require(Array.TrueForAll(initial, v => v.y >= 0 && v.y < .1f), "ambient glints rose into fruit or body geometry");
+                clock.Advance(1f, false); renderer.Draw(state, "you");
+                var animated = mesh.vertices; bool changed = false;
+                for (int i = 0; i < initial.Length; i++) if ((animated[i] - initial[i]).sqrMagnitude > .000001f) { changed = true; break; }
+                Require(changed, "ambient glints did not animate");
+                renderer.MotionPaused = true; clock.Advance(2f, true); renderer.Draw(state, "you");
+                var frozen = mesh.vertices;
+                for (int i = 0; i < animated.Length; i++) Require((animated[i] - frozen[i]).sqrMagnitude < .000001f, "ambient animation did not freeze on pause");
+                renderer.ReducedEffects = true; renderer.Draw(state, "you");
+                Require(!(bool)type.GetField("ambientVisible", flags).GetValue(renderer), "reduced effects retained ambient decoration");
+                renderer.ReducedEffects = false; renderer.Draw(state, "you");
+                var restored = mesh.vertices;
+                for (int i = 0; i < animated.Length; i++) Require((animated[i] - restored[i]).sqrMagnitude < .000001f, "restored ambient pattern changed while paused");
+                state.snakes[0].segments[0] = new Point(-109, -109); renderer.Draw(state, "you");
+                var edge = mesh.vertices;
+                for (int i = 0; i < edge.Length; i += 4)
+                {
+                    var center = (edge[i] + edge[i + 2]) * .5f;
+                    if ((edge[i] - edge[i + 2]).sqrMagnitude > .000001f)
+                        Require(Mathf.Abs(center.x) < Arena.WorldHalfSize && Mathf.Abs(center.z) < Arena.WorldHalfSize,
+                            "ambient glint appeared outside the playable floor");
+                }
+                Require(before == Snapshot(), "ambient rendering changed simulation diagnostics");
+                Debug.Log("PASS Unity ambient floor glints are bounded, pause-safe and visual-only");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

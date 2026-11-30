@@ -67,6 +67,11 @@ namespace SnakeClub
         private Mesh cylinder;
         private Mesh cone;
         private Mesh crystalInlayMesh;
+        private Mesh ambientMesh;
+        private Material ambientMaterial;
+        private Vector3[] ambientVertices;
+        private bool ambientVisible;
+        private const int AmbientSide = 7, AmbientCount = AmbientSide * AmbientSide;
         private Mesh captureSweepMesh;
         private Color32 captureSweepColor = new Color32(255, 239, 146, 0);
         private MeshRenderer captureSweepRenderer;
@@ -233,6 +238,8 @@ namespace SnakeClub
             trailPulseMaterial = MakeMaterial(new Color(.95f, 1f, .98f), .1f);
             trailPulseMaterial.EnableKeyword("_EMISSION");
             trailPulseMaterial.SetColor("_EmissionColor", new Color(.18f, .22f, .20f));
+            ambientMaterial = MakeMaterial(new Color(.18f, .46f, .49f), 0f);
+            CreateAmbientMesh();
             var lineShader = Shader.Find("Sprites/Default");
             trailLineMaterial = lineShader != null ? new Material(lineShader) : MakeMaterial(Color.white, 0);
             var impactShader = Resources.Load<Shader>("ImpactOverlay");
@@ -512,6 +519,7 @@ namespace SnakeClub
             }
             SnakeState focus = state.snakes.Find(s => s.id == playerId && s.alive);
             if (focus == null) focus = state.snakes.Find(s => s.alive);
+            BuildAmbient(focus);
             bool findFirstBite = GuideFirstBite && StrengthBodyVisual && state.phase == "running" &&
                 string.IsNullOrEmpty(state.strengthHeadThreat) && focus != null && focus.id == playerId && focus.segments.Count > 0;
             if (!ReferenceEquals(firstBiteWorld, state) || !findFirstBite)
@@ -975,6 +983,7 @@ namespace SnakeClub
             }
             for (int i = shownRecoveryFruit; i < recoverySupplyRings.Length; i++) recoverySupplyRings[i].enabled = false;
             for (int i = shownOpeningFruit; i < openingFruitRings.Length; i++) openingFruitRings[i].enabled = false;
+            if (ambientVisible) Graphics.DrawMesh(ambientMesh, Matrix4x4.identity, ambientMaterial, 0, null, 0, null, false, false);
             for (int i = 0; i < bodies.Length; i++) { DrawBatch(links[i], bodyMaterials[i], cylinder); DrawBatch(bodies[i], bodyMaterials[i], sphere); DrawBatch(horns[i], bodyMaterials[i], cone); }
             for (int i = 0; i < fruits.Length; i++) DrawBatch(fruits[i], fruitMaterials[i]);
             scaleMaterial.color = Color.Lerp(Palette[SkinPalette[Mathf.Clamp(SelectedSkin, 0, SkinPalette.Length - 1)]], Color.white, .65f);
@@ -992,6 +1001,56 @@ namespace SnakeClub
             float outer = streak && !damage ? 2f : 1.5f;
             PlaceRing(ring, new Vector3(point.x, .32f, point.y), ReducedEffects ? .85f : Mathf.Lerp(initial, outer, progress));
             ring.widthMultiplier = ReducedEffects ? .16f : (streak && !damage ? .26f : .20f) * (1f - progress);
+        }
+
+        // Small ground inlays form a single dynamic mesh. They are visual
+        // only, stay below fruit and never use the game random generator.
+        private void CreateAmbientMesh()
+        {
+            ambientVertices = new Vector3[AmbientCount * 8];
+            var normals = new Vector3[ambientVertices.Length];
+            var triangles = new int[AmbientCount * 12];
+            for (int i = 0; i < normals.Length; i++) normals[i] = Vector3.up;
+            for (int i = 0; i < AmbientCount * 2; i++)
+            {
+                int v = i * 4, t = i * 6;
+                triangles[t] = v; triangles[t + 1] = v + 1; triangles[t + 2] = v + 2;
+                triangles[t + 3] = v; triangles[t + 4] = v + 2; triangles[t + 5] = v + 3;
+            }
+            ambientMesh = new Mesh { name = "Ambient floor glints" };
+            ambientMesh.MarkDynamic(); ambientMesh.vertices = ambientVertices; ambientMesh.normals = normals;
+            ambientMesh.triangles = triangles;
+            ambientMesh.bounds = new Bounds(Vector3.zero, new Vector3(Arena.WorldHalfSize * 2 + 4, 4, Arena.WorldHalfSize * 2 + 4));
+        }
+
+        private void BuildAmbient(SnakeState focus)
+        {
+            ambientVisible = !ReducedEffects && ambientMesh != null && focus != null && focus.segments.Count > 0;
+            if (!ambientVisible) return;
+            const float spacing = 8f, height = .045f;
+            int centerX = Mathf.FloorToInt(focus.segments[0].x / spacing), centerZ = Mathf.FloorToInt(focus.segments[0].y / spacing);
+            int index = 0;
+            for (int z = -3; z <= 3; z++) for (int x = -3; x <= 3; x++, index++)
+            {
+                int gx = centerX + x, gz = centerZ + z;
+                uint hash = unchecked((uint)(gx * 73856093) ^ (uint)(gz * 19349663));
+                float px = gx * spacing + ((hash & 255) / 255f - .5f) * 3f;
+                float pz = gz * spacing + (((hash >> 8) & 255) / 255f - .5f) * 3f;
+                float phase = ((hash >> 16) & 255) / 255f * Mathf.PI * 2f;
+                float size = .16f + .09f * (.5f + .5f * Mathf.Sin(visualClock.Time * .9f + phase));
+                if (Mathf.Abs(px) >= Arena.WorldHalfSize || Mathf.Abs(pz) >= Arena.WorldHalfSize) size = 0;
+                AmbientQuad(index * 8, px, pz, size, size * .13f, height);
+                AmbientQuad(index * 8 + 4, px, pz, size * .13f, size, height);
+            }
+            ambientMesh.vertices = ambientVertices;
+        }
+
+        private void AmbientQuad(int i, float x, float z, float halfX, float halfZ, float y)
+        {
+            ambientVertices[i] = new Vector3(x - halfX, y, z - halfZ);
+            ambientVertices[i + 1] = new Vector3(x - halfX, y, z + halfZ);
+            ambientVertices[i + 2] = new Vector3(x + halfX, y, z + halfZ);
+            ambientVertices[i + 3] = new Vector3(x + halfX, y, z - halfZ);
         }
 
         // Thin scanline bands leave the original path and characters readable.
@@ -1046,6 +1105,8 @@ namespace SnakeClub
             if (previewTexture != null) { previewTexture.Release(); Destroy(previewTexture); }
             if (captureSweepMesh != null) Destroy(captureSweepMesh);
             if (crystalInlayMesh != null) Destroy(crystalInlayMesh);
+            if (ambientMesh != null) Destroy(ambientMesh);
+            if (ambientMaterial != null) Destroy(ambientMaterial);
             if (damageImpactMaterial != null) Destroy(damageImpactMaterial);
             if (trailPulseMaterial != null) Destroy(trailPulseMaterial);
             if (weakPointMaterial != null) Destroy(weakPointMaterial);
