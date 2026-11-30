@@ -25,6 +25,8 @@ the AI's chosen heading differs by 45 degrees or more.
 20: diagnostic-only: first-run player can bite while personally protected.
 21: as 20, also in ordinary rounds. Defenders remain protected normally.
 22: actual opt-in protected-bite implementation at device growth level 1.
+23: diagnostic-only: ordinary-round player shield +0.5s and protected bites.
+24: diagnostic-only: ordinary-round player shield +1s and protected bites.
 Use --current to compare the same candidates against default v16 rather than
 the original v13 baseline. Samples are fixed automated inputs, not estimates
 of player/device outcomes.
@@ -53,13 +55,14 @@ if not 1 <= args.seed_start <= 2147483647 - args.seeds: parser.error('seed-start
 try:
     variants = [int(v) for v in args.variants.split(',')]
 except ValueError:
-    parser.error('variants must be a comma-separated list of numbers 0..22')
-if not variants or any(v < 0 or v > 22 for v in variants): parser.error('variants must be 0..22')
-if any(v in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22) for v in variants) and not args.current: parser.error('variants 13 to 22 require --current')
+    parser.error('variants must be a comma-separated list of numbers 0..24')
+if not variants or any(v < 0 or v > 24 for v in variants): parser.error('variants must be 0..24')
+if any(v in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24) for v in variants) and not args.current: parser.error('variants 13 to 24 require --current')
 source = args.root.resolve() / 'unity/Assets/Snake/Core'
 if not (source / 'PveFixedWorld.cs').is_file(): parser.error('missing core sources')
 program = r'''using SnakeClub.Core;
 int n = int.Parse(args[0]); bool current = args[2] == "1"; int seedStart = int.Parse(args[3]); bool directions = args[4] == "1";
+string Median(List<int> values) { if(values.Count==0)return "none"; values.Sort(); int k=values.Count/2; return values.Count%2==1?values[k].ToString():((values[k-1]+values[k])/2.0).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture); }
 // Isolated contact fixture verifies that only the player may bypass their own
 // shield, the defender shield still blocks, and ordinary matching is unchanged.
 foreach(bool allow in new[]{false,true}) foreach(bool targetProtected in new[]{false,true}) foreach(bool player in new[]{false,true}) foreach(bool squeezed in new[]{false,true})
@@ -76,7 +79,7 @@ foreach (int variant in args[1].Split(',').Select(int.Parse))
 foreach (bool first in new[]{false,true})
 for (int policy=directions?4:0; policy<(directions?8:4); policy++)
 {
-    PveFixedWorld.EvalEncounterVariant=variant; PveFixedWorld.EvalAllowShieldBite=variant==21 || (variant==20 && first); PveFixedWorld.EvalAvoidChanges=0; PveFixedWorld.EvalHoldSteps=0;
+    PveFixedWorld.EvalEncounterVariant=variant; PveFixedWorld.EvalAllowShieldBite=variant==21 || variant>=23 || (variant==20 && first); PveFixedWorld.EvalAvoidChanges=0; PveFixedWorld.EvalHoldSteps=0;
     PveFixedWorld.EvalLargeOverrides=0; PveFixedWorld.EvalBoostOverrides=0; PveFixedWorld.EvalHoldNearBody=0; PveFixedWorld.EvalHoldNearEdge=0;
     PveFixedWorld.EvalMultiPlaced=0; PveFixedWorld.EvalMultiRejected=0;
     PveFixedWorld.EvalSafeRetries=0; PveFixedWorld.EvalSafeFailures=0;
@@ -85,17 +88,18 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
     int near3=0,near6=0,near10=0,near20=0,noGold=0;
     int bite15=0, damage15=0, damageFirst=0, dead15=0, bite60=0, dead60=0, kills15=0,kills60=0;
     int protectedBiteGames=0, protectedBiteSteps=0, protectedBiteSegments=0;
+    var firstBiteTicks = new List<int>();
     int initialHeadBodyMatches=0, initialHeadHeadMatches=0, initialBodyOverlapMatches=0;
     long eaten15=0,lost15=0,eaten60=0,lost60=0;
-    int shieldEnd=first?80:60;
+    int shieldEnd=first?80:variant==23?70:variant==24?80:60;
     for (int seed=seedStart; seed<seedStart+n; seed++)
     {
         var w=new PveFixedWorld(seed,first,null,true,localAdvantage:true,localOpeningFood:true,
             localOpeningEncounter:true,localRecoverySupply:true,localSafeRecovery:true,localAlignedStart:true,
             localCappedStart:true,localStableBlocked:true,localRecoveryPriority:true,localSqueezeEscape:true,
             localMultiBite:true,localHeadTieAfterBite:true,localOpeningBoost:true,
-            localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13,localGrowthLevel:variant==22?1:0,localMultiOpening:variant>=17,localProtectedBite:variant==22);
-        if (w.RulesVersion != (variant == 22 ? PveFixedRecording.LocalStrengthProtectedBiteRules : variant >= 17 ? PveFixedRecording.LocalStrengthMultiOpeningRules : variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
+            localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13,localGrowthLevel:variant>=22?1:0,localMultiOpening:variant>=17,localProtectedBite:variant>=22);
+        if (w.RulesVersion != (variant >= 22 ? PveFixedRecording.LocalStrengthProtectedBiteRules : variant >= 17 ? PveFixedRecording.LocalStrengthMultiOpeningRules : variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
             throw new InvalidOperationException("Unexpected baseline configuration");
         bool headBody=false, headHead=false, bodyOverlap=false;
         foreach (var attacker in w.Fighters)
@@ -195,6 +199,7 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
             eaten15+=w.PlayerSegmentsEaten;lost15+=w.PlayerSegmentsLostToBites;
         }
         if(protectedBite) protectedBiteGames++;
+        if(firstB>0) firstBiteTicks.Add(firstB);
         kills60+=w.Fighters[0].kills;if(firstB>0)bite60++;if(!w.Fighters[0].alive)dead60++;
         eaten60+=w.PlayerSegmentsEaten;lost60+=w.PlayerSegmentsLostToBites;
     }
@@ -202,7 +207,7 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
         $"finishedBeforeExpiry={finishedBeforeExpiry} expiryKill={expiryKill} expiryHeadLoss={expiryHeadLoss} expiryPlayerDead={expiryPlayerDead} targetDead={targetDead} " +
         $"targetGold={targetGold} targetGoldWithin3/6/10/20={target3}/{target6}/{target10}/{target20} " +
         $"anyGold3/6/10/20={near3}/{near6}/{near10}/{near20} noGold={noGold} " +
-        $"protectedBiteGames={protectedBiteGames} protectedBiteSteps={protectedBiteSteps} protectedBiteSegments={protectedBiteSegments} bite15={bite15} damage15={damage15} damageFirst={damageFirst} dead15={dead15} kills15={kills15} " +
+        $"firstBiteMedianTicks={Median(firstBiteTicks)} protectedBiteGames={protectedBiteGames} protectedBiteSteps={protectedBiteSteps} protectedBiteSegments={protectedBiteSegments} bite15={bite15} damage15={damage15} damageFirst={damageFirst} dead15={dead15} kills15={kills15} " +
         $"eaten15={eaten15} lost15={lost15} bite60={bite60} dead60={dead60} kills60={kills60} eaten60={eaten60} lost60={lost60} holdSteps={PveFixedWorld.EvalHoldSteps} avoidChanges={PveFixedWorld.EvalAvoidChanges} largeOverrides={PveFixedWorld.EvalLargeOverrides} boostOverrides={PveFixedWorld.EvalBoostOverrides} holdNearBody={PveFixedWorld.EvalHoldNearBody} holdNearEdge={PveFixedWorld.EvalHoldNearEdge} multiPlaced={PveFixedWorld.EvalMultiPlaced} multiRejected={PveFixedWorld.EvalMultiRejected} safeRetries={PveFixedWorld.EvalSafeRetries} safeFailures={PveFixedWorld.EvalSafeFailures} initialHeadBodyMatches={initialHeadBodyMatches} initialHeadHeadMatches={initialHeadHeadMatches} initialBodyOverlapMatches={initialBodyOverlapMatches}");
 }
 '''
@@ -227,6 +232,9 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
     # implementation's actual full-body placement checks and normal AI remain.
     code=once(code, '                int direction = axis == 128 ? 64 : axis;',
         '                int direction = maxTicks == 60 * TickRate && (EvalEncounterVariant == 19 || (EvalEncounterVariant == 18 && index == 1)) ? unchecked((byte)(axis + 64)) : axis == 128 ? 64 : axis;')
+    # Temporary candidates only: extend the ordinary player's initial shield.
+    code=once(code, '                botDirection[i] = (byte)heading;',
+        '                if (i == 0 && !firstRun && EvalEncounterVariant >= 23) fighters[i].shieldTicks += EvalEncounterVariant == 23 ? 10 : 20;\n                botDirection[i] = (byte)heading;')
     code=once(code,'botDirection[i] = (byte)heading;',
         'botDirection[i] = (byte)heading;\n                if (i == 1) evalEncounterHeading = (byte)heading;')
     code=once(code,'heading = LocalOpportunitySpawn && !firstRun ? 0 : HeadingAwayFromPlayer(head);',
