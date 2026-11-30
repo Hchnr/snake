@@ -205,6 +205,8 @@ namespace SnakeClub.Core
         public int LastPlayerBlockedTick { get; private set; } = -1;
         public int LastPlayerHeadTieTick { get; private set; } = -1;
         public int LastPlayerPickupTick { get; private set; } = -1;
+        public int LastPlayerFruitTick { get; private set; } = -1;
+        public CapturePoint LastPlayerFruitPoint { get; private set; }
         public int LastPlayerLevelUpTick { get; private set; } = -1;
         public int LastPlayerLevelUp { get; private set; }
         private readonly int[] strengthBuffTicks = new int[8];
@@ -752,6 +754,8 @@ namespace SnakeClub.Core
                 projection.fruits[i].openingAttracted = IsOpeningFruitAttracted(i);
             }
             projection.strengthLevelUpTick = StrengthPreview ? LastPlayerLevelUpTick : -1;
+            projection.strengthFruitTick = StrengthPreview ? LastPlayerFruitTick : -1;
+            projection.strengthFruitPoint = ToPoint(LastPlayerFruitPoint);
             projection.strengthLevelUp = LastPlayerLevelUp;
             projection.strengthAttackTick = StrengthPreview ? LastPlayerAttackTick : -1;
             projection.strengthDamageTick = StrengthPreview ? LastPlayerDamageTick : -1;
@@ -1154,6 +1158,7 @@ namespace SnakeClub.Core
                     int radius = 1250 * (10000 + (j == 0 ? playerBonuses.pickup : 0)) / 10000;
                     if (DistanceSquared(fighter.motion.X - fruit[i].position.x, fighter.motion.Y - fruit[i].position.y) > (long)radius * radius) continue;
                     if (LocalOpeningFruit) openingFruitMoved[i] = false;
+                    if (StrengthPreview && j == 0) { LastPlayerFruitTick = Tick; LastPlayerFruitPoint = fruit[i].position; }
                     fighter.motion.Grow(1);
                     if (StrengthPreview) AwardStrengthExperience(fighter.id, 1);
                     if (IsRecoveryFruit(i))

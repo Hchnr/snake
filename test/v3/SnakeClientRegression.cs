@@ -2355,22 +2355,32 @@ namespace SnakeClub.Tests.Editor
                     return world;
                 }
                 var ring = (LineRenderer)typeof(ArenaRenderer).GetField("strengthLevelRing", flags).GetValue(renderer);
+                var fruitRing = (LineRenderer)typeof(ArenaRenderer).GetField("strengthFruitRing", flags).GetValue(renderer);
                 var match = World(); renderer.Draw(match.RenderState(), "you");
-                Require(!ring.enabled, "level effect appeared without an upgrade");
+                Require(!ring.enabled && !fruitRing.enabled, "level or fruit effect appeared without an event");
                 match.Step(0, false); renderer.Draw(match.RenderState(), "you");
                 Require(match.LastPlayerLevelUpTick == 1 && ring.enabled &&
                     Mathf.Abs(ring.GetPosition(0).x - match.Fighters[0].motion.X / 1000f - 1.1f) < .01f,
                     "level effect did not follow a real upgrade at the player");
+                Require(match.LastPlayerFruitTick == 1 && fruitRing.enabled &&
+                    Mathf.Abs(fruitRing.GetPosition(0).x - .65f) < .01f && Mathf.Abs(fruitRing.GetPosition(0).z) < .01f,
+                    "fruit feedback did not follow the actual consumed fruit position");
                 renderer.ReducedEffects = true; renderer.Draw(match.RenderState(), "you");
-                Require(ring.enabled && ring.widthMultiplier > 0, "reduced effects hid the level cue");
+                Require(ring.enabled && ring.widthMultiplier > 0 && fruitRing.enabled && fruitRing.widthMultiplier > 0, "reduced effects hid a pickup or level cue");
                 var clock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
                 clock.Advance(1f, false); renderer.Draw(match.RenderState(), "you");
-                Require(!ring.enabled, "an expired level effect replayed");
+                Require(!ring.enabled && !fruitRing.enabled, "an expired level or pickup effect replayed");
                 renderer.MotionPaused = true;
                 var pausedMatch = World(); pausedMatch.Step(0, false); renderer.Draw(pausedMatch.RenderState(), "you");
                 renderer.MotionPaused = false; renderer.Draw(pausedMatch.RenderState(), "you");
-                Require(!ring.enabled, "an upgrade observed during suspension replayed");
-                Debug.Log("PASS Unity level effect follows real upgrades and suspension");
+                Require(!ring.enabled && !fruitRing.enabled, "an event observed during suspension replayed");
+                var aiMatch = World();
+                var actors = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(aiMatch);
+                actors[0] = new PveFixedFighter("you", new PveFixedMotion(-50000, 0, 0, 16));
+                actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(0, 0, 0, 16));
+                aiMatch.Step(0, false); renderer.Draw(aiMatch.RenderState(), "you");
+                Require(aiMatch.LastPlayerFruitTick == -1 && !fruitRing.enabled, "AI fruit pickup produced player feedback");
+                Debug.Log("PASS Unity level and fruit effects follow real events and suspension");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

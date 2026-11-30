@@ -95,6 +95,10 @@ namespace SnakeClub
         private float captureStarted = -10f;
         private float reboundStarted = -10f, previousRebound;
         private LineRenderer strengthAttackRing, strengthDamageRing, strengthPickupPendingRing, strengthLevelRing;
+        private LineRenderer strengthFruitRing;
+        private int seenStrengthFruitTick = -1;
+        private float strengthFruitStarted = -10f;
+        private Point strengthFruitPoint;
         private readonly LineRenderer[] recoverySupplyRings = new LineRenderer[PveFixedWorld.RecoverySupplyCount];
         private readonly LineRenderer[] openingFruitRings = new LineRenderer[4];
         private ArenaState strengthImpactSource;
@@ -416,6 +420,7 @@ namespace SnakeClub
             captureFlare = MakeEffectRing("Capture closing point", new Color(1f, .94f, .60f, 1f));
             reboundRipple = MakeEffectRing("Rebound ripple", new Color(.55f, 1f, .91f, 1f));
             strengthAttackRing = MakeEffectRing("Strength attack impact", new Color(1f, .86f, .30f, 1f));
+            strengthFruitRing = MakeEffectRing("Strength fruit pickup", new Color(.72f, 1f, .69f, 1f));
             strengthDamageRing = MakeEffectRing("Strength damage impact", new Color(1f, .32f, .25f, 1f));
             if (damageImpactMaterial != null) strengthDamageRing.sharedMaterial = damageImpactMaterial;
             strengthPickupPendingRing = MakeEffectRing("Strength pickup warning", new Color(1f, .78f, .30f, 1f));
@@ -789,12 +794,16 @@ namespace SnakeClub
             if (!ReferenceEquals(strengthImpactSource, state))
             {
                 strengthImpactSource = state; seenStrengthAttackTick = seenStrengthDamageTick = seenStrengthLevelTick = -1;
+                seenStrengthFruitTick = -1; strengthFruitStarted = -10f;
                 strengthAttackStarted = strengthDamageStarted = strengthLevelStarted = -10f;
                 strengthAttackStreak = false;
                 additionalDamageCount = 0;
             }
             if (StrengthBodyVisual && !MotionPaused)
             {
+                if (state.strengthFruitTick >= 0 && state.strengthFruitTick != seenStrengthFruitTick &&
+                    state.tick >= state.strengthFruitTick && state.tick - state.strengthFruitTick <= 3)
+                { seenStrengthFruitTick = state.strengthFruitTick; strengthFruitStarted = visualClock.Time; strengthFruitPoint = state.strengthFruitPoint; }
                 if (state.strengthLevelUpTick >= 0 && state.strengthLevelUpTick != seenStrengthLevelTick &&
                     state.tick >= state.strengthLevelUpTick && state.tick - state.strengthLevelUpTick <= 3)
                 { seenStrengthLevelTick = state.strengthLevelUpTick; strengthLevelStarted = visualClock.Time; }
@@ -828,6 +837,23 @@ namespace SnakeClub
                 if (state.strengthLevelUpTick >= 0) seenStrengthLevelTick = state.strengthLevelUpTick;
                 if (state.strengthAttackTick >= 0) seenStrengthAttackTick = state.strengthAttackTick;
                 if (state.strengthDamageTick >= 0) seenStrengthDamageTick = state.strengthDamageTick;
+                if (state.strengthFruitTick >= 0) seenStrengthFruitTick = state.strengthFruitTick;
+            }
+            float fruitAge = visualClock.Time - strengthFruitStarted;
+            strengthFruitRing.enabled = StrengthBodyVisual && state.phase == "running" && fruitAge >= 0f && fruitAge < .45f;
+            if (strengthFruitRing.enabled)
+            {
+                float progress = fruitAge / .45f;
+                var center = new Vector3(strengthFruitPoint.x, .36f, strengthFruitPoint.y);
+                PlaceRing(strengthFruitRing, center, ReducedEffects ? .6f : Mathf.Lerp(.35f, 1.2f, progress));
+                strengthFruitRing.widthMultiplier = ReducedEffects ? .13f : .16f * (1f - progress);
+                if (!ReducedEffects)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float angle = i * Mathf.PI / 2f + .4f;
+                        Vector3 offset = new Vector3(Mathf.Cos(angle), .65f * progress, Mathf.Sin(angle)) * (.28f + .75f * progress);
+                        sparks.Add(Matrix4x4.TRS(center + offset, Quaternion.identity, Vector3.one * (.18f * (1f - progress))));
+                    }
             }
             var levelPlayer = state.snakes.Find(item => item.id == playerId && item.alive && item.segments.Count > 0);
             float levelAge = visualClock.Time - strengthLevelStarted;

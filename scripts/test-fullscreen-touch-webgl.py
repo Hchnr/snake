@@ -10,6 +10,7 @@ also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
 Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
 temporary strength-practice skin trial; no account or network service is used.
+Set SNAKE_TOUCH_FRUIT_SCREENSHOT to capture a real pickup in a controlled scene.
 Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
 check a disposable scene with opponent artwork moved over the natural label.
 Set SNAKE_TOUCH_POWER_SCREENSHOT to capture a forced display-only combination
@@ -221,6 +222,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
     shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    if os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT'):
+        shield_override += '''            var diagnosticFruit = (System.Collections.Generic.List<PveFixedFruit>)fixedPve.Fruit;
+            diagnosticFruit.Clear();
+            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X, fixedPve.Fighters[0].motion.Y), 0));
+'''
     after = shield_override + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
@@ -291,6 +297,17 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     front_path.write_text(inject_once(front, before, after))
     renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
     renderer = renderer_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT'):
+        before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
+        renderer = inject_once(renderer, before, '        private bool diagnosticFruitFrozen;\n' + before)
+        before = '                visualClock.Advance(Time.deltaTime, MotionPaused);'
+        renderer = inject_once(renderer, before, '                visualClock.Advance(Time.deltaTime, MotionPaused || diagnosticFruitFrozen);')
+        before = '            float fruitAge = visualClock.Time - strengthFruitStarted;'
+        after = before + '''
+            if (!diagnosticFruitFrozen && strengthFruitStarted >= 0f && fruitAge >= .2f && fruitAge < .45f)
+            { diagnosticFruitFrozen = true; Debug.Log("SNAKE_TOUCH_FRUIT_REAL tick=" + seenStrengthFruitTick); }
+'''
+        renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
         before = '        public bool TryCharacterScreenBounds(string id, out Rect screenBounds)'
         after = '''        // Disposable fixture: place real opponent artwork over the natural player label.

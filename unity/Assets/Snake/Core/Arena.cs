@@ -94,6 +94,8 @@ namespace SnakeClub.Core
         internal string strengthHeadThreat = "";
         internal int strengthLevelUpTick = -1, strengthLevelUp;
         internal int strengthAttackTick = -1, strengthDamageTick = -1;
+        internal int strengthFruitTick = -1;
+        internal Point strengthFruitPoint;
         internal Point strengthAttackPoint, strengthDamagePoint;
         internal readonly List<Point> strengthDamagePoints = new List<Point>(7);
     }
