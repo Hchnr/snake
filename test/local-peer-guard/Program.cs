@@ -48,7 +48,7 @@ var map = type.GetMethod("Map", BindingFlags.Public | BindingFlags.Static)
 map.Invoke(null, new object[] { app, Path.GetTempPath() });
 var sources = ((Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)app).DataSources;
 var endpoints = sources.SelectMany(source => source.Endpoints).OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>().ToArray();
-foreach (var path in new[] { "/api/v3/internal/local-strength-pve/start", "/api/v3/internal/local-strength-pve/verify", "/api/v3/internal/local-strength-pve/v16/start", "/api/v3/internal/local-strength-pve/v16/verify" })
+foreach (var path in new[] { "/api/v3/internal/local-strength-pve/start", "/api/v3/internal/local-strength-pve/verify", "/api/v3/internal/local-strength-pve/v16/start", "/api/v3/internal/local-strength-pve/v16/verify", "/api/v3/internal/local-strength-pve/v17/start", "/api/v3/internal/local-strength-pve/v17/verify" })
 {
     var endpoint = endpoints.SingleOrDefault(item => item.RoutePattern.RawText == path)
         ?? throw new Exception("Endpoint not registered: " + path);

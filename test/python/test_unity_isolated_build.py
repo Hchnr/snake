@@ -93,6 +93,7 @@ pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
         self.assertTrue(data['config']['allowDevLogin'])
         self.assertTrue(data['config']['experimentalLocalStrengthPveServer'])
         self.assertFalse(data['config']['experimentalLocalStrengthPveV16'])
+        self.assertFalse(data['config']['experimentalLocalStrengthPveV17'])
         for key in ('experimentalFixedPve', 'experimentalStrengthPve', 'experimentalFixedPveServer', 'experimentalStrengthPveServer', 'experimentalComparison'):
             self.assertFalse(data['config'][key], key)
         self.assertFalse(data['reference'])
@@ -113,6 +114,25 @@ pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
         self.assertTrue(config['experimentalLocalStrengthPveServer'])
         self.assertTrue(config['experimentalLocalStrengthPveV16'])
         self.assertNotIn('experimentalLocalStrengthPveV16', json.loads(self.config.read_text()))
+
+    def test_local_v17_requires_exclusive_verifier_and_is_confined_to_copy(self):
+        base = [sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl', '--output', str(self.root / 'out'), '--offline-practice']
+        invalid = subprocess.run(base + ['--local-strength-pve-v17'], capture_output=True, text=True)
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn('requires --local-strength-pve-api', invalid.stderr)
+        api = ['--local-strength-pve-api', 'http://127.0.0.1:2568']
+        invalid = subprocess.run(base + api + ['--local-strength-pve-v16', '--local-strength-pve-v17'], capture_output=True, text=True)
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn('choose only one', invalid.stderr)
+        capture = self.root / 'capture-v17.json'
+        env = {**os.environ, 'UNITY_EDITOR': str(self.editor), 'SNAKE_TEST_CAPTURE': str(capture)}
+        result = subprocess.run(base + api + ['--local-strength-pve-v17'], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = json.loads(capture.read_text())['config']
+        self.assertTrue(config['experimentalLocalStrengthPveServer'])
+        self.assertTrue(config['experimentalLocalStrengthPveV17'])
+        self.assertFalse(config['experimentalLocalStrengthPveV16'])
+        self.assertNotIn('experimentalLocalStrengthPveV17', json.loads(self.config.read_text()))
 
 
 if __name__ == '__main__':

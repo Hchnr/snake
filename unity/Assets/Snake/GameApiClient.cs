@@ -26,6 +26,7 @@ namespace SnakeClub
         public bool experimentalStrengthPveServer;
         public bool experimentalLocalStrengthPveServer;
         public bool experimentalLocalStrengthPveV16;
+        public bool experimentalLocalStrengthPveV17;
         public bool experimentalComparison;
         public bool ComparisonPreview => experimentalComparison && !allowDevLogin && !experimentalFixedPve && !experimentalFixedPveServer && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
@@ -70,7 +71,7 @@ namespace SnakeClub
 #if SNAKE_DOUYIN_TTSDK && !UNITY_EDITOR
                 return false;
 #else
-                return experimentalLocalStrengthPveServer && !experimentalStrengthPveServer && !experimentalFixedPveServer &&
+                return experimentalLocalStrengthPveServer && !(experimentalLocalStrengthPveV16 && experimentalLocalStrengthPveV17) && !experimentalStrengthPveServer && !experimentalFixedPveServer &&
                     !experimentalFixedPve && !experimentalStrengthPve && !experimentalComparison && allowDevLogin &&
                     string.IsNullOrWhiteSpace(serverUrl) && Uri.TryCreate(apiUrl, UriKind.Absolute, out var url) &&
                     url.Scheme == Uri.UriSchemeHttp && url.Host == "127.0.0.1" && string.IsNullOrEmpty(url.UserInfo) &&
@@ -79,6 +80,7 @@ namespace SnakeClub
             }
         }
         public bool LocalStrengthPveV16ServerPreview => LocalStrengthPveServerPreview && experimentalLocalStrengthPveV16;
+        public bool LocalStrengthPveV17ServerPreview => LocalStrengthPveServerPreview && experimentalLocalStrengthPveV17;
         // Preview is allowed only in a deliberately isolated offline build.
         public bool FixedPvePreview => experimentalFixedPve && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer && !allowDevLogin &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);

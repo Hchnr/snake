@@ -212,6 +212,8 @@ python3 scripts/build-douyin-preview.py --appid '你的小游戏AppID' --output 
 
 仅为经授权的小范围内部审阅，且本机已准备参考素材时，可显式加上 `--include-reference-skins`；该选项会将参考图放入测试包，不代表正式联动或已获商业使用权。构建完成后可将输出的 `tt-minigame` 目录导入抖音开发者工具生成预览码：预览时产物会交给抖音处理，并不等同于上传测试通道或更新已发布的版本。构建副本启用 `SNAKE_DOUYIN_TTSDK` 编译开关；离线预览会初始化 SDK，但不会请求抖音登录或连接账号服务。此前生成的预览包没有自动启用该开关，需重新构建才能验证这些平台适配代码。本离线练习包不使用本机游戏服务器，手机需要能够访问抖音获取预览内容。抖音账号登录、分享和广告需要另行配置与真机验证；普通 WebGL 构建或旧版 `dist/douyin` 都不是本 Unity 版本的抖音发布包。
 
+同一研发开关还提供独立的 v17 护尾验算端点 `/api/v3/internal/local-strength-pve/v17/start` 和 `/verify`。客户端隔离构建可在上述本机验证命令中使用 `--local-strength-pve-v17`，不能同时使用 v16 开关；完整无头联调运行 `python3 scripts/test-strength-pve-client-e2e.py --local-v17`。v17 仍仅供非生产环境的直接回环研发验证，不发奖励、不更新账号成长或排行；不能经公开反向代理暴露，也不能把非加密摘要当成防作弊证明。
+
 ## 资源许可
 
 大厅秘境背景、战场地表与五个原创角色为本项目生成的图片；角色素材的生成方式和参考范围见[素材记录](docs/asset-generation-v0032.md)。节奏盒子参考角色仅用于本机造型试作，正式使用需确认相应权利。界面字体是 Noto Sans SC 的 400 字重字符子集，原始字体来自 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notosanssc)，以 SIL Open Font License 1.1 发布；许可文本位于 `unity/Assets/Resources/NotoSansSC-OFL.txt`。子集不包含所有生僻字。

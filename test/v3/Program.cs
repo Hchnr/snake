@@ -21,17 +21,19 @@ if ((args.Length == 3 && args[0] == "strength-replay") || (args.Length == 4 && a
 }
 
 // Deterministic development fixture matching v13's recorded steering semantics.
-if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "strength-local-v16-replay"))
+if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "strength-local-v16-replay" || args[0] == "strength-local-v17-replay"))
 {
     int seed = int.Parse(args[1]); bool first = args[2] == "1";
-    bool v16 = args[0] == "strength-local-v16-replay";
+    bool v17 = args[0] == "strength-local-v17-replay";
+    bool v16 = args[0] == "strength-local-v16-replay" || v17;
     var world = new PveFixedWorld(seed, first, null, strengthPreview: true,
         localAdvantage: true, localOpeningFood: true, localOpeningEncounter: true,
         localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
         localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true,
         localSqueezeEscape: true, localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true,
-        localFreeBoost: v16, localOpeningDefense: v16, localOpeningFruit: v16);
+        localFreeBoost: v16, localOpeningDefense: v16, localOpeningFruit: v16, localBiteGuard: v17);
     var inputs = new List<byte>();
+    int guardAwards = 0, guardUses = 0;
     while (!world.Finished)
     {
         bool steered = world.Tick >= 3;
@@ -39,9 +41,11 @@ if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "s
         bool boost = world.Tick % 120 >= 95;
         inputs.Add(heading); inputs.Add((byte)((boost ? 1 : 0) | (steered ? 2 : 0)));
         world.Step(heading, boost, steered);
+        if (world.LastBiteGuardAwardTick == world.Tick) guardAwards++;
+        if (world.LastBiteGuardConsumedTick == world.Tick) guardUses++;
     }
     Console.WriteLine(JsonSerializer.Serialize(new { ticks = world.Tick, winner = world.Winner, kills = world.Fighters[0].kills,
-        length = world.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(world), stateDigestV2 = StrengthStateDigest.ComputeV2(world), inputs = Convert.ToBase64String(inputs.ToArray()) }));
+        length = world.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(world), stateDigestV2 = StrengthStateDigest.ComputeV2(world), guardAwards, guardUses, inputs = Convert.ToBase64String(inputs.ToArray()) }));
     return;
 }
 

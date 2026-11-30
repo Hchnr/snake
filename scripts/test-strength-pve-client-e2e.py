@@ -24,9 +24,10 @@ root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--local-v13', action='store_true', help='verify the current offline v13 candidate rather than the account-growth experiment')
 parser.add_argument('--local-v16', action='store_true', help='verify the current offline v16 candidate')
+parser.add_argument('--local-v17', action='store_true', help='verify the offline v17 bite guard candidate')
 args = parser.parse_args()
-if args.local_v13 and args.local_v16: parser.error('choose only one local rule version')
-local = args.local_v13 or args.local_v16
+if sum((args.local_v13, args.local_v16, args.local_v17)) > 1: parser.error('choose only one local rule version')
+local = args.local_v13 or args.local_v16 or args.local_v17
 editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/6000.0.85f2/Unity.app/Contents/MacOS/Unity'))
 chrome = Path(os.environ.get('SNAKE_CHROME', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
 if not editor.is_file() or not chrome.is_file():
@@ -61,12 +62,12 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-client-e2e-') as directo
     config.update(serverUrl='', apiUrl=f'http://127.0.0.1:{api_port}', allowDevLogin=True,
                   allowReferenceSkinPreview=False, experimentalFixedPve=False, experimentalStrengthPve=False,
                   experimentalFixedPveServer=False, experimentalStrengthPveServer=not local,
-                  experimentalLocalStrengthPveServer=local, experimentalLocalStrengthPveV16=args.local_v16, experimentalComparison=False)
+                  experimentalLocalStrengthPveServer=local, experimentalLocalStrengthPveV16=args.local_v16, experimentalLocalStrengthPveV17=args.local_v17, experimentalComparison=False)
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     # This marker is only in the temporary player and observes the actual UI decision.
     front = project / 'Assets/Snake/SnakeGameFront.cs'
     code = front.read_text()
-    marker = '                resultNote = matches ? "本机回放一致 · 不计奖励或排行" : reply.ok && localV16 && string.IsNullOrEmpty(reply.stateDigestV2) ?'
+    marker = '                resultNote = matches ? "本机回放一致 · 不计奖励或排行" : reply.ok && localExtended && string.IsNullOrEmpty(reply.stateDigestV2) ?'
     if code.count(marker) != 1:
         sys.exit('Client verification decision changed; update the diagnostic fixture.')
     code = code.replace(marker, '                Debug.Log("SNAKE_STRENGTH_E2E " + (matches ? "MATCH" : "FAIL"));\n' + marker, 1)
@@ -109,13 +110,13 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-client-e2e-') as directo
                     time.sleep(.1)
             print('Playing one real-time match in muted headless Chrome...', flush=True)
             probe = subprocess.run(['node', str(root / 'scripts/strength-pve-client-e2e-probe.cjs'), str(chrome),
-                                    f'http://127.0.0.1:{web.server_port}/', 'local-v16' if args.local_v16 else 'local-v13' if args.local_v13 else 'strength-eval'], text=True, capture_output=True, timeout=180, check=False)
+                                    f'http://127.0.0.1:{web.server_port}/', 'local-v17' if args.local_v17 else 'local-v16' if args.local_v16 else 'local-v13' if args.local_v13 else 'strength-eval'], text=True, capture_output=True, timeout=180, check=False)
             if probe.returncode:
                 sys.exit('Client replay test failed: ' + probe.stderr[-2500:])
             state = json.loads(data.read_text())
             runs = list(state.get('runs', {}).values()); players = list(state.get('players', {}).values())
             expected_mode = 'strength-local-eval' if local else 'strength-eval'
-            expected_rules = 'strength-local-advantage-16' if args.local_v16 else 'strength-local-advantage-13' if args.local_v13 else 'strength-pve-dev-4'
+            expected_rules = 'strength-local-advantage-17' if args.local_v17 else 'strength-local-advantage-16' if args.local_v16 else 'strength-local-advantage-13' if args.local_v13 else 'strength-pve-dev-4'
             if (len(runs) != 1 or runs[0].get('mode') != expected_mode or
                     runs[0].get('rules') != expected_rules or not runs[0].get('completed')):
                 sys.exit('Expected one verified current-rules strength experimental run in isolated storage.')

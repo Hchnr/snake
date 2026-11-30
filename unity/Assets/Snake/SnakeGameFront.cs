@@ -226,9 +226,21 @@ namespace SnakeClub
             !string.IsNullOrEmpty(reply.runId) && !string.IsNullOrEmpty(reply.token) &&
             reply.localStrengthStartConfig != null && reply.localStrengthStartConfig.Supported;
 
+        internal static bool ValidLocalStrengthV17Start(ApiReply reply) => reply != null && reply.ok &&
+            reply.mode == "strength-local-eval" && reply.rules == PveFixedRecording.LocalStrengthBiteGuardRules &&
+            !string.IsNullOrEmpty(reply.runId) && !string.IsNullOrEmpty(reply.token) &&
+            reply.localStrengthStartConfig != null && reply.localStrengthStartConfig.Supported;
+
+        internal static bool LocalStrengthV17ReceiptMatches(ApiReply reply, PveFixedWorld world) =>
+            reply != null && world != null && world.LocalBiteGuard && reply.ok && reply.verified && reply.experimental &&
+            reply.rules == PveFixedRecording.LocalStrengthBiteGuardRules && world.RulesVersion == reply.rules &&
+            reply.rewards == 0 && reply.ticks == world.Tick && reply.winner == world.Winner &&
+            reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
+            StrengthStateDigest.Matches(world, reply.stateDigest) && StrengthStateDigest.MatchesV2(world, reply.stateDigestV2);
+
         internal static bool LocalStrengthReceiptMatches(ApiReply reply, PveFixedWorld world) =>
             reply != null && world != null && world.LocalOpeningBoost && reply.ok && reply.verified && reply.experimental &&
-            reply.rules == PveFixedRecording.LocalStrengthOpeningBoostRules && reply.rewards == 0 && reply.ticks == world.Tick &&
+            reply.rules == PveFixedRecording.LocalStrengthOpeningBoostRules && world.RulesVersion == reply.rules && reply.rewards == 0 && reply.ticks == world.Tick &&
             reply.winner == world.Winner && reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
             StrengthStateDigest.Matches(world, reply.stateDigest);
 
@@ -247,11 +259,12 @@ namespace SnakeClub
             {
                 if (!api.Connected) { BeginFixedPve(); resultNote = "本机验证服务未连接 · 离线试玩，不计奖励"; return; }
                 busy = true;
+                bool localV17 = api.Config.LocalStrengthPveV17ServerPreview;
                 bool localV16 = api.Config.LocalStrengthPveV16ServerPreview;
-                api.Post(localV16 ? "internal/local-strength-pve/v16/start" : "internal/local-strength-pve/start", new ApiRequest(), reply =>
+                api.Post(localV17 ? "internal/local-strength-pve/v17/start" : localV16 ? "internal/local-strength-pve/v16/start" : "internal/local-strength-pve/start", new ApiRequest(), reply =>
                 {
                     busy = false;
-                    if (localV16 ? ValidLocalStrengthV16Start(reply) : ValidLocalStrengthStart(reply)) BeginFixedPveWithRun(reply);
+                    if (localV17 ? ValidLocalStrengthV17Start(reply) : localV16 ? ValidLocalStrengthV16Start(reply) : ValidLocalStrengthStart(reply)) BeginFixedPveWithRun(reply);
                     else { BeginFixedPve(); resultNote = "本机实验开局不可用 · 离线试玩，不计奖励"; }
                 });
                 return;
@@ -447,17 +460,19 @@ namespace SnakeClub
             { resultNote = world != null && world.StrengthPreview ? "强弱吞食试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行"; return; }
             string player = activePlayerId;
             resultNote = "正在验证本机回放 · 不计奖励或排行";
-            bool localV16 = localStrength && world.LocalOpeningFruit;
-            api.Post(localV16 ? "internal/local-strength-pve/v16/verify" : localStrength ? "internal/local-strength-pve/verify" : strength ? "internal/strength-pve/verify" : "internal/fixed-pve/verify", new ApiRequest { runId = run.runId, token = run.token,
+            bool localV17 = localStrength && world.LocalBiteGuard;
+            bool localV16 = localStrength && world.LocalOpeningFruit && !localV17;
+            bool localExtended = localV16 || localV17;
+            api.Post(localV17 ? "internal/local-strength-pve/v17/verify" : localV16 ? "internal/local-strength-pve/v16/verify" : localStrength ? "internal/local-strength-pve/verify" : strength ? "internal/strength-pve/verify" : "internal/fixed-pve/verify", new ApiRequest { runId = run.runId, token = run.token,
                 inputs = Convert.ToBase64String(runInputs.ToArray()) }, reply =>
             {
                 if (fixedPve != world || activeRun != run || activePlayerId != player || !api.Connected || api.Profile.playerId != player) return;
-                bool matches = localV16 ? LocalStrengthV16ReceiptMatches(reply, world) : localStrength ? LocalStrengthReceiptMatches(reply, world) : reply.ok && reply.verified && reply.experimental && reply.rules == (strength ? PveFixedRecording.ExperimentalStrengthRules : PveFixedRecording.ExperimentalRules) &&
+                bool matches = localV17 ? LocalStrengthV17ReceiptMatches(reply, world) : localV16 ? LocalStrengthV16ReceiptMatches(reply, world) : localStrength ? LocalStrengthReceiptMatches(reply, world) : reply.ok && reply.verified && reply.experimental && reply.rules == (strength ? PveFixedRecording.ExperimentalStrengthRules : PveFixedRecording.ExperimentalRules) &&
                     reply.rewards == 0 && reply.ticks == world.Tick && reply.winner == world.Winner &&
                     reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
                     (strength ? StrengthStateDigest.Matches(world, reply.stateDigest) : reply.eventPoints == world.Fighters[0].eventPoints);
-                resultNote = matches ? "本机回放一致 · 不计奖励或排行" : reply.ok && localV16 && string.IsNullOrEmpty(reply.stateDigestV2) ?
-                    "旧回执缺少扩展校验 · 不计奖励或排行" : reply.ok && strength && string.IsNullOrEmpty(reply.stateDigest) ?
+                resultNote = matches ? "本机回放一致 · 不计奖励或排行" : reply.ok && localExtended && string.IsNullOrEmpty(reply.stateDigestV2) ?
+                    (localV17 ? "回执缺少扩展校验 · 不计奖励或排行" : "旧回执缺少扩展校验 · 不计奖励或排行") : reply.ok && strength && string.IsNullOrEmpty(reply.stateDigest) ?
                     "回执缺少状态校验 · 不计奖励或排行" : reply.ok ?
                     "本机回放结果不一致 · 不计奖励或排行" : "本机回放未验证 · 不计奖励或排行";
             });

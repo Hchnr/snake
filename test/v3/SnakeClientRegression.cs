@@ -2959,6 +2959,12 @@ namespace SnakeClub.Tests.Editor
             config.experimentalComparison = false; config.experimentalFixedPve = true;
             Require(!config.LocalStrengthPveServerPreview && !config.FixedPvePreview, "v13 verifier allowed offline preview");
             config.experimentalFixedPve = false;
+            config.experimentalLocalStrengthPveV17 = true;
+            Require(config.LocalStrengthPveV17ServerPreview && !config.LocalStrengthPveV16ServerPreview, "v17 verifier rejected explicit loopback");
+            config.experimentalLocalStrengthPveV16 = true;
+            Require(!config.LocalStrengthPveServerPreview && !config.LocalStrengthPveV17ServerPreview && !config.LocalStrengthPveV16ServerPreview,
+                "conflicting local versions were accepted");
+            config.experimentalLocalStrengthPveV16 = false; config.experimentalLocalStrengthPveV17 = false;
             var startCheck = typeof(SnakeGameApp).GetMethod("ValidLocalStrengthStart", BindingFlags.Static | BindingFlags.NonPublic);
             var receiptCheck = typeof(SnakeGameApp).GetMethod("LocalStrengthReceiptMatches", BindingFlags.Static | BindingFlags.NonPublic);
             Require(startCheck != null && receiptCheck != null, "missing local v13 validation helpers");
@@ -3040,11 +3046,42 @@ namespace SnakeClub.Tests.Editor
                 Require(!(bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }), "v16 receipt missing extended digest accepted");
                 v16Receipt.stateDigestV2 = "s2-0000000000000000";
                 Require(!(bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }), "incorrect extended digest accepted");
+                Call("BackToMenu");
+                var v17StartCheck = type.GetMethod("ValidLocalStrengthV17Start", BindingFlags.Static | BindingFlags.NonPublic);
+                var v17ReceiptCheck = type.GetMethod("LocalStrengthV17ReceiptMatches", BindingFlags.Static | BindingFlags.NonPublic);
+                var v17 = JsonUtility.FromJson<ApiReply>("{\"ok\":true,\"runId\":\"v17\",\"token\":\"token\",\"mode\":\"strength-local-eval\",\"rules\":\"strength-local-advantage-17\",\"seed\":73,\"localStrengthStartConfig\":{\"version\":\"local-strength-eval-setup-1\",\"firstRun\":true,\"firstRunCode\":1}}");
+                Require((bool)v17StartCheck.Invoke(null, new object[] { v17 }) && !(bool)v16StartCheck.Invoke(null, new object[] { v17 }) && !ValidStart(v17), "v17 start was not version isolated");
+                config.experimentalLocalStrengthPveV17 = true;
+                Call("BeginFixedPveWithRun", v17);
+                var v17World = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(v17World.LocalBiteGuard && v17World.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules && v17World.LocalOpeningFruit,
+                    "v17 snapshot did not start guard rules");
+                while (!v17World.Finished) v17World.Step(0, false, false);
+                var v17Receipt = new ApiReply { ok = true, verified = true, experimental = true, rules = v17World.RulesVersion,
+                    rewards = 0, ticks = v17World.Tick, winner = v17World.Winner, kills = v17World.Fighters[0].kills,
+                    length = v17World.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(v17World),
+                    stateDigestV2 = StrengthStateDigest.ComputeV2(v17World) };
+                Require((bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }) && !(bool)v16ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }),
+                    "v17 receipt was not version isolated");
+                v17Receipt.rules = PveFixedRecording.LocalStrengthOpeningBoostRules;
+                Require(!ValidReceipt(v17Receipt, v17World), "v13 receipt accepted a v17 world even with its matching digest");
+                v17Receipt.rules = PveFixedRecording.LocalStrengthBiteGuardRules;
+                v17Receipt.stateDigestV2 = "s2-0000000000000000";
+                Require(!(bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }), "wrong v17 extended digest accepted");
+                v17Receipt.stateDigestV2 = StrengthStateDigest.ComputeV2(v17World); v17Receipt.experimental = false;
+                Require(!(bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }), "non-experimental v17 receipt accepted");
+                v17Receipt.experimental = true; v17Receipt.rewards = 1;
+                Require(!(bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }), "reward-bearing v17 receipt accepted");
+                Call("BackToMenu"); Call("RequestPve");
+                var guardFallback = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(guardFallback != null && guardFallback.LocalBiteGuard && Field("activeRun").GetValue(app) == null &&
+                    ((string)Field("resultNote").GetValue(app)).Contains("离线试玩"), "unavailable v17 verifier did not preserve offline v17 rules");
+                config.experimentalLocalStrengthPveV17 = false;
                 Call("BackToMenu"); Call("RequestPve");
                 var fallback = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(fallback != null && fallback.LocalOpeningBoost && Field("activeRun").GetValue(app) == null &&
                     ((string)Field("resultNote").GetValue(app)).Contains("离线试玩"), "unavailable v13 verifier did not fall back to local practice");
-                Debug.Log("PASS Unity v13 server experiment is isolated, snapshot-bound and verifies receipts");
+                Debug.Log("PASS Unity local v13/v16/v17 experiments are isolated, snapshot-bound and verify receipts");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

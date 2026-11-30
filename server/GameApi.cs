@@ -93,6 +93,10 @@ sealed class GameApi
                 IsLocal(context) ? service.WithPlayer(context, (p, now) => service.StartRun(p, now, "strength-local-eval", PveFixedRecording.LocalStrengthOpeningFruitRules), preserveProfile: true) : Fail("仅限本机测试", 403));
             app.MapPost("/api/v3/internal/local-strength-pve/v16/verify", (HttpContext context, FixedPveEvalRequest request) =>
                 IsLocal(context) ? service.WithPlayer(context, (p, now) => service.VerifyLocalStrengthPve(p, request, now, PveFixedRecording.LocalStrengthOpeningFruitRules), request.runId, preserveProfile: true) : Fail("仅限本机测试", 403));
+            app.MapPost("/api/v3/internal/local-strength-pve/v17/start", (HttpContext context) =>
+                IsLocal(context) ? service.WithPlayer(context, (p, now) => service.StartRun(p, now, "strength-local-eval", PveFixedRecording.LocalStrengthBiteGuardRules), preserveProfile: true) : Fail("仅限本机测试", 403));
+            app.MapPost("/api/v3/internal/local-strength-pve/v17/verify", (HttpContext context, FixedPveEvalRequest request) =>
+                IsLocal(context) ? service.WithPlayer(context, (p, now) => service.VerifyLocalStrengthPve(p, request, now, PveFixedRecording.LocalStrengthBiteGuardRules), request.runId, preserveProfile: true) : Fail("仅限本机测试", 403));
         }
         app.MapPost("/api/v3/match/start", (HttpContext context) => service.WithPlayer(context, (p, now) => service.StartRun(p, now, "pve"), includeTrialRun: true));
         app.MapPost("/api/v3/match/finish", (HttpContext context, MatchRequest request) => service.WithPlayer(context, (p, now) => service.FinishPve(p, request, now), request.runId));
@@ -400,13 +404,14 @@ sealed class GameApi
         run.completed = true; run.finishedAt = now.ToUnixTimeMilliseconds(); run.score = world.Tick;
         run.fixedWinner = world.Winner; run.fixedKills = world.Fighters[0].kills; run.fixedLength = world.Fighters[0].motion.Length;
         run.strengthStateDigest = StrengthStateDigest.Compute(world);
-        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules) run.strengthStateDigestV2 = StrengthStateDigest.ComputeV2(world);
+        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || run.rules == PveFixedRecording.LocalStrengthBiteGuardRules)
+            run.strengthStateDigestV2 = StrengthStateDigest.ComputeV2(world);
         return StrengthPveReceipt(run);
     }
 
     private static IResult StrengthPveReceipt(RunRecord run)
     {
-        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules && !string.IsNullOrEmpty(run.strengthStateDigestV2))
+        if ((run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || run.rules == PveFixedRecording.LocalStrengthBiteGuardRules) && !string.IsNullOrEmpty(run.strengthStateDigestV2))
             return Results.Json(new { ok = true, verified = true, experimental = true, rules = run.rules, ticks = run.score,
                 winner = run.fixedWinner, kills = run.fixedKills, length = run.fixedLength, stateDigest = run.strengthStateDigest,
                 stateDigestV2 = run.strengthStateDigestV2, rewards = 0 });

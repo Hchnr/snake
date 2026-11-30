@@ -255,7 +255,8 @@ namespace SnakeClub
             playerId = "you"; arena = null; daily = null; depthMode = false;
             bool strengthRun = run != null && run.mode == "strength-eval";
             bool localStrengthRun = run != null && run.mode == "strength-local-eval";
-            bool localStrengthV16Run = localStrengthRun && run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules;
+            bool localStrengthV17Run = localStrengthRun && run.rules == PveFixedRecording.LocalStrengthBiteGuardRules;
+            bool localStrengthV16Run = localStrengthRun && (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || localStrengthV17Run);
             firstRun = run == null ? ((defaultStrength || api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview) ? !strengthPracticeTutorialComplete : !practiceProfile.tutorialComplete) :
                 localStrengthRun ? run.localStrengthStartConfig.firstRun : strengthRun ? run.strengthStartConfig.firstRun : run.startConfig.firstRun;
             var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;
@@ -268,7 +269,7 @@ namespace SnakeClub
                 localSqueezeEscape: localStrength, localMultiBite: localStrength, localHeadTieAfterBite: localStrength, localOpeningBoost: localStrength,
                 localFreeBoost: localStrength && (!localStrengthRun || localStrengthV16Run), localOpeningDefense: localStrength && (!localStrengthRun || localStrengthV16Run),
                 localOpeningFruit: localStrength && (!localStrengthRun || localStrengthV16Run),
-                localBiteGuard: run == null && api.Config.BiteGuardPreview);
+                localBiteGuard: localStrengthV17Run || (run == null && (api.Config.BiteGuardPreview || api.Config.LocalStrengthPveV17ServerPreview)));
             state = fixedPve.RenderState();
             strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);
             matchHighlights.Reset(); matchHighlights.Observe(state, playerId);
