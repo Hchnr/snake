@@ -177,7 +177,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     # their first drag. Bypass only in this disposable diagnostic build; a
     # regular unpinned run exercises the actual first-input waiting behavior.
     normal_best = os.environ.get('SNAKE_STRENGTH_NORMAL_BEST') == '1'
-    legacy_opening_fixture = (normal_best or pin_opening or opening_left == '1' or weak_edge_capture or body_edge_capture or
+    legacy_opening_fixture = ((normal_best and multi_opening != '1') or pin_opening or opening_left == '1' or weak_edge_capture or body_edge_capture or
                               os.environ.get('SNAKE_STRENGTH_CAPTURE_FRUIT') == '1' or
                               os.environ.get('SNAKE_STRENGTH_CAPTURE_FADE') == '1')
     if legacy_opening_fixture:
@@ -196,7 +196,8 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
     before = '                    if (resultVisible)\n                    {\n                        SnakeState own = state.snakes.Find(s => s.id == playerId);'
-    home_record_log = ' Debug.Log("SNAKE_TOUCH_STORED_BEST " + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0));' if normal_best else ''
+    best_key = 'snake.v3.bestBites.multiOpening1' if multi_opening == '1' else 'snake.v3.bestBites.v16'
+    home_record_log = ' Debug.Log("SNAKE_TOUCH_STORED_BEST " + PlayerPrefs.GetInt("' + best_key + '", 0));' if normal_best else ''
     if growth == '1': home_record_log += ' Debug.Log("SNAKE_TOUCH_STORED_GROWTH " + PlayerPrefs.GetInt("snake.v034.localGrowthXp", 0));'
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME");' + home_record_log + ' }\n' + before
     code = inject_once(code, before, after)
@@ -391,8 +392,8 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         after = before + '\n                    Debug.Log("SNAKE_TOUCH_GROWTH_RESULT " + world.LocalGrowthLevel + " " + PlayerPrefs.GetInt("snake.v034.localGrowthXp", 0) + " " + growth);'
         front = inject_once(front, before, after)
     if normal_best:
-        before = '                string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null);'
-        after = before + '\n                Debug.Log("SNAKE_TOUCH_REAL_BEST " + world.PlayerSegmentsEaten + " " + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0) + " " + personalBest);'
+        before = '                string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null && !guardComparing);'
+        after = before + '\n                Debug.Log("SNAKE_TOUCH_REAL_BEST " + world.PlayerSegmentsEaten + " " + PlayerPrefs.GetInt("' + best_key + '", 0) + " " + personalBest);'
         front = inject_once(front, before, after)
     front_path.write_text(front)
     output = temp / 'webgl'; stamp = temp / 'built'; log = temp / 'build.log'
@@ -445,6 +446,11 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             for prefix in ('PASS actual match settled local growth: ', 'PASS local growth persisted across page reload: '):
                 evidence = next((line for line in result.stdout.splitlines() if line.startswith(prefix)), '')
                 if not evidence: sys.exit('Missing local growth evidence: ' + prefix)
+                print(evidence, flush=True)
+        if normal_best:
+            for prefix in ('PASS real normal match local best: ', 'PASS local best persisted across page reload: '):
+                evidence = next((line for line in result.stdout.splitlines() if line.startswith(prefix)), '')
+                if not evidence: sys.exit('Missing local best evidence: ' + prefix)
                 print(evidence, flush=True)
         guidance_heading = 128 if opening_left == '1' else 64
         guidance_pass = 'PASS protection guidance drag -> heading ' + str(guidance_heading)

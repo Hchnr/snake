@@ -290,7 +290,10 @@ async function main() {
   if (process.env.SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT) {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
-    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_LOCAL_BEST 试玩 · 不计账号奖励或排行 | 新纪录 · 本机普通局最高吞食 7 节 stored=7'), 'local best result');
+    const expected = process.env.SNAKE_TOUCH_MULTI_OPENING === '1'
+      ? 'SNAKE_TOUCH_LOCAL_BEST 开局候选试玩 · 不计账号奖励或排行 | 新纪录 · 四向开局本机最高吞食 7 节 stored=7'
+      : 'SNAKE_TOUCH_LOCAL_BEST 试玩 · 不计账号奖励或排行 | 新纪录 · 本机普通局最高吞食 7 节 stored=7';
+    await waitFor(() => hasSince(0, expected), 'local best result');
     await delay(300);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));

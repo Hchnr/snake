@@ -277,7 +277,8 @@ async function main() {
   if (process.env.SNAKE_STRENGTH_NORMAL_BEST === '1') {
     const best = await waitFor(() => events.find(e => /SNAKE_TOUCH_REAL_BEST \d+ \d+ /.test(e)), 'actual local best');
     const values = best.match(/SNAKE_TOUCH_REAL_BEST (\d+) (\d+) (.*)/);
-    if (!values || Number(values[1]) <= 0 || values[1] !== values[2] || !values[3].includes('本机普通局最高吞食'))
+    const label = process.env.SNAKE_STRENGTH_MULTI_OPENING === '1' ? '四向开局本机最高吞食' : '本机普通局最高吞食';
+    if (!values || Number(values[1]) <= 0 || values[1] !== values[2] || !values[3].includes(label))
       throw Error('Real run did not save its actual positive bite count: ' + best);
     expectedBest = Number(values[1]);
     console.log('PASS real normal match local best: ' + values[1] + ' segments');
