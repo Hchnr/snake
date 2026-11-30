@@ -448,8 +448,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
         after = '                        Debug.Log("SNAKE_TOUCH_LOCAL_BEST " + details.Replace("\\n", " | ") + " stored=" + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0));\n' + before
         code = inject_once(code, before, after)
-    before = '                else { paused = !paused; if (paused) feedback.SuspendAudio(); }'
-    after = '                else { paused = !paused; Debug.Log("SNAKE_TOUCH_PAUSED " + (paused ? 1 : 0)); if (paused) feedback.SuspendAudio(); }'
+    before = 'paused = !paused;'
+    after = 'paused = !paused; Debug.Log("SNAKE_TOUCH_PAUSED " + (paused ? 1 : 0));'
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_VARY_LABELS') == '1':
         before = '            if (Button(GamePauseButton, online ? "退出" : (paused ? "继续" : "暂停"), new Color(.10f, .17f, .25f, .92f)))'
