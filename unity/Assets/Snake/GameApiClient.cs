@@ -422,6 +422,9 @@ namespace SnakeClub
 
     public static class GamePlatform
     {
+#if UNITY_EDITOR
+        internal static Action<string, int, Action<string>> shareOverride;
+#endif
         public static bool SupportsHaptics
         {
             get
@@ -482,6 +485,9 @@ namespace SnakeClub
 
         public static void ShareChallenge(string token, int score, Action<string> done)
         {
+#if UNITY_EDITOR
+            if (shareOverride != null) { shareOverride(token, score, done); return; }
+#endif
 #if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
             RunShare((success, failure, cancel) => {
                 var share = new JsonData();

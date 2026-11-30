@@ -78,6 +78,7 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity strength server preview requires explicit loopback configuration");
                 TestLocalStrengthServerPreview();
                 TestShareFailureIsolation();
+                TestShareResultIsolation();
                 TestMusicLoadRecovery();
                 TestMusicPlaybackRecovery();
                 TestMusicDucking();
@@ -2122,6 +2123,39 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity music recovers transient errors with bounded independent retries");
             }
             finally { PlayerPrefs.SetInt("snake.v3.music", previous); UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestShareResultIsolation()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var root = new GameObject("Share result isolation");
+            var platformHook = typeof(GamePlatform).GetField("shareOverride", BindingFlags.Static | BindingFlags.NonPublic);
+            var savedHook = platformHook.GetValue(null);
+            try
+            {
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>();
+                var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                typeof(GameApiClient).GetProperty("Profile").SetValue(api, new PlayerProgress { playerId = "you" });
+                typeof(GameApiClient).GetField("session", flags).SetValue(api, "session");
+                typeof(GameApiClient).GetField("reachable", flags).SetValue(api, true);
+                Field("api").SetValue(app, api); Field("inGame").SetValue(app, true); Field("verifiedDaily").SetValue(app, true);
+                Field("activeRun").SetValue(app, new ApiReply { runId = "run-1" });
+                Field("verifiedShareToken").SetValue(app, "signed-token"); Field("state").SetValue(app, new ArenaState { phase = "ended" });
+                Field("resultNote").SetValue(app, "成绩已验证 · 奖励 35");
+                var callbacks = new System.Collections.Generic.List<Action<string>>();
+                platformHook.SetValue(null, new Action<string, int, Action<string>>((token, score, callback) => callbacks.Add(callback)));
+                var share = type.GetMethod("ShareCurrentChallenge", flags);
+                share.Invoke(app, null); callbacks[0]("分享暂不可用");
+                Require((string)Field("shareNotice").GetValue(app) == "分享暂不可用" && (string)Field("resultNote").GetValue(app) == "成绩已验证 · 奖励 35",
+                    "share failure overwrote settlement details");
+                share.Invoke(app, null); callbacks[1](""); callbacks[0]("已取消分享");
+                Require((string)Field("shareNotice").GetValue(app) == "", "successful retry retained an old share error");
+                share.Invoke(app, null); Field("state").SetValue(app, new ArenaState { phase = "ended" }); callbacks[2]("分享暂不可用");
+                Require((string)Field("shareNotice").GetValue(app) == "", "late share callback changed another match");
+                Debug.Log("PASS Unity share retries preserve settlement and ignore stale callbacks");
+            }
+            finally { platformHook.SetValue(null, savedHook); UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void TestShareFailureIsolation()

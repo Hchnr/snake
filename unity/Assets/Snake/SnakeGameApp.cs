@@ -290,7 +290,7 @@ namespace SnakeClub
             controlActions = 0; hasSteered = false; tutorialClosedLoop = false; tutorialRebounded = false; tutorialBoosted = false;
             activeRun = run; activePlayerId = run != null && api.Profile != null ? api.Profile.playerId : "";
             activePracticeAccount = ""; lastRewardId = ""; resultRecorded = false; runInputs.Clear();
-            verifiedDaily = false; verifiedShareToken = "";
+            verifiedDaily = false; verifiedShareToken = ""; shareNotice = "";
             resultNote = fixedPve.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
             arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;
         }
@@ -429,6 +429,7 @@ namespace SnakeClub
                         string advice = activeRun == null && (defaultStrengthPractice || api.Config.StrengthPvePreview)
                             ? StrengthMatchSummary.Coaching(fixedPve, resultWon) : "";
                         string details = string.IsNullOrEmpty(advice) ? resultNote : resultNote + "\n" + advice;
+                        if (!string.IsNullOrEmpty(shareNotice)) details += (string.IsNullOrEmpty(details) ? "" : "\n") + shareNotice;
                         homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);
                     }
                 }

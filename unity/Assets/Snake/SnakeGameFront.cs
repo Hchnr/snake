@@ -34,6 +34,8 @@ namespace SnakeClub
         private readonly string[] guardComparisonResults = { "", "" };
         private int friendScore, activeFriendScore = -1;
         private string friendRules = "", activeFriendDate = "", activeFriendRules = "", verifiedShareToken = "";
+        private string shareNotice = "";
+        private int shareGeneration;
         private int verifiedShareScore;
         private bool developerRooms = false;
         private string caveStory = "";
@@ -417,7 +419,7 @@ namespace SnakeClub
             connection.Close(); online = false; inGame = true; paused = false; status = ""; room = "";
             playerId = "you"; arena = null; fixedPve = null; daily = comparison ?? new DailyMatch(run != null ? run.seed : PracticeSeed(),
                 run != null && !string.IsNullOrEmpty(run.rules) ? run.rules : DailyMatch.RulesVersion);
-            state = daily.State; verifiedDaily = false; verifiedShareToken = ""; matchHighlights.Reset(); matchHighlights.Observe(state, playerId); eventOutcome.Reset(); eliminationFeedback.Reset(); eliminationFeedback.Observe(state, playerId);
+            state = daily.State; verifiedDaily = false; verifiedShareToken = ""; shareNotice = ""; matchHighlights.Reset(); matchHighlights.Observe(state, playerId); eventOutcome.Reset(); eliminationFeedback.Reset(); eliminationFeedback.Observe(state, playerId);
             killFeedback.Reset(); killFeedback.Observe(state, playerId);
             activeRun = run; resultRecorded = false; runInputs.Clear();
             activePracticeAccount = "";
@@ -683,9 +685,14 @@ namespace SnakeClub
         private void ShareCurrentChallenge()
         {
             if (busy || !verifiedDaily || activeRun == null || !api.Connected || string.IsNullOrEmpty(verifiedShareToken)) return;
+            var origin = state; var run = activeRun; int request = ++shareGeneration;
+            shareNotice = "";
             // The signed token was delivered with the verified result, so the
             // platform share call remains directly inside the user's tap.
-            GamePlatform.ShareChallenge(verifiedShareToken, verifiedShareScore, message => { if (!string.IsNullOrEmpty(message)) resultNote = message; });
+            GamePlatform.ShareChallenge(verifiedShareToken, verifiedShareScore, message => {
+                if (request == shareGeneration && inGame && ReferenceEquals(state, origin) && ReferenceEquals(activeRun, run) &&
+                    state != null && state.phase == "ended") shareNotice = message ?? "";
+            });
         }
 
         private void DrawFront()
