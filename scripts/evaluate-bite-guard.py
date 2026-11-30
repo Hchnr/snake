@@ -13,10 +13,13 @@ from xml.sax.saxutils import escape
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--seeds', type=int, default=200)
+parser.add_argument('--core-dir', type=Path, default=Path(__file__).resolve().parent.parent / 'unity/Assets/Snake/Core')
 args = parser.parse_args()
 if not 1 <= args.seeds <= 10000:
     parser.error('--seeds must be 1..10000')
-source = Path(__file__).resolve().parent.parent / 'unity/Assets/Snake/Core'
+source = args.core_dir.resolve()
+if not (source / 'PveFixedWorld.cs').is_file():
+    parser.error('missing core sources')
 fingerprint = hashlib.sha256()
 for item in sorted(source.glob('*.cs')):
     fingerprint.update(item.name.encode() + b'\0' + item.read_bytes() + b'\0')
