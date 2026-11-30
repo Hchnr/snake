@@ -962,7 +962,14 @@ namespace SnakeClub
             {
                 string guardStatus = "护尾 " + Mathf.CeilToInt(fixedPve.BiteGuardRemaining / (float)PveFixedWorld.TickRate) + "秒\n每位对手最多吃1节";
                 Panel(BiteGuardPanel, new Color(.08f, .25f, .38f, .92f));
-                Label(new Rect(285, 392, 470, 76), guardStatus, 32, new Color(.68f, .93f, 1f), TextAnchor.MiddleCenter, true);
+                // Match the tail's diamond without drawing a shield around the
+                // head: this protection does not block head-on elimination.
+                Matrix4x4 previousMatrix = GUI.matrix; Color previousColor = GUI.color;
+                GUI.color = new Color(.36f, .90f, 1f, .95f);
+                GUIUtility.RotateAroundPivot(45f, new Vector2(305, 430));
+                GUI.DrawTexture(new Rect(294, 419, 22, 22), Texture2D.whiteTexture);
+                GUI.matrix = previousMatrix; GUI.color = previousColor;
+                Label(new Rect(325, 392, 425, 76), guardStatus, 32, new Color(.68f, .93f, 1f), TextAnchor.MiddleCenter, true);
             }
             if (showPowerPanel)
             {

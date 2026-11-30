@@ -187,7 +187,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, '        private float diagnosticGuardFreezeUntil;\n' + before)
         before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
         code = inject_once(code, before, '            firstRun = false; // Controlled fixture only.\n' + before)
-        before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
+        before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : guardComparison ? guardComparisonSeed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
         code = inject_once(code, before, '            fixedPve = new PveFixedWorld(run != null ? run.seed : 1, firstRun, profile,')
         before = '            while (stepTimer >= .05f && !fixedPve.Finished)\n            {\n'
         code = inject_once(code, before, before + '                if (diagnosticGuardFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n')
@@ -198,7 +198,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, '        private bool diagnosticStreakLogged;\n        private float diagnosticStreakFreezeUntil;\n' + before)
         before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
         code = inject_once(code, before, '            firstRun = false; // Fixed diagnostic fixture.\n' + before)
-        before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
+        before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : guardComparison ? guardComparisonSeed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
         code = inject_once(code, before, '            fixedPve = new PveFixedWorld(run != null ? run.seed : 5, firstRun, profile,')
         before = '            while (stepTimer >= .05f && !fixedPve.Finished)\n            {\n'
         code = inject_once(code, before, before + '                if (diagnosticStreakFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n')

@@ -163,7 +163,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
-    before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
+    before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : guardComparison ? guardComparisonSeed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
     try:
         default_seed = '58' if opening_left == '1' else '1016' if pin_opening else '39'
         diagnostic_seed = int(os.environ.get('SNAKE_STRENGTH_SEED', default_seed))
