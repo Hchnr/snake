@@ -397,10 +397,15 @@ sealed class GameApi
         // persistent thereafter, including for a first drag to the right.
         for (int i = 0; i < inputs.Length; i += 2)
             if ((inputs[i + 1] & 2) == 0 && inputs[i] != 0) return Fail("本机强弱试玩初始方向无效");
+        int maxSteps = (run.localStrengthStartConfig.firstRun!.Value ? 60 : 90) * PveFixedWorld.TickRate;
+        if (inputs.Length == 0 || inputs.Length / 2 > maxSteps) return Fail("本机强弱试玩回放不完整或无效");
+        // Like daily submissions, a recording cannot have taken less real
+        // time than its fixed steps. Reject impossible early requests before
+        // constructing and simulating a complete world.
+        if (now.ToUnixTimeMilliseconds() - run.startedAt + 2000 < inputs.Length / 2L * 50L)
+            return Fail("本机强弱试玩对局时长无效");
         if (!PveFixedRecording.TryReplayLocalStrength(run.rules, run.seed, run.localStrengthStartConfig.firstRun!.Value, inputs, out var world))
             return Fail("本机强弱试玩回放不完整或无效");
-        if (now.ToUnixTimeMilliseconds() - run.startedAt + 2000 < world.Tick * 50L)
-            return Fail("本机强弱试玩对局时长无效");
         run.completed = true; run.finishedAt = now.ToUnixTimeMilliseconds(); run.score = world.Tick;
         run.fixedWinner = world.Winner; run.fixedKills = world.Fighters[0].kills; run.fixedLength = world.Fighters[0].motion.Length;
         run.strengthStateDigest = StrengthStateDigest.Compute(world);

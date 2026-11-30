@@ -122,7 +122,9 @@ test('local v13/v16/v17 verifiers bind snapshots, isolate versions and leave pro
     assert.equal((await verify16(v17, v17Tape.inputs)).status, 400, 'v17 cannot enter v16 endpoint');
     assert.equal((await verify(v17, v17Tape.inputs)).status, 400, 'v17 cannot enter v13 endpoint');
     assert.equal((await verify17(v17, '!invalid!')).status, 400);
-    assert.equal((await verify17(v17Fast)).status, 400, 'v17 cannot finish before elapsed time');
+    const early17 = await verify17(v17Fast);
+    assert.equal(early17.status, 400, 'v17 cannot finish before elapsed time');
+    assert.equal(early17.data.error, '本机强弱试玩对局时长无效');
     assert.equal((await verify17(v17Invalid, 'AA==')).status, 400, 'v17 rejects incomplete input');
     assert.equal((await request('internal/local-strength-pve/v17/verify', { ...payload(v17Invalid, v17Tape.inputs), token: 'invalid' })).status, 400, 'v17 rejects invalid signatures');
     const wrongOwner = sign(`${otherId}:${Math.floor(Date.now() / 1000) + 3600}`);
