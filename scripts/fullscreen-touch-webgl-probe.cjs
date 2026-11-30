@@ -222,6 +222,12 @@ async function main() {
     (8 - viewportTop) / viewportScale, (8 - viewportLeft) / viewportScale,
     (58 - viewportTop) / viewportScale, 192);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
+  if (process.env.SNAKE_TOUCH_TIMER_SCREENSHOT) {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TIMER five seconds'), 'forced timer display');
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_TIMER_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS controlled five-second timer display');
+  }
   if (process.env.SNAKE_TOUCH_STYLE_AUDIT === '1') {
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_STYLE labels=200 creates=1'), 'label style reuse');
     console.log('PASS 200 label draws reused one style under a stable GUI skin');

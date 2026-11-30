@@ -269,6 +269,8 @@ namespace SnakeClub.Core
         public static bool IsUrgent(ArenaState state) => state != null && state.phase == "running" &&
             state.remaining > 0 && state.remaining <= 10;
 
+        public static float UrgentFraction(ArenaState state) => IsUrgent(state) ? Math.Min(1f, state.remaining / 10f) : 0f;
+
         // The latest crossed second only: do not replay a backlog after a
         // slow frame, a pause, or a switch to a different round.
         public static bool FinalSecondCrossed(float previous, ArenaState current)

@@ -873,12 +873,15 @@ static void RoundTimerCases()
     Check(!RoundTimerPresentation.IsUrgent(state), "urgency started too early");
     state.remaining = 10;
     Check(RoundTimerPresentation.IsUrgent(state), "final ten seconds not highlighted");
+    Check(RoundTimerPresentation.UrgentFraction(state) == 1f, "countdown bar did not begin full");
+    state.remaining = 5; Check(Math.Abs(RoundTimerPresentation.UrgentFraction(state) - .5f) < .001f, "countdown bar did not follow the clock");
     state.remaining = .1f;
     Check(RoundTimerPresentation.IsUrgent(state), "last fraction was not highlighted");
     state.remaining = 0;
     Check(!RoundTimerPresentation.IsUrgent(state), "zero time remained urgent");
     state.phase = "ended"; state.remaining = 5;
     Check(!RoundTimerPresentation.IsUrgent(state), "ended match appeared urgent");
+    Check(RoundTimerPresentation.UrgentFraction(state) == 0f, "ended round retained countdown bar");
     state.phase = "running"; state.remaining = 3;
     Check(RoundTimerPresentation.FinalSecondCrossed(3.05f, state), "three-second countdown missed");
     Check(!RoundTimerPresentation.FinalSecondCrossed(3f, state), "unchanged timer repeated the cue");

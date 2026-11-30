@@ -17,6 +17,7 @@ Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
 check a disposable scene with opponent artwork moved over the natural label.
 Set SNAKE_TOUCH_POWER_SCREENSHOT to capture a forced display-only combination
 of an active loop buff and a visible energy pickup.
+Set SNAKE_TOUCH_TIMER_SCREENSHOT to inspect a display-only five-second timer.
 Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
@@ -210,6 +211,19 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         if before not in code:
             sys.exit('Power panel hook changed')
         code = code.replace(before, after, 1)
+    if os.environ.get('SNAKE_TOUCH_TIMER_SCREENSHOT'):
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticTimerLogged;\n' + before)
+        before = '            bool urgent = RoundTimerPresentation.IsUrgent(state);'
+        after = '''            // Visual fixture only: do not change the simulated match clock.
+            if (state != null && fixedPve != null && fixedPve.StrengthPreview)
+            {
+                state.remaining = 5f;
+                if (!diagnosticTimerLogged && Event.current.type == EventType.Repaint)
+                { diagnosticTimerLogged = true; Debug.Log("SNAKE_TOUCH_TIMER five seconds"); }
+            }
+''' + before
+        code = inject_once(code, before, after)
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)

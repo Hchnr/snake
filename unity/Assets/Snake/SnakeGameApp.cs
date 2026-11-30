@@ -935,6 +935,18 @@ namespace SnakeClub
             bool urgent = RoundTimerPresentation.IsUrgent(state);
             int timerSize = urgent ? (reducedEffects ? 44 : Mathf.RoundToInt(42 + 2 * Mathf.Sin(state.remaining * Mathf.PI * 2))) : 40;
             Color timerColor = urgent ? new Color(1f, .76f, .40f) : Color.white;
+            if (urgent)
+            {
+                // The bar follows remaining time, including in reduced mode;
+                // it is visual only and doesn't intercept full-screen dragging.
+                var track = new Rect(550, 62, 145, 7);
+                Color previous = GUI.color;
+                GUI.color = new Color(.32f, .27f, .19f, .9f);
+                GUI.DrawTexture(track, Texture2D.whiteTexture);
+                GUI.color = timerColor;
+                GUI.DrawTexture(new Rect(track.x, track.y, track.width * RoundTimerPresentation.UrgentFraction(state), track.height), Texture2D.whiteTexture);
+                GUI.color = previous;
+            }
             Label(new Rect(530, 70, 185, 58), state == null ? "--:--" : FormatTime(state.remaining), timerSize, timerColor, TextAnchor.MiddleCenter, true);
             Label(new Rect(720, 70, 250, 58), me == null ? "--" : daily != null && !(comparisonVariant >= 0 && api.Config.ComparisonPreview) ? "分数 " + daily.Score : "长度 " + me.segments.Count, 30, Color.white, TextAnchor.MiddleRight, true);
             Label(new Rect(720, 135, 250, 52), me == null ? "" : (fixedPve != null && fixedPve.StrengthPreview ? "等级 " + fixedPve.StrengthLevel(playerId) + " · 淘汰 " + me.kills : "淘汰 " + me.kills + (depthMode ? "  星核 " : "  事件 ") + me.starPoints), 24, new Color(.60f, .72f, .79f), TextAnchor.MiddleRight);
