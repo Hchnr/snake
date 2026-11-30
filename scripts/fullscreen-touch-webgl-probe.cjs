@@ -187,6 +187,14 @@ async function main() {
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 0'), 'restore default view');
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (process.env.SNAKE_TOUCH_BOUNDARY_SCREENSHOT) {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_BOUNDARY_FIXTURE'), 'controlled boundary fixture');
+    await delay(500);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_BOUNDARY_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS controlled boundary fixture rendered');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT) {
     const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_REAL_HEAD_THREAT bot-1 arrow=True')), 'actual nearby head threat');
     await delay(200);
@@ -341,6 +349,8 @@ async function main() {
   if (process.env.SNAKE_GROWTH_CAPTURE_DIR) {
     const directory = process.env.SNAKE_GROWTH_CAPTURE_DIR;
     fs.mkdirSync(directory, { recursive: true });
+    if (process.env.SNAKE_TOUCH_MULTI_OPENING === '1' && !hasSince(0, 'SNAKE_TOUCH_MULTI_OPENING_OK'))
+      throw Error('growth fixture did not start the multi-opening candidate');
     let result = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(directory, 'before.png'), Buffer.from(result.data, 'base64'));
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_GROWN'), 'diagnostic growth');
@@ -349,7 +359,12 @@ async function main() {
     if (zoomAt(100) - zoomAt(1) < 1) throw Error('camera did not zoom out after diagnostic growth');
     result = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(directory, 'after.png'), Buffer.from(result.data, 'base64'));
-    console.log('PASS actual renderer zooms out after injected growth');
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_SHRUNK'), 'diagnostic shrink', 40000);
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_GROWTH_ZOOM 280 '), 'camera after shrink', 40000);
+    if (zoomAt(100) - zoomAt(280) < 1) throw Error('camera did not zoom back after diagnostic shrink');
+    result = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(directory, 'shrunk.png'), Buffer.from(result.data, 'base64'));
+    console.log('PASS actual renderer zooms out and back after injected growth and shrink: ' + [zoomAt(1), zoomAt(100), zoomAt(280)].join(' -> '));
   }
   await drag('top-left', 10, 20, 10, 100, 192);
   await drag('top status text', 120, 80, 180, 80, 0);

@@ -370,9 +370,9 @@ namespace SnakeClub
             outerBackdropMaterial.mainTextureScale = floorMat.mainTextureScale * 2;
             outerFloor.GetComponent<Renderer>().sharedMaterial = outerBackdropMaterial;
 
-            var railMat = MakeMaterial(new Color(.20f, .89f, .86f), .1f);
+            var railMat = MakeMaterial(new Color(.08f, .46f, .49f), .1f);
             railMat.EnableKeyword("_EMISSION");
-            railMat.SetColor("_EmissionColor", new Color(.025f, .20f, .18f));
+            railMat.SetColor("_EmissionColor", new Color(.01f, .055f, .06f));
             float edge = Arena.WorldHalfSize;
             for (int i = 0; i < 4; i++)
             {
@@ -381,8 +381,8 @@ namespace SnakeClub
                 rail.name = "Reflecting Boundary";
                 Destroy(rail.GetComponent<Collider>());
                 rail.GetComponent<Renderer>().sharedMaterial = railMat;
-                rail.transform.position = i < 2 ? new Vector3(i == 0 ? -edge : edge, .45f, 0) : new Vector3(0, .45f, i == 2 ? -edge : edge);
-                rail.transform.localScale = i < 2 ? new Vector3(.65f, .9f, edge * 2) : new Vector3(edge * 2, .9f, .65f);
+                rail.transform.position = i < 2 ? new Vector3(i == 0 ? -edge : edge, .20f, 0) : new Vector3(0, .20f, i == 2 ? -edge : edge);
+                rail.transform.localScale = i < 2 ? new Vector3(.45f, .4f, edge * 2) : new Vector3(edge * 2, .4f, .45f);
             }
 
             // Decorations sit below fruit and body geometry: tall glowing
