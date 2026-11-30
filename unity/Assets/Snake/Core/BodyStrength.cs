@@ -2,15 +2,15 @@ using System;
 
 namespace SnakeClub.Core
 {
-    // Candidate v0.0.3.3 math only. It is not yet connected to match rules,
-    // progression, rewards, the leaderboard or any platform randomness.
+    // Versioned candidate math used by the isolated strength-practice rules.
+    // It is not an approved production rewards or leaderboard ruleset.
     public struct StrengthInputs
     {
         public int basePower, matchLevel, length, hardness;
         public int speed, baseSpeed;
         public bool boosting;
-        // Basis points: 1000 is neutral. The source and duration of these
-        // factors belong to a future versioned match state, not this calculator.
+        // Per mille: 1000 is neutral. The match owns each factor's source and
+        // lifetime; this calculator only applies its bounded current value.
         public int randomFactor, operationFactor;
     }
 
