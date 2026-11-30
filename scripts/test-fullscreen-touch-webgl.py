@@ -25,6 +25,7 @@ Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
 Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
+Set SNAKE_TOUCH_RETRY_WAIT=1 alongside it to test waiting after the retry button.
 Set SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT to inspect a real head-threat warning
 in a stationary, artificially arranged scene.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
@@ -55,6 +56,8 @@ if not editor.is_file() or not chrome.is_file():
     sys.exit('Unity Editor or Chrome not found; set UNITY_EDITOR and SNAKE_CHROME.')
 if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1' and os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1':
     sys.exit('Connected trial and offline skin fixtures must be run separately.')
+if os.environ.get('SNAKE_TOUCH_RETRY_WAIT') == '1' and not os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+    sys.exit('SNAKE_TOUCH_RETRY_WAIT requires the controlled head-loss fixture.')
 
 class Handler(SimpleHTTPRequestHandler):
     def guess_type(self, path):

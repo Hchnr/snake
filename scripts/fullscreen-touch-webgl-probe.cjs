@@ -275,6 +275,20 @@ async function main() {
     const next = events.length;
     await tap(270, 655);
     await waitFor(() => hasSince(next, 'SNAKE_TOUCH_READY'), 'retry after head loss');
+    if (process.env.SNAKE_TOUCH_RETRY_WAIT === '1') {
+      await delay(700);
+      if (events.slice(next).some(e => e.includes('SNAKE_TOUCH_TICK'))) throw Error('retry advanced before input');
+      let pauseIndex = events.length;
+      await tap(80, 160);
+      await waitFor(() => hasSince(pauseIndex, 'SNAKE_TOUCH_PAUSED 1'), 'pause before retry input');
+      await delay(200); await tap(270, 525); await delay(500);
+      if (events.slice(next).some(e => e.includes('SNAKE_TOUCH_TICK'))) throw Error('retry advanced after pause without input');
+      const startIndex = events.length;
+      await touch('touchStart', [point(250, 920)]); await delay(100);
+      await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+      await waitFor(() => events.slice(startIndex).some(e => /SNAKE_TOUCH_TICK 1 64 0(?:\s|$)/.test(e)), 'retry starts with actual drag');
+      console.log('PASS retry waits through pause and resumes only on a real drag');
+    }
     console.log('PASS controlled actual head loss explains the outcome and next step');
     return;
   }
