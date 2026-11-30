@@ -1951,6 +1951,18 @@ namespace SnakeClub.Tests.Editor
                 Require(world.Tick == 0 && tape.Count == 0 && world.Fighters[0].motion.X == initialX && world.Fighters[0].motion.Y == initialY &&
                     world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160,
                     "waiting for first input consumed movement, opening protection or recording time");
+                Field("tutorialHints").SetValue(app, false);
+                var waiting = type.GetProperty("WaitingForInitialControl", flags);
+                Require(waiting != null && (bool)waiting.GetValue(app), "disabling tutorial hints removed the first-input gate");
+                foreach (var lifecycle in new[] { "OnApplicationPause", "OnApplicationFocus", "OnPlatformVisibilityChanged" })
+                {
+                    bool hiddenValue = lifecycle == "OnApplicationPause";
+                    Call(lifecycle, hiddenValue); Call("AdvanceFixedPve", .2f);
+                    Call(lifecycle, !hiddenValue); Call("AdvanceFixedPve", .2f);
+                    Require(world.Tick == 0 && tape.Count == 0 && (bool)Field("paused").GetValue(app) && (bool)waiting.GetValue(app),
+                        lifecycle + " advanced or dismissed the waiting first practice");
+                    Field("paused").SetValue(app, false);
+                }
                 Field("hasSteered").SetValue(app, true); Field("direction").SetValue(app, new Point(-1, 0));
                 Field("paused").SetValue(app, true); Call("AdvanceFixedPve", 1f);
                 Require(world.Tick == 0 && tape.Count == 0 && !world.OpeningSteeringSeen && world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160, "pause consumed an opening window or boost time");
