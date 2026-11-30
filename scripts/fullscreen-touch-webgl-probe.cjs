@@ -247,9 +247,17 @@ async function main() {
     return;
   }
   if (process.env.SNAKE_TOUCH_COACHING_SCREENSHOT) {
+    if (process.env.SNAKE_TOUCH_LOCAL_GROWTH === '1') {
+      await delay(300);
+      const live = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_COACHING_SCREENSHOT + '.battle.png', Buffer.from(live.data, 'base64'));
+    }
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
-    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_COACHING 试玩 · 不计账号奖励或排行 | 下局试试：留意金点，从尾部接近'), 'artificial no-bite result');
+    if (process.env.SNAKE_TOUCH_LOCAL_GROWTH === '1')
+      await waitFor(() => events.some(e => e.includes('SNAKE_TOUCH_COACHING 本机成长加攻防 · 不计账号奖励/排行 | 本机经验 +') && e.includes(' | 下局试试：留意金点，从尾部接近')), 'local growth and no-bite coaching');
+    else
+      await waitFor(() => hasSince(0, 'SNAKE_TOUCH_COACHING 试玩 · 不计账号奖励或排行 | 下局试试：留意金点，从尾部接近'), 'artificial no-bite result');
     await delay(300);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_COACHING_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));

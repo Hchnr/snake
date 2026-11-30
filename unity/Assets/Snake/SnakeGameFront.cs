@@ -48,6 +48,11 @@ namespace SnakeClub
         private const string StrengthPracticeTutorialKey = "snake.v033.strengthPracticeTutorial";
         private bool strengthPracticeTutorialComplete;
         private bool opportunityPracticeCompleted;
+        private const string LocalGrowthXpKey = "snake.v034.localGrowthXp", LocalGrowthTutorialKey = "snake.v034.localGrowthTutorial";
+        private bool localGrowthLoaded, localGrowthTutorialComplete;
+        private int localGrowthXp;
+        private PveFixedWorld localGrowthRecordedWorld;
+        private string localGrowthRecordedText = "";
         private const string PendingKey = "snake.v3.pending";
         private readonly PendingRetrySchedule pendingRetry = new PendingRetrySchedule();
         private readonly CaveSyncState caveSync = new CaveSyncState();
@@ -459,6 +464,43 @@ namespace SnakeClub
             FlushPending();
         }
 
+        private void LoadLocalGrowthOnce()
+        {
+            if (localGrowthLoaded) return;
+            localGrowthLoaded = true;
+            try
+            {
+                localGrowthXp = StrengthLocalGrowth.ClampExperience(PlayerPrefs.GetInt(LocalGrowthXpKey, 0));
+                localGrowthTutorialComplete = PlayerPrefs.GetInt(LocalGrowthTutorialKey, 0) == 1;
+            }
+            catch (Exception) { localGrowthXp = 0; localGrowthTutorialComplete = false; }
+        }
+
+        private string RecordLocalGrowth(PveFixedWorld world, int actions)
+        {
+            if (world == null || world.LocalGrowthLevel <= 0 || !world.Finished || actions <= 0) return "";
+            if (ReferenceEquals(localGrowthRecordedWorld, world)) return localGrowthRecordedText;
+            LoadLocalGrowthOnce();
+            int before = localGrowthXp;
+            int earned = StrengthLocalGrowth.EarnedExperience(true, actions, world.Tick, world.PlayerSegmentsEaten, world.Fighters[0].kills);
+            localGrowthXp = StrengthLocalGrowth.AddExperience(before, earned);
+            localGrowthTutorialComplete = true;
+            localGrowthRecordedWorld = world;
+            int credited = localGrowthXp - before;
+            int level = StrengthLocalGrowth.Level(localGrowthXp);
+            string message = credited > 0 ? "本机经验 +" + credited + " · " + level + "级" +
+                (level < StrengthLocalGrowth.MaxLevel ? " " + (localGrowthXp % StrengthLocalGrowth.ExperiencePerLevel) + "/" + StrengthLocalGrowth.ExperiencePerLevel : " 满级") : "本机成长已达上限";
+            try
+            {
+                PlayerPrefs.SetInt(LocalGrowthXpKey, localGrowthXp);
+                PlayerPrefs.SetInt(LocalGrowthTutorialKey, 1);
+                PlayerPrefs.Save();
+            }
+            catch (Exception) { message += " · 本机保存失败"; }
+            localGrowthRecordedText = message;
+            return message;
+        }
+
         private void VerifyFixedPreview()
         {
             var world = fixedPve;
@@ -469,7 +511,7 @@ namespace SnakeClub
                 guardComparisonResults[guardComparisonVariant] = "吃 " + world.PlayerSegmentsEaten + " 节 · 失 " + world.PlayerSegmentsLostToBites + " 节 · 存活 " + (world.Tick / PveFixedWorld.TickRate) + " 秒";
             if (world != null && world.LocalOpportunitySpawn && world.Finished && run == null && controlActions > 0)
                 opportunityPracticeCompleted = true;
-            if (!guardComparing && world != null && !world.LocalOpportunitySpawn && world.StrengthPreview && world.Finished && run == null &&
+            if (!guardComparing && world != null && !world.LocalOpportunitySpawn && world.LocalGrowthLevel == 0 && world.StrengthPreview && world.Finished && run == null &&
                 (api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview || defaultStrengthPractice) && controlActions > 0 && !strengthPracticeTutorialComplete)
             {
                 // Only this local preview changes; never mutate an account or
@@ -483,7 +525,12 @@ namespace SnakeClub
             bool fixedEval = world != null && !world.StrengthPreview && run != null && run.mode == "fixed-eval" && api.Config.FixedPveServerPreview;
             if ((!strength && !fixedEval) || !api.Connected || api.Profile.playerId != activePlayerId)
             {
-                resultNote = guardComparing ? "护尾对照 · 不计账号奖励或排行" : world != null && world.LocalOpportunitySpawn ? "开局候选试玩 · 不计账号奖励或排行" : world != null && world.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
+                resultNote = guardComparing ? "护尾对照 · 不计账号奖励或排行" : world != null && world.LocalGrowthLevel > 0 ? "本机成长加攻防 · 不计账号奖励/排行" : world != null && world.LocalOpportunitySpawn ? "开局候选试玩 · 不计账号奖励或排行" : world != null && world.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
+                if (run == null && world != null && world.LocalGrowthLevel > 0)
+                {
+                    string growth = RecordLocalGrowth(world, controlActions);
+                    if (!string.IsNullOrEmpty(growth)) resultNote += "\n" + growth;
+                }
                 string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null && !guardComparing);
                 if (!string.IsNullOrEmpty(personalBest)) resultNote += "\n" + personalBest;
                 return;

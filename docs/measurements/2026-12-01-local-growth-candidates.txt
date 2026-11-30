@@ -1,0 +1,211 @@
+=== 选型：1–100 ===
+core_sha256=81e992fe1fdfff21d6f5208591207952ac8956e6fee896264f31469436b15767
+Temporary modified v16; no persistence, rewards, human, device or causal inference.
+first=False policy=0 mode=0 level=1 seeds=1..100 bit15=33 damage15=3 dead15=0 eaten15=171 lost15=6 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=171 lost60=7 kills60=6
+first=False policy=0 mode=1 level=21 seeds=1..100 bit15=33 damage15=3 dead15=0 eaten15=171 lost15=6 damageBeforeBite=1 dead60=0 finished60=0 wins60=0 eaten60=171 lost60=6 kills60=6
+first=False policy=0 mode=1 level=41 seeds=1..100 bit15=33 damage15=3 dead15=0 eaten15=171 lost15=6 damageBeforeBite=1 dead60=0 finished60=0 wins60=0 eaten60=171 lost60=6 kills60=6
+first=False policy=0 mode=2 level=21 seeds=1..100 bit15=33 damage15=1 dead15=0 eaten15=171 lost15=2 damageBeforeBite=0 dead60=0 finished60=0 wins60=0 eaten60=171 lost60=2 kills60=6
+first=False policy=0 mode=2 level=41 seeds=1..100 bit15=33 damage15=0 dead15=0 eaten15=171 lost15=0 damageBeforeBite=0 dead60=0 finished60=0 wins60=0 eaten60=171 lost60=0 kills60=6
+first=False policy=0 mode=3 level=21 seeds=1..100 bit15=33 damage15=3 dead15=0 eaten15=171 lost15=6 damageBeforeBite=1 dead60=0 finished60=0 wins60=0 eaten60=171 lost60=6 kills60=6
+first=False policy=0 mode=3 level=41 seeds=1..100 bit15=33 damage15=3 dead15=0 eaten15=171 lost15=6 damageBeforeBite=1 dead60=0 finished60=0 wins60=0 eaten60=171 lost60=6 kills60=6
+first=False policy=1 mode=0 level=1 seeds=1..100 bit15=36 damage15=8 dead15=0 eaten15=185 lost15=31 damageBeforeBite=27 dead60=2 finished60=2 wins60=0 eaten60=255 lost60=439 kills60=9
+first=False policy=1 mode=1 level=21 seeds=1..100 bit15=36 damage15=7 dead15=0 eaten15=185 lost15=29 damageBeforeBite=24 dead60=1 finished60=1 wins60=0 eaten60=283 lost60=253 kills60=8
+first=False policy=1 mode=1 level=41 seeds=1..100 bit15=36 damage15=8 dead15=0 eaten15=185 lost15=32 damageBeforeBite=17 dead60=1 finished60=1 wins60=0 eaten60=282 lost60=199 kills60=11
+first=False policy=1 mode=2 level=21 seeds=1..100 bit15=37 damage15=5 dead15=0 eaten15=191 lost15=17 damageBeforeBite=21 dead60=0 finished60=0 wins60=0 eaten60=291 lost60=181 kills60=7
+first=False policy=1 mode=2 level=41 seeds=1..100 bit15=37 damage15=1 dead15=0 eaten15=191 lost15=1 damageBeforeBite=12 dead60=1 finished60=1 wins60=0 eaten60=255 lost60=164 kills60=9
+first=False policy=1 mode=3 level=21 seeds=1..100 bit15=36 damage15=8 dead15=0 eaten15=185 lost15=32 damageBeforeBite=26 dead60=2 finished60=2 wins60=0 eaten60=277 lost60=311 kills60=9
+first=False policy=1 mode=3 level=41 seeds=1..100 bit15=36 damage15=7 dead15=0 eaten15=185 lost15=29 damageBeforeBite=24 dead60=1 finished60=1 wins60=0 eaten60=283 lost60=253 kills60=8
+first=False policy=2 mode=0 level=1 seeds=1..100 bit15=100 damage15=5 dead15=0 eaten15=2196 lost15=8 damageBeforeBite=0 dead60=3 finished60=6 wins60=3 eaten60=6534 lost60=325 kills60=168
+first=False policy=2 mode=1 level=21 seeds=1..100 bit15=100 damage15=5 dead15=0 eaten15=2196 lost15=8 damageBeforeBite=0 dead60=0 finished60=3 wins60=3 eaten60=6548 lost60=186 kills60=175
+first=False policy=2 mode=1 level=41 seeds=1..100 bit15=100 damage15=5 dead15=0 eaten15=2196 lost15=8 damageBeforeBite=0 dead60=0 finished60=5 wins60=5 eaten60=6558 lost60=92 kills60=178
+first=False policy=2 mode=2 level=21 seeds=1..100 bit15=100 damage15=2 dead15=0 eaten15=2192 lost15=2 damageBeforeBite=0 dead60=0 finished60=2 wins60=2 eaten60=6607 lost60=141 kills60=169
+first=False policy=2 mode=2 level=41 seeds=1..100 bit15=100 damage15=1 dead15=0 eaten15=2188 lost15=1 damageBeforeBite=0 dead60=0 finished60=4 wins60=4 eaten60=6524 lost60=18 kills60=170
+first=False policy=2 mode=3 level=21 seeds=1..100 bit15=100 damage15=5 dead15=0 eaten15=2196 lost15=8 damageBeforeBite=0 dead60=0 finished60=2 wins60=2 eaten60=6606 lost60=249 kills60=174
+first=False policy=2 mode=3 level=41 seeds=1..100 bit15=100 damage15=5 dead15=0 eaten15=2196 lost15=8 damageBeforeBite=0 dead60=0 finished60=3 wins60=3 eaten60=6548 lost60=186 kills60=175
+first=False policy=3 mode=0 level=1 seeds=1..100 bit15=35 damage15=5 dead15=0 eaten15=218 lost15=9 damageBeforeBite=14 dead60=1 finished60=1 wins60=0 eaten60=306 lost60=238 kills60=13
+first=False policy=3 mode=1 level=21 seeds=1..100 bit15=35 damage15=3 dead15=0 eaten15=218 lost15=4 damageBeforeBite=10 dead60=0 finished60=0 wins60=0 eaten60=305 lost60=167 kills60=13
+first=False policy=3 mode=1 level=41 seeds=1..100 bit15=35 damage15=3 dead15=0 eaten15=218 lost15=3 damageBeforeBite=6 dead60=0 finished60=0 wins60=0 eaten60=296 lost60=47 kills60=14
+first=False policy=3 mode=2 level=21 seeds=1..100 bit15=35 damage15=0 dead15=0 eaten15=218 lost15=0 damageBeforeBite=7 dead60=0 finished60=0 wins60=0 eaten60=319 lost60=149 kills60=17
+first=False policy=3 mode=2 level=41 seeds=1..100 bit15=35 damage15=0 dead15=0 eaten15=218 lost15=0 damageBeforeBite=3 dead60=0 finished60=0 wins60=0 eaten60=305 lost60=27 kills60=17
+first=False policy=3 mode=3 level=21 seeds=1..100 bit15=35 damage15=4 dead15=0 eaten15=218 lost15=7 damageBeforeBite=12 dead60=1 finished60=1 wins60=0 eaten60=293 lost60=218 kills60=13
+first=False policy=3 mode=3 level=41 seeds=1..100 bit15=35 damage15=3 dead15=0 eaten15=218 lost15=4 damageBeforeBite=10 dead60=0 finished60=0 wins60=0 eaten60=305 lost60=167 kills60=13
+first=True policy=0 mode=0 level=1 seeds=1..100 bit15=16 damage15=3 dead15=0 eaten15=73 lost15=7 damageBeforeBite=3 dead60=0 finished60=100 wins60=0 eaten60=73 lost60=8 kills60=4
+first=True policy=0 mode=1 level=21 seeds=1..100 bit15=16 damage15=3 dead15=0 eaten15=73 lost15=7 damageBeforeBite=2 dead60=0 finished60=100 wins60=0 eaten60=73 lost60=7 kills60=4
+first=True policy=0 mode=1 level=41 seeds=1..100 bit15=16 damage15=3 dead15=0 eaten15=73 lost15=7 damageBeforeBite=2 dead60=0 finished60=100 wins60=0 eaten60=73 lost60=7 kills60=4
+first=True policy=0 mode=2 level=21 seeds=1..100 bit15=16 damage15=0 dead15=0 eaten15=73 lost15=0 damageBeforeBite=0 dead60=0 finished60=100 wins60=0 eaten60=73 lost60=0 kills60=4
+first=True policy=0 mode=2 level=41 seeds=1..100 bit15=16 damage15=0 dead15=0 eaten15=73 lost15=0 damageBeforeBite=0 dead60=0 finished60=100 wins60=0 eaten60=73 lost60=0 kills60=4
+first=True policy=0 mode=3 level=21 seeds=1..100 bit15=16 damage15=3 dead15=0 eaten15=73 lost15=7 damageBeforeBite=2 dead60=0 finished60=100 wins60=0 eaten60=73 lost60=7 kills60=4
+first=True policy=0 mode=3 level=41 seeds=1..100 bit15=16 damage15=3 dead15=0 eaten15=73 lost15=7 damageBeforeBite=2 dead60=0 finished60=100 wins60=0 eaten60=73 lost60=7 kills60=4
+first=True policy=1 mode=0 level=1 seeds=1..100 bit15=37 damage15=6 dead15=0 eaten15=190 lost15=28 damageBeforeBite=26 dead60=3 finished60=100 wins60=74 eaten60=267 lost60=396 kills60=8
+first=True policy=1 mode=1 level=21 seeds=1..100 bit15=37 damage15=6 dead15=0 eaten15=190 lost15=25 damageBeforeBite=22 dead60=0 finished60=100 wins60=82 eaten60=313 lost60=212 kills60=8
+first=True policy=1 mode=1 level=41 seeds=1..100 bit15=37 damage15=7 dead15=0 eaten15=190 lost15=25 damageBeforeBite=16 dead60=1 finished60=100 wins60=84 eaten60=310 lost60=170 kills60=11
+first=True policy=1 mode=2 level=21 seeds=1..100 bit15=38 damage15=5 dead15=0 eaten15=196 lost15=14 damageBeforeBite=17 dead60=0 finished60=100 wins60=83 eaten60=329 lost60=159 kills60=8
+first=True policy=1 mode=2 level=41 seeds=1..100 bit15=38 damage15=1 dead15=0 eaten15=196 lost15=3 damageBeforeBite=10 dead60=2 finished60=100 wins60=82 eaten60=292 lost60=146 kills60=8
+first=True policy=1 mode=3 level=21 seeds=1..100 bit15=37 damage15=7 dead15=0 eaten15=190 lost15=28 damageBeforeBite=25 dead60=3 finished60=100 wins60=78 eaten60=289 lost60=262 kills60=7
+first=True policy=1 mode=3 level=41 seeds=1..100 bit15=37 damage15=6 dead15=0 eaten15=190 lost15=25 damageBeforeBite=22 dead60=0 finished60=100 wins60=82 eaten60=313 lost60=212 kills60=8
+first=True policy=2 mode=0 level=1 seeds=1..100 bit15=100 damage15=4 dead15=0 eaten15=2321 lost15=4 damageBeforeBite=0 dead60=1 finished60=100 wins60=98 eaten60=6750 lost60=244 kills60=181
+first=True policy=2 mode=1 level=21 seeds=1..100 bit15=100 damage15=3 dead15=0 eaten15=2321 lost15=3 damageBeforeBite=0 dead60=0 finished60=100 wins60=99 eaten60=6743 lost60=127 kills60=177
+first=True policy=2 mode=1 level=41 seeds=1..100 bit15=100 damage15=3 dead15=0 eaten15=2321 lost15=3 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6781 lost60=49 kills60=179
+first=True policy=2 mode=2 level=21 seeds=1..100 bit15=100 damage15=1 dead15=0 eaten15=2346 lost15=1 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6817 lost60=92 kills60=171
+first=True policy=2 mode=2 level=41 seeds=1..100 bit15=100 damage15=0 dead15=0 eaten15=2323 lost15=0 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6714 lost60=33 kills60=180
+first=True policy=2 mode=3 level=21 seeds=1..100 bit15=100 damage15=4 dead15=0 eaten15=2321 lost15=4 damageBeforeBite=0 dead60=0 finished60=100 wins60=99 eaten60=6750 lost60=183 kills60=176
+first=True policy=2 mode=3 level=41 seeds=1..100 bit15=100 damage15=3 dead15=0 eaten15=2321 lost15=3 damageBeforeBite=0 dead60=0 finished60=100 wins60=99 eaten60=6743 lost60=127 kills60=177
+first=True policy=3 mode=0 level=1 seeds=1..100 bit15=35 damage15=4 dead15=0 eaten15=197 lost15=10 damageBeforeBite=17 dead60=0 finished60=100 wins60=78 eaten60=269 lost60=245 kills60=11
+first=True policy=3 mode=1 level=21 seeds=1..100 bit15=35 damage15=2 dead15=0 eaten15=197 lost15=5 damageBeforeBite=8 dead60=0 finished60=100 wins60=80 eaten60=269 lost60=133 kills60=8
+first=True policy=3 mode=1 level=41 seeds=1..100 bit15=35 damage15=2 dead15=0 eaten15=197 lost15=4 damageBeforeBite=2 dead60=0 finished60=100 wins60=84 eaten60=287 lost60=19 kills60=8
+first=True policy=3 mode=2 level=21 seeds=1..100 bit15=35 damage15=0 dead15=0 eaten15=197 lost15=0 damageBeforeBite=7 dead60=0 finished60=100 wins60=84 eaten60=274 lost60=102 kills60=10
+first=True policy=3 mode=2 level=41 seeds=1..100 bit15=35 damage15=0 dead15=0 eaten15=197 lost15=0 damageBeforeBite=0 dead60=0 finished60=100 wins60=86 eaten60=273 lost60=8 kills60=10
+first=True policy=3 mode=3 level=21 seeds=1..100 bit15=35 damage15=3 dead15=0 eaten15=197 lost15=8 damageBeforeBite=13 dead60=0 finished60=100 wins60=76 eaten60=269 lost60=180 kills60=9
+first=True policy=3 mode=3 level=41 seeds=1..100 bit15=35 damage15=2 dead15=0 eaten15=197 lost15=5 damageBeforeBite=8 dead60=0 finished60=100 wins60=80 eaten60=269 lost60=133 kills60=8
+
+=== 选型复核：101–200 ===
+core_sha256=81e992fe1fdfff21d6f5208591207952ac8956e6fee896264f31469436b15767
+Temporary modified v16; no persistence, rewards, human, device or causal inference.
+math mode=0 level=1 power=120 hardness=80 tailDefense=75 startingOpponentAttack=100 firstEdibleSegment=10 (16 means no eligible body)
+math mode=1 level=21 power=130 hardness=120 tailDefense=86 startingOpponentAttack=100 firstEdibleSegment=13 (16 means no eligible body)
+math mode=1 level=41 power=140 hardness=160 tailDefense=99 startingOpponentAttack=100 firstEdibleSegment=16 (16 means no eligible body)
+math mode=2 level=21 power=130 hardness=120 tailDefense=86 startingOpponentAttack=100 firstEdibleSegment=13 (16 means no eligible body)
+math mode=2 level=41 power=140 hardness=160 tailDefense=99 startingOpponentAttack=100 firstEdibleSegment=16 (16 means no eligible body)
+math mode=3 level=21 power=125 hardness=100 tailDefense=80 startingOpponentAttack=100 firstEdibleSegment=11 (16 means no eligible body)
+math mode=3 level=41 power=130 hardness=120 tailDefense=86 startingOpponentAttack=100 firstEdibleSegment=13 (16 means no eligible body)
+first=False policy=0 mode=0 level=1 seeds=101..200 bit15=28 damage15=2 dead15=0 eaten15=118 lost15=4 damageBeforeBite=1 dead60=0 finished60=0 wins60=0 eaten60=118 lost60=10 kills60=3
+first=False policy=0 mode=1 level=21 seeds=101..200 bit15=28 damage15=2 dead15=0 eaten15=118 lost15=4 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=118 lost60=10 kills60=3
+first=False policy=0 mode=1 level=41 seeds=101..200 bit15=28 damage15=1 dead15=0 eaten15=118 lost15=3 damageBeforeBite=0 dead60=0 finished60=0 wins60=0 eaten60=118 lost60=6 kills60=3
+first=False policy=0 mode=2 level=21 seeds=101..200 bit15=27 damage15=0 dead15=0 eaten15=109 lost15=0 damageBeforeBite=0 dead60=0 finished60=0 wins60=0 eaten60=109 lost60=3 kills60=3
+first=False policy=0 mode=2 level=41 seeds=101..200 bit15=27 damage15=0 dead15=0 eaten15=109 lost15=0 damageBeforeBite=0 dead60=0 finished60=0 wins60=0 eaten60=109 lost60=3 kills60=3
+first=False policy=0 mode=3 level=21 seeds=101..200 bit15=28 damage15=2 dead15=0 eaten15=118 lost15=4 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=118 lost60=12 kills60=3
+first=False policy=0 mode=3 level=41 seeds=101..200 bit15=28 damage15=2 dead15=0 eaten15=118 lost15=4 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=118 lost60=10 kills60=3
+first=False policy=1 mode=0 level=1 seeds=101..200 bit15=38 damage15=8 dead15=0 eaten15=209 lost15=33 damageBeforeBite=26 dead60=5 finished60=5 wins60=0 eaten60=270 lost60=375 kills60=26
+first=False policy=1 mode=1 level=21 seeds=101..200 bit15=38 damage15=7 dead15=0 eaten15=209 lost15=28 damageBeforeBite=14 dead60=1 finished60=1 wins60=0 eaten60=273 lost60=211 kills60=25
+first=False policy=1 mode=1 level=41 seeds=101..200 bit15=38 damage15=7 dead15=0 eaten15=209 lost15=28 damageBeforeBite=12 dead60=1 finished60=1 wins60=0 eaten60=256 lost60=99 kills60=23
+first=False policy=1 mode=2 level=21 seeds=101..200 bit15=39 damage15=4 dead15=0 eaten15=212 lost15=14 damageBeforeBite=11 dead60=1 finished60=1 wins60=0 eaten60=269 lost60=215 kills60=24
+first=False policy=1 mode=2 level=41 seeds=101..200 bit15=38 damage15=3 dead15=0 eaten15=206 lost15=8 damageBeforeBite=11 dead60=1 finished60=1 wins60=0 eaten60=263 lost60=125 kills60=24
+first=False policy=1 mode=3 level=21 seeds=101..200 bit15=38 damage15=8 dead15=0 eaten15=209 lost15=33 damageBeforeBite=18 dead60=1 finished60=1 wins60=0 eaten60=277 lost60=233 kills60=24
+first=False policy=1 mode=3 level=41 seeds=101..200 bit15=38 damage15=7 dead15=0 eaten15=209 lost15=28 damageBeforeBite=14 dead60=1 finished60=1 wins60=0 eaten60=273 lost60=211 kills60=25
+first=False policy=2 mode=0 level=1 seeds=101..200 bit15=100 damage15=4 dead15=1 eaten15=2245 lost15=17 damageBeforeBite=0 dead60=3 finished60=9 wins60=6 eaten60=6538 lost60=200 kills60=185
+first=False policy=2 mode=1 level=21 seeds=101..200 bit15=100 damage15=4 dead15=1 eaten15=2245 lost15=17 damageBeforeBite=0 dead60=2 finished60=5 wins60=3 eaten60=6522 lost60=109 kills60=172
+first=False policy=2 mode=1 level=41 seeds=101..200 bit15=100 damage15=4 dead15=1 eaten15=2245 lost15=17 damageBeforeBite=0 dead60=1 finished60=6 wins60=5 eaten60=6525 lost60=48 kills60=177
+first=False policy=2 mode=2 level=21 seeds=101..200 bit15=100 damage15=3 dead15=0 eaten15=2251 lost15=20 damageBeforeBite=0 dead60=1 finished60=6 wins60=5 eaten60=6492 lost60=105 kills60=176
+first=False policy=2 mode=2 level=41 seeds=101..200 bit15=100 damage15=3 dead15=0 eaten15=2287 lost15=13 damageBeforeBite=0 dead60=0 finished60=6 wins60=6 eaten60=6614 lost60=63 kills60=178
+first=False policy=2 mode=3 level=21 seeds=101..200 bit15=100 damage15=4 dead15=1 eaten15=2245 lost15=17 damageBeforeBite=0 dead60=3 finished60=12 wins60=9 eaten60=6485 lost60=217 kills60=179
+first=False policy=2 mode=3 level=41 seeds=101..200 bit15=100 damage15=4 dead15=1 eaten15=2245 lost15=17 damageBeforeBite=0 dead60=2 finished60=5 wins60=3 eaten60=6522 lost60=109 kills60=172
+first=False policy=3 mode=0 level=1 seeds=101..200 bit15=53 damage15=7 dead15=0 eaten15=272 lost15=17 damageBeforeBite=14 dead60=1 finished60=1 wins60=0 eaten60=344 lost60=412 kills60=25
+first=False policy=3 mode=1 level=21 seeds=101..200 bit15=53 damage15=7 dead15=0 eaten15=272 lost15=16 damageBeforeBite=8 dead60=2 finished60=2 wins60=0 eaten60=387 lost60=211 kills60=26
+first=False policy=3 mode=1 level=41 seeds=101..200 bit15=53 damage15=7 dead15=0 eaten15=272 lost15=16 damageBeforeBite=7 dead60=0 finished60=0 wins60=0 eaten60=362 lost60=121 kills60=27
+first=False policy=3 mode=2 level=21 seeds=101..200 bit15=53 damage15=3 dead15=0 eaten15=275 lost15=7 damageBeforeBite=5 dead60=1 finished60=1 wins60=0 eaten60=391 lost60=152 kills60=25
+first=False policy=3 mode=2 level=41 seeds=101..200 bit15=53 damage15=1 dead15=0 eaten15=278 lost15=6 damageBeforeBite=5 dead60=0 finished60=0 wins60=0 eaten60=388 lost60=49 kills60=23
+first=False policy=3 mode=3 level=21 seeds=101..200 bit15=53 damage15=7 dead15=0 eaten15=272 lost15=16 damageBeforeBite=10 dead60=3 finished60=3 wins60=0 eaten60=364 lost60=310 kills60=27
+first=False policy=3 mode=3 level=41 seeds=101..200 bit15=53 damage15=7 dead15=0 eaten15=272 lost15=16 damageBeforeBite=8 dead60=2 finished60=2 wins60=0 eaten60=387 lost60=211 kills60=26
+first=True policy=0 mode=0 level=1 seeds=101..200 bit15=19 damage15=1 dead15=0 eaten15=89 lost15=1 damageBeforeBite=1 dead60=0 finished60=100 wins60=1 eaten60=89 lost60=7 kills60=3
+first=True policy=0 mode=1 level=21 seeds=101..200 bit15=19 damage15=1 dead15=0 eaten15=89 lost15=1 damageBeforeBite=2 dead60=0 finished60=100 wins60=1 eaten60=89 lost60=7 kills60=3
+first=True policy=0 mode=1 level=41 seeds=101..200 bit15=19 damage15=0 dead15=0 eaten15=89 lost15=0 damageBeforeBite=0 dead60=0 finished60=100 wins60=1 eaten60=89 lost60=3 kills60=3
+first=True policy=0 mode=2 level=21 seeds=101..200 bit15=18 damage15=0 dead15=0 eaten15=80 lost15=0 damageBeforeBite=0 dead60=0 finished60=100 wins60=1 eaten60=80 lost60=3 kills60=3
+first=True policy=0 mode=2 level=41 seeds=101..200 bit15=18 damage15=0 dead15=0 eaten15=80 lost15=0 damageBeforeBite=0 dead60=0 finished60=100 wins60=1 eaten60=80 lost60=3 kills60=3
+first=True policy=0 mode=3 level=21 seeds=101..200 bit15=19 damage15=1 dead15=0 eaten15=89 lost15=1 damageBeforeBite=2 dead60=0 finished60=100 wins60=1 eaten60=89 lost60=9 kills60=3
+first=True policy=0 mode=3 level=41 seeds=101..200 bit15=19 damage15=1 dead15=0 eaten15=89 lost15=1 damageBeforeBite=2 dead60=0 finished60=100 wins60=1 eaten60=89 lost60=7 kills60=3
+first=True policy=1 mode=0 level=1 seeds=101..200 bit15=38 damage15=9 dead15=0 eaten15=201 lost15=36 damageBeforeBite=24 dead60=6 finished60=100 wins60=71 eaten60=288 lost60=488 kills60=19
+first=True policy=1 mode=1 level=21 seeds=101..200 bit15=38 damage15=8 dead15=0 eaten15=201 lost15=31 damageBeforeBite=15 dead60=1 finished60=100 wins60=76 eaten60=295 lost60=284 kills60=19
+first=True policy=1 mode=1 level=41 seeds=101..200 bit15=38 damage15=8 dead15=0 eaten15=201 lost15=30 damageBeforeBite=11 dead60=1 finished60=100 wins60=79 eaten60=286 lost60=114 kills60=18
+first=True policy=1 mode=2 level=21 seeds=101..200 bit15=38 damage15=5 dead15=0 eaten15=202 lost15=13 damageBeforeBite=13 dead60=1 finished60=100 wins60=75 eaten60=289 lost60=269 kills60=19
+first=True policy=1 mode=2 level=41 seeds=101..200 bit15=38 damage15=4 dead15=0 eaten15=201 lost15=12 damageBeforeBite=11 dead60=1 finished60=100 wins60=81 eaten60=282 lost60=143 kills60=18
+first=True policy=1 mode=3 level=21 seeds=101..200 bit15=38 damage15=9 dead15=0 eaten15=201 lost15=36 damageBeforeBite=20 dead60=2 finished60=100 wins60=72 eaten60=298 lost60=340 kills60=19
+first=True policy=1 mode=3 level=41 seeds=101..200 bit15=38 damage15=8 dead15=0 eaten15=201 lost15=31 damageBeforeBite=15 dead60=1 finished60=100 wins60=76 eaten60=295 lost60=284 kills60=19
+first=True policy=2 mode=0 level=1 seeds=101..200 bit15=100 damage15=7 dead15=1 eaten15=2240 lost15=18 damageBeforeBite=1 dead60=3 finished60=100 wins60=96 eaten60=6659 lost60=171 kills60=179
+first=True policy=2 mode=1 level=21 seeds=101..200 bit15=100 damage15=6 dead15=1 eaten15=2240 lost15=16 damageBeforeBite=1 dead60=1 finished60=100 wins60=99 eaten60=6873 lost60=96 kills60=172
+first=True policy=2 mode=1 level=41 seeds=101..200 bit15=100 damage15=6 dead15=1 eaten15=2240 lost15=16 damageBeforeBite=1 dead60=1 finished60=100 wins60=99 eaten60=6747 lost60=55 kills60=177
+first=True policy=2 mode=2 level=21 seeds=101..200 bit15=100 damage15=5 dead15=1 eaten15=2250 lost15=11 damageBeforeBite=1 dead60=2 finished60=100 wins60=98 eaten60=6790 lost60=79 kills60=179
+first=True policy=2 mode=2 level=41 seeds=101..200 bit15=100 damage15=2 dead15=0 eaten15=2283 lost15=6 damageBeforeBite=1 dead60=1 finished60=100 wins60=99 eaten60=6831 lost60=54 kills60=175
+first=True policy=2 mode=3 level=21 seeds=101..200 bit15=100 damage15=6 dead15=1 eaten15=2240 lost15=16 damageBeforeBite=1 dead60=3 finished60=100 wins60=97 eaten60=6652 lost60=112 kills60=172
+first=True policy=2 mode=3 level=41 seeds=101..200 bit15=100 damage15=6 dead15=1 eaten15=2240 lost15=16 damageBeforeBite=1 dead60=1 finished60=100 wins60=99 eaten60=6873 lost60=96 kills60=172
+first=True policy=3 mode=0 level=1 seeds=101..200 bit15=43 damage15=7 dead15=0 eaten15=203 lost15=16 damageBeforeBite=20 dead60=5 finished60=100 wins60=68 eaten60=279 lost60=411 kills60=22
+first=True policy=3 mode=1 level=21 seeds=101..200 bit15=43 damage15=6 dead15=0 eaten15=203 lost15=14 damageBeforeBite=11 dead60=1 finished60=100 wins60=78 eaten60=292 lost60=183 kills60=25
+first=True policy=3 mode=1 level=41 seeds=101..200 bit15=43 damage15=6 dead15=0 eaten15=203 lost15=14 damageBeforeBite=8 dead60=0 finished60=100 wins60=79 eaten60=278 lost60=93 kills60=27
+first=True policy=3 mode=2 level=21 seeds=101..200 bit15=43 damage15=2 dead15=0 eaten15=203 lost15=3 damageBeforeBite=7 dead60=0 finished60=100 wins60=78 eaten60=284 lost60=155 kills60=27
+first=True policy=3 mode=2 level=41 seeds=101..200 bit15=43 damage15=1 dead15=0 eaten15=206 lost15=2 damageBeforeBite=6 dead60=0 finished60=100 wins60=78 eaten60=298 lost60=64 kills60=25
+first=True policy=3 mode=3 level=21 seeds=101..200 bit15=43 damage15=6 dead15=0 eaten15=203 lost15=14 damageBeforeBite=16 dead60=3 finished60=100 wins60=73 eaten60=264 lost60=271 kills60=24
+first=True policy=3 mode=3 level=41 seeds=101..200 bit15=43 damage15=6 dead15=0 eaten15=203 lost15=14 damageBeforeBite=11 dead60=1 finished60=100 wins60=78 eaten60=292 lost60=183 kills60=25
+
+=== 实现及留出：201–300 ===
+core_sha256=ee883148522881b4829486d4d276fd01cbdd5df4dff9f01ed99ac465229254e5
+Modes 0-3 are temporary modified v16; mode 4 is the isolated implementation. No persistence, rewards, human, device or causal inference.
+math mode=0 level=1 power=120 hardness=80 tailDefense=75 startingOpponentAttack=100 firstEdibleSegment=10 (16 means no eligible body)
+math mode=1 level=21 power=130 hardness=120 tailDefense=86 startingOpponentAttack=100 firstEdibleSegment=13 (16 means no eligible body)
+math mode=1 level=41 power=140 hardness=160 tailDefense=99 startingOpponentAttack=100 firstEdibleSegment=16 (16 means no eligible body)
+math mode=2 level=21 power=130 hardness=120 tailDefense=86 startingOpponentAttack=100 firstEdibleSegment=13 (16 means no eligible body)
+math mode=2 level=41 power=140 hardness=160 tailDefense=99 startingOpponentAttack=100 firstEdibleSegment=16 (16 means no eligible body)
+math mode=3 level=21 power=125 hardness=100 tailDefense=80 startingOpponentAttack=100 firstEdibleSegment=11 (16 means no eligible body)
+math mode=3 level=41 power=130 hardness=120 tailDefense=86 startingOpponentAttack=100 firstEdibleSegment=13 (16 means no eligible body)
+math mode=4 level=21 power=125 hardness=100 tailDefense=80 startingOpponentAttack=100 firstEdibleSegment=11 (16 means no eligible body)
+math mode=4 level=41 power=130 hardness=120 tailDefense=86 startingOpponentAttack=100 firstEdibleSegment=13 (16 means no eligible body)
+first=False policy=0 mode=0 level=1 seeds=201..300 bit15=32 damage15=3 dead15=0 eaten15=155 lost15=5 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=155 lost60=20 kills60=4
+first=False policy=0 mode=1 level=21 seeds=201..300 bit15=32 damage15=3 dead15=0 eaten15=155 lost15=5 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=155 lost60=7 kills60=4
+first=False policy=0 mode=1 level=41 seeds=201..300 bit15=32 damage15=3 dead15=0 eaten15=155 lost15=5 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=155 lost60=6 kills60=4
+first=False policy=0 mode=2 level=21 seeds=201..300 bit15=32 damage15=2 dead15=0 eaten15=155 lost15=3 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=155 lost60=5 kills60=4
+first=False policy=0 mode=2 level=41 seeds=201..300 bit15=32 damage15=0 dead15=0 eaten15=155 lost15=0 damageBeforeBite=1 dead60=0 finished60=0 wins60=0 eaten60=155 lost60=1 kills60=4
+first=False policy=0 mode=3 level=21 seeds=201..300 bit15=32 damage15=3 dead15=0 eaten15=155 lost15=5 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=155 lost60=11 kills60=4
+first=False policy=0 mode=3 level=41 seeds=201..300 bit15=32 damage15=3 dead15=0 eaten15=155 lost15=5 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=155 lost60=7 kills60=4
+first=False policy=0 mode=4 level=21 seeds=201..300 bit15=32 damage15=3 dead15=0 eaten15=155 lost15=5 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=155 lost60=11 kills60=4
+first=False policy=0 mode=4 level=41 seeds=201..300 bit15=32 damage15=3 dead15=0 eaten15=155 lost15=5 damageBeforeBite=2 dead60=0 finished60=0 wins60=0 eaten60=155 lost60=7 kills60=4
+first=False policy=1 mode=0 level=1 seeds=201..300 bit15=45 damage15=11 dead15=0 eaten15=262 lost15=33 damageBeforeBite=19 dead60=5 finished60=5 wins60=0 eaten60=328 lost60=381 kills60=14
+first=False policy=1 mode=1 level=21 seeds=201..300 bit15=45 damage15=11 dead15=0 eaten15=262 lost15=33 damageBeforeBite=14 dead60=2 finished60=2 wins60=0 eaten60=350 lost60=238 kills60=17
+first=False policy=1 mode=1 level=41 seeds=201..300 bit15=45 damage15=9 dead15=0 eaten15=262 lost15=28 damageBeforeBite=9 dead60=0 finished60=0 wins60=0 eaten60=402 lost60=147 kills60=18
+first=False policy=1 mode=2 level=21 seeds=201..300 bit15=45 damage15=6 dead15=0 eaten15=261 lost15=16 damageBeforeBite=15 dead60=1 finished60=1 wins60=0 eaten60=342 lost60=234 kills60=16
+first=False policy=1 mode=2 level=41 seeds=201..300 bit15=45 damage15=2 dead15=0 eaten15=261 lost15=4 damageBeforeBite=7 dead60=2 finished60=2 wins60=0 eaten60=367 lost60=171 kills60=18
+first=False policy=1 mode=3 level=21 seeds=201..300 bit15=45 damage15=11 dead15=0 eaten15=262 lost15=33 damageBeforeBite=17 dead60=4 finished60=4 wins60=0 eaten60=361 lost60=376 kills60=16
+first=False policy=1 mode=3 level=41 seeds=201..300 bit15=45 damage15=11 dead15=0 eaten15=262 lost15=33 damageBeforeBite=14 dead60=2 finished60=2 wins60=0 eaten60=350 lost60=238 kills60=17
+first=False policy=1 mode=4 level=21 seeds=201..300 bit15=45 damage15=11 dead15=0 eaten15=262 lost15=33 damageBeforeBite=17 dead60=4 finished60=4 wins60=0 eaten60=361 lost60=376 kills60=16
+first=False policy=1 mode=4 level=41 seeds=201..300 bit15=45 damage15=11 dead15=0 eaten15=262 lost15=33 damageBeforeBite=14 dead60=2 finished60=2 wins60=0 eaten60=350 lost60=238 kills60=17
+first=False policy=2 mode=0 level=1 seeds=201..300 bit15=100 damage15=4 dead15=0 eaten15=2193 lost15=22 damageBeforeBite=1 dead60=1 finished60=4 wins60=3 eaten60=6469 lost60=282 kills60=170
+first=False policy=2 mode=1 level=21 seeds=201..300 bit15=100 damage15=4 dead15=0 eaten15=2195 lost15=22 damageBeforeBite=1 dead60=1 finished60=7 wins60=6 eaten60=6247 lost60=91 kills60=164
+first=False policy=2 mode=1 level=41 seeds=201..300 bit15=100 damage15=3 dead15=0 eaten15=2195 lost15=19 damageBeforeBite=1 dead60=0 finished60=3 wins60=3 eaten60=6371 lost60=50 kills60=161
+first=False policy=2 mode=2 level=21 seeds=201..300 bit15=100 damage15=2 dead15=0 eaten15=2233 lost15=6 damageBeforeBite=1 dead60=1 finished60=7 wins60=6 eaten60=6347 lost60=69 kills60=164
+first=False policy=2 mode=2 level=41 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2221 lost15=4 damageBeforeBite=0 dead60=0 finished60=6 wins60=6 eaten60=6343 lost60=18 kills60=158
+first=False policy=2 mode=3 level=21 seeds=201..300 bit15=100 damage15=3 dead15=0 eaten15=2196 lost15=19 damageBeforeBite=1 dead60=1 finished60=5 wins60=4 eaten60=6318 lost60=84 kills60=166
+first=False policy=2 mode=3 level=41 seeds=201..300 bit15=100 damage15=4 dead15=0 eaten15=2195 lost15=22 damageBeforeBite=1 dead60=1 finished60=7 wins60=6 eaten60=6247 lost60=91 kills60=164
+first=False policy=2 mode=4 level=21 seeds=201..300 bit15=100 damage15=3 dead15=0 eaten15=2196 lost15=19 damageBeforeBite=1 dead60=1 finished60=5 wins60=4 eaten60=6318 lost60=84 kills60=166
+first=False policy=2 mode=4 level=41 seeds=201..300 bit15=100 damage15=4 dead15=0 eaten15=2195 lost15=22 damageBeforeBite=1 dead60=1 finished60=7 wins60=6 eaten60=6247 lost60=91 kills60=164
+first=False policy=3 mode=0 level=1 seeds=201..300 bit15=40 damage15=5 dead15=0 eaten15=178 lost15=18 damageBeforeBite=16 dead60=2 finished60=2 wins60=0 eaten60=287 lost60=267 kills60=20
+first=False policy=3 mode=1 level=21 seeds=201..300 bit15=40 damage15=3 dead15=0 eaten15=178 lost15=12 damageBeforeBite=11 dead60=0 finished60=0 wins60=0 eaten60=295 lost60=158 kills60=21
+first=False policy=3 mode=1 level=41 seeds=201..300 bit15=40 damage15=3 dead15=0 eaten15=178 lost15=12 damageBeforeBite=10 dead60=0 finished60=0 wins60=0 eaten60=292 lost60=108 kills60=22
+first=False policy=3 mode=2 level=21 seeds=201..300 bit15=40 damage15=4 dead15=0 eaten15=178 lost15=13 damageBeforeBite=9 dead60=0 finished60=0 wins60=0 eaten60=287 lost60=102 kills60=21
+first=False policy=3 mode=2 level=41 seeds=201..300 bit15=40 damage15=2 dead15=0 eaten15=178 lost15=4 damageBeforeBite=5 dead60=0 finished60=0 wins60=0 eaten60=299 lost60=64 kills60=21
+first=False policy=3 mode=3 level=21 seeds=201..300 bit15=40 damage15=3 dead15=0 eaten15=178 lost15=12 damageBeforeBite=12 dead60=2 finished60=2 wins60=0 eaten60=286 lost60=166 kills60=20
+first=False policy=3 mode=3 level=41 seeds=201..300 bit15=40 damage15=3 dead15=0 eaten15=178 lost15=12 damageBeforeBite=11 dead60=0 finished60=0 wins60=0 eaten60=295 lost60=158 kills60=21
+first=False policy=3 mode=4 level=21 seeds=201..300 bit15=40 damage15=3 dead15=0 eaten15=178 lost15=12 damageBeforeBite=12 dead60=2 finished60=2 wins60=0 eaten60=286 lost60=166 kills60=20
+first=False policy=3 mode=4 level=41 seeds=201..300 bit15=40 damage15=3 dead15=0 eaten15=178 lost15=12 damageBeforeBite=11 dead60=0 finished60=0 wins60=0 eaten60=295 lost60=158 kills60=21
+first=True policy=0 mode=0 level=1 seeds=201..300 bit15=22 damage15=4 dead15=0 eaten15=105 lost15=5 damageBeforeBite=4 dead60=0 finished60=100 wins60=2 eaten60=105 lost60=17 kills60=2
+first=True policy=0 mode=1 level=21 seeds=201..300 bit15=22 damage15=4 dead15=0 eaten15=105 lost15=5 damageBeforeBite=4 dead60=0 finished60=100 wins60=2 eaten60=105 lost60=7 kills60=2
+first=True policy=0 mode=1 level=41 seeds=201..300 bit15=22 damage15=4 dead15=0 eaten15=105 lost15=5 damageBeforeBite=4 dead60=0 finished60=100 wins60=2 eaten60=105 lost60=6 kills60=2
+first=True policy=0 mode=2 level=21 seeds=201..300 bit15=22 damage15=3 dead15=0 eaten15=105 lost15=5 damageBeforeBite=3 dead60=0 finished60=100 wins60=2 eaten60=105 lost60=7 kills60=2
+first=True policy=0 mode=2 level=41 seeds=201..300 bit15=22 damage15=1 dead15=0 eaten15=105 lost15=2 damageBeforeBite=2 dead60=0 finished60=100 wins60=1 eaten60=105 lost60=3 kills60=2
+first=True policy=0 mode=3 level=21 seeds=201..300 bit15=22 damage15=4 dead15=0 eaten15=105 lost15=5 damageBeforeBite=4 dead60=0 finished60=100 wins60=2 eaten60=105 lost60=8 kills60=2
+first=True policy=0 mode=3 level=41 seeds=201..300 bit15=22 damage15=4 dead15=0 eaten15=105 lost15=5 damageBeforeBite=4 dead60=0 finished60=100 wins60=2 eaten60=105 lost60=7 kills60=2
+first=True policy=0 mode=4 level=21 seeds=201..300 bit15=22 damage15=4 dead15=0 eaten15=105 lost15=5 damageBeforeBite=4 dead60=0 finished60=100 wins60=2 eaten60=105 lost60=8 kills60=2
+first=True policy=0 mode=4 level=41 seeds=201..300 bit15=22 damage15=4 dead15=0 eaten15=105 lost15=5 damageBeforeBite=4 dead60=0 finished60=100 wins60=2 eaten60=105 lost60=7 kills60=2
+first=True policy=1 mode=0 level=1 seeds=201..300 bit15=42 damage15=10 dead15=0 eaten15=204 lost15=34 damageBeforeBite=21 dead60=5 finished60=100 wins60=65 eaten60=258 lost60=440 kills60=17
+first=True policy=1 mode=1 level=21 seeds=201..300 bit15=42 damage15=10 dead15=0 eaten15=204 lost15=34 damageBeforeBite=17 dead60=1 finished60=100 wins60=80 eaten60=280 lost60=261 kills60=19
+first=True policy=1 mode=1 level=41 seeds=201..300 bit15=42 damage15=9 dead15=0 eaten15=204 lost15=28 damageBeforeBite=11 dead60=0 finished60=100 wins60=83 eaten60=333 lost60=106 kills60=20
+first=True policy=1 mode=2 level=21 seeds=201..300 bit15=41 damage15=5 dead15=0 eaten15=204 lost15=11 damageBeforeBite=15 dead60=1 finished60=100 wins60=77 eaten60=271 lost60=214 kills60=16
+first=True policy=1 mode=2 level=41 seeds=201..300 bit15=41 damage15=1 dead15=0 eaten15=204 lost15=3 damageBeforeBite=9 dead60=1 finished60=100 wins60=85 eaten60=302 lost60=96 kills60=18
+first=True policy=1 mode=3 level=21 seeds=201..300 bit15=42 damage15=10 dead15=0 eaten15=204 lost15=34 damageBeforeBite=19 dead60=2 finished60=100 wins60=75 eaten60=288 lost60=366 kills60=17
+first=True policy=1 mode=3 level=41 seeds=201..300 bit15=42 damage15=10 dead15=0 eaten15=204 lost15=34 damageBeforeBite=17 dead60=1 finished60=100 wins60=80 eaten60=280 lost60=261 kills60=19
+first=True policy=1 mode=4 level=21 seeds=201..300 bit15=42 damage15=10 dead15=0 eaten15=204 lost15=34 damageBeforeBite=19 dead60=2 finished60=100 wins60=75 eaten60=288 lost60=366 kills60=17
+first=True policy=1 mode=4 level=41 seeds=201..300 bit15=42 damage15=10 dead15=0 eaten15=204 lost15=34 damageBeforeBite=17 dead60=1 finished60=100 wins60=80 eaten60=280 lost60=261 kills60=19
+first=True policy=2 mode=0 level=1 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2181 lost15=6 damageBeforeBite=0 dead60=1 finished60=100 wins60=99 eaten60=6354 lost60=148 kills60=202
+first=True policy=2 mode=1 level=21 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2181 lost15=6 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6392 lost60=126 kills60=194
+first=True policy=2 mode=1 level=41 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2184 lost15=6 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6370 lost60=72 kills60=190
+first=True policy=2 mode=2 level=21 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2175 lost15=3 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6383 lost60=79 kills60=184
+first=True policy=2 mode=2 level=41 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2143 lost15=3 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6408 lost60=74 kills60=185
+first=True policy=2 mode=3 level=21 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2181 lost15=6 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6445 lost60=143 kills60=192
+first=True policy=2 mode=3 level=41 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2181 lost15=6 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6392 lost60=126 kills60=194
+first=True policy=2 mode=4 level=21 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2181 lost15=6 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6445 lost60=143 kills60=192
+first=True policy=2 mode=4 level=41 seeds=201..300 bit15=100 damage15=1 dead15=0 eaten15=2181 lost15=6 damageBeforeBite=0 dead60=0 finished60=100 wins60=100 eaten60=6392 lost60=126 kills60=194
+first=True policy=3 mode=0 level=1 seeds=201..300 bit15=37 damage15=7 dead15=0 eaten15=154 lost15=15 damageBeforeBite=20 dead60=3 finished60=100 wins60=73 eaten60=241 lost60=303 kills60=17
+first=True policy=3 mode=1 level=21 seeds=201..300 bit15=37 damage15=5 dead15=0 eaten15=154 lost15=9 damageBeforeBite=16 dead60=2 finished60=100 wins60=73 eaten60=261 lost60=210 kills60=17
+first=True policy=3 mode=1 level=41 seeds=201..300 bit15=37 damage15=4 dead15=0 eaten15=154 lost15=8 damageBeforeBite=14 dead60=1 finished60=100 wins60=76 eaten60=267 lost60=108 kills60=19
+first=True policy=3 mode=2 level=21 seeds=201..300 bit15=37 damage15=2 dead15=0 eaten15=154 lost15=5 damageBeforeBite=9 dead60=2 finished60=100 wins60=75 eaten60=250 lost60=140 kills60=17
+first=True policy=3 mode=2 level=41 seeds=201..300 bit15=37 damage15=1 dead15=0 eaten15=154 lost15=3 damageBeforeBite=5 dead60=1 finished60=100 wins60=80 eaten60=277 lost60=71 kills60=18
+first=True policy=3 mode=3 level=21 seeds=201..300 bit15=37 damage15=5 dead15=0 eaten15=154 lost15=9 damageBeforeBite=16 dead60=4 finished60=100 wins60=77 eaten60=252 lost60=222 kills60=16
+first=True policy=3 mode=3 level=41 seeds=201..300 bit15=37 damage15=5 dead15=0 eaten15=154 lost15=9 damageBeforeBite=16 dead60=2 finished60=100 wins60=73 eaten60=261 lost60=210 kills60=17
+first=True policy=3 mode=4 level=21 seeds=201..300 bit15=37 damage15=5 dead15=0 eaten15=154 lost15=9 damageBeforeBite=16 dead60=4 finished60=100 wins60=77 eaten60=252 lost60=222 kills60=16
+first=True policy=3 mode=4 level=41 seeds=201..300 bit15=37 damage15=5 dead15=0 eaten15=154 lost15=9 damageBeforeBite=16 dead60=2 finished60=100 wins60=73 eaten60=261 lost60=210 kills60=17

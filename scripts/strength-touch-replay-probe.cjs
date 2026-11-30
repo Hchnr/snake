@@ -282,17 +282,32 @@ async function main() {
     expectedBest = Number(values[1]);
     console.log('PASS real normal match local best: ' + values[1] + ' segments');
   }
+  let expectedGrowth = 0;
+  if (process.env.SNAKE_STRENGTH_LOCAL_GROWTH === '1') {
+    const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_GROWTH_RESULT 21 \d+ /.test(e)), 'actual local growth settlement');
+    const values = line.match(/SNAKE_TOUCH_GROWTH_RESULT 21 (\d+) (.*)/);
+    expectedGrowth = values ? Number(values[1]) : 0;
+    if (!values || expectedGrowth < 1054 || expectedGrowth > 1089 || !values[2].includes('本机经验 +') || !values[2].includes('22级'))
+      throw Error('Actual match did not apply bounded local growth: ' + line);
+    console.log('PASS actual match settled local growth: ' + expectedGrowth);
+  }
   if (process.env.SNAKE_STRENGTH_CAPTURE_TIMER === '1') {
     const sounds = events.filter(e => e.includes('SNAKE_TOUCH_COUNTDOWN '));
     if (!sounds.length || sounds.length > 3) throw Error('Unexpected countdown cue count: ' + sounds.length);
     console.log('PASS actual countdown cue count: ' + sounds.length);
   }
   await delay(1000); await capture('result');
-  if (expectedBest > 0) {
+  if (expectedBest > 0 || expectedGrowth > 0) {
     const reloadStart = events.length;
     await call('Page.reload');
-    await waitFor(() => events.slice(reloadStart).some(e => e.includes('SNAKE_TOUCH_STORED_BEST ' + expectedBest)), 'local best after page reload', 50000);
-    console.log('PASS local best persisted across page reload: ' + expectedBest);
+    if (expectedBest > 0) {
+      await waitFor(() => events.slice(reloadStart).some(e => e.includes('SNAKE_TOUCH_STORED_BEST ' + expectedBest)), 'local best after page reload', 50000);
+      console.log('PASS local best persisted across page reload: ' + expectedBest);
+    }
+    if (expectedGrowth > 0) {
+      await waitFor(() => events.slice(reloadStart).some(e => e.includes('SNAKE_TOUCH_STORED_GROWTH ' + expectedGrowth)), 'local growth after page reload', 50000);
+      console.log('PASS local growth persisted across page reload: ' + expectedGrowth);
+    }
   }
   const line = events.find(e => e.includes('SNAKE_STRENGTH_E2E '));
   const match = line.match(/SNAKE_STRENGTH_E2E (?:MATCH|FAIL) -?\d+ [01] \d+ s1-[0-9a-f]{16} [A-Za-z0-9+/=]+/);
