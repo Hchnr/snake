@@ -18,6 +18,7 @@ the AI's chosen heading differs by 45 degrees or more.
     leave the original AI decisions in control after spawning.
 15: as 14, but the opponent behind the player initially faces sideways to
     avoid laying its body on the player's starting tail.
+16: as 15, with bounded full-body placement checks for remaining opponents.
 Use --current to compare the same candidates against default v16 rather than
 the original v13 baseline. Samples are fixed automated inputs, not estimates
 of player/device outcomes.
@@ -46,9 +47,9 @@ if not 1 <= args.seed_start <= 2147483647 - args.seeds: parser.error('seed-start
 try:
     variants = [int(v) for v in args.variants.split(',')]
 except ValueError:
-    parser.error('variants must be a comma-separated list of numbers 0..15')
-if not variants or any(v < 0 or v > 15 for v in variants): parser.error('variants must be 0..15')
-if any(v in (13, 14, 15) for v in variants) and not args.current: parser.error('variants 13, 14 and 15 require --current')
+    parser.error('variants must be a comma-separated list of numbers 0..16')
+if not variants or any(v < 0 or v > 16 for v in variants): parser.error('variants must be 0..16')
+if any(v in (13, 14, 15, 16) for v in variants) and not args.current: parser.error('variants 13 to 16 require --current')
 source = args.root.resolve() / 'unity/Assets/Snake/Core'
 if not (source / 'PveFixedWorld.cs').is_file(): parser.error('missing core sources')
 program = r'''using SnakeClub.Core;
@@ -60,11 +61,12 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
     PveFixedWorld.EvalEncounterVariant=variant; PveFixedWorld.EvalAvoidChanges=0; PveFixedWorld.EvalHoldSteps=0;
     PveFixedWorld.EvalLargeOverrides=0; PveFixedWorld.EvalBoostOverrides=0; PveFixedWorld.EvalHoldNearBody=0; PveFixedWorld.EvalHoldNearEdge=0;
     PveFixedWorld.EvalMultiPlaced=0; PveFixedWorld.EvalMultiRejected=0;
+    PveFixedWorld.EvalSafeRetries=0; PveFixedWorld.EvalSafeFailures=0;
     int expiryReached=0, expiryFinished=0, expiryPlayable=0, finishedBeforeExpiry=0, expiryKill=0, expiryHeadLoss=0, expiryPlayerDead=0;
     int targetDead=0,targetGold=0,target3=0,target6=0,target10=0,target20=0;
     int near3=0,near6=0,near10=0,near20=0,noGold=0;
     int bite15=0, damage15=0, damageFirst=0, dead15=0, bite60=0, dead60=0, kills15=0,kills60=0;
-    int initialHeadBodyMatches=0, initialHeadHeadMatches=0;
+    int initialHeadBodyMatches=0, initialHeadHeadMatches=0, initialBodyOverlapMatches=0;
     long eaten15=0,lost15=0,eaten60=0,lost60=0;
     int shieldEnd=first?80:60;
     for (int seed=seedStart; seed<seedStart+n; seed++)
@@ -76,7 +78,7 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
             localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13);
         if (w.RulesVersion != (variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
             throw new InvalidOperationException("Unexpected baseline configuration");
-        bool headBody=false, headHead=false;
+        bool headBody=false, headHead=false, bodyOverlap=false;
         foreach (var attacker in w.Fighters)
         foreach (var defender in w.Fighters)
         {
@@ -88,8 +90,14 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
                 var p=defender.motion.Segments[segment]; dx=(long)attacker.motion.X-p.x; dy=(long)attacker.motion.Y-p.y;
                 if (dx*dx+dy*dy < 1116L*1116L) { headBody=true; break; }
             }
+            foreach (var left in attacker.motion.Segments)
+            foreach (var right in defender.motion.Segments)
+            {
+                dx=(long)left.x-right.x; dy=(long)left.y-right.y;
+                if (dx*dx+dy*dy < 2000L*2000L) bodyOverlap=true;
+            }
         }
-        if (headBody) initialHeadBodyMatches++; if (headHead) initialHeadHeadMatches++;
+        if (headBody) initialHeadBodyMatches++; if (headHead) initialHeadHeadMatches++; if (bodyOverlap) initialBodyOverlapMatches++;
         byte heading=policy>=4?(byte)((policy-4)*64):(byte)0; int firstB=-1,firstD=-1; bool got15=false, observed=false;
         while (!w.Finished && w.Tick<1200)
         {
@@ -174,7 +182,7 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
         $"targetGold={targetGold} targetGoldWithin3/6/10/20={target3}/{target6}/{target10}/{target20} " +
         $"anyGold3/6/10/20={near3}/{near6}/{near10}/{near20} noGold={noGold} " +
         $"bite15={bite15} damage15={damage15} damageFirst={damageFirst} dead15={dead15} kills15={kills15} " +
-        $"eaten15={eaten15} lost15={lost15} bite60={bite60} dead60={dead60} kills60={kills60} eaten60={eaten60} lost60={lost60} holdSteps={PveFixedWorld.EvalHoldSteps} avoidChanges={PveFixedWorld.EvalAvoidChanges} largeOverrides={PveFixedWorld.EvalLargeOverrides} boostOverrides={PveFixedWorld.EvalBoostOverrides} holdNearBody={PveFixedWorld.EvalHoldNearBody} holdNearEdge={PveFixedWorld.EvalHoldNearEdge} multiPlaced={PveFixedWorld.EvalMultiPlaced} multiRejected={PveFixedWorld.EvalMultiRejected} initialHeadBodyMatches={initialHeadBodyMatches} initialHeadHeadMatches={initialHeadHeadMatches}");
+        $"eaten15={eaten15} lost15={lost15} bite60={bite60} dead60={dead60} kills60={kills60} eaten60={eaten60} lost60={lost60} holdSteps={PveFixedWorld.EvalHoldSteps} avoidChanges={PveFixedWorld.EvalAvoidChanges} largeOverrides={PveFixedWorld.EvalLargeOverrides} boostOverrides={PveFixedWorld.EvalBoostOverrides} holdNearBody={PveFixedWorld.EvalHoldNearBody} holdNearEdge={PveFixedWorld.EvalHoldNearEdge} multiPlaced={PveFixedWorld.EvalMultiPlaced} multiRejected={PveFixedWorld.EvalMultiRejected} safeRetries={PveFixedWorld.EvalSafeRetries} safeFailures={PveFixedWorld.EvalSafeFailures} initialHeadBodyMatches={initialHeadBodyMatches} initialHeadHeadMatches={initialHeadHeadMatches} initialBodyOverlapMatches={initialBodyOverlapMatches}");
 }
 '''
 
@@ -193,7 +201,7 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
     core=folder/'Core/PveFixedWorld.cs'
     code=core.read_text()
     code=once(code,'private readonly int[] botTimer = new int[8];',
-        'public static int EvalEncounterVariant, EvalAvoidChanges, EvalHoldSteps, EvalLargeOverrides, EvalBoostOverrides, EvalHoldNearBody, EvalHoldNearEdge, EvalMultiPlaced, EvalMultiRejected;\n        private byte evalEncounterHeading;\n        private readonly int[] botTimer = new int[8];')
+        'public static int EvalEncounterVariant, EvalAvoidChanges, EvalHoldSteps, EvalLargeOverrides, EvalBoostOverrides, EvalHoldNearBody, EvalHoldNearEdge, EvalMultiPlaced, EvalMultiRejected, EvalSafeRetries, EvalSafeFailures;\n        private byte evalEncounterHeading;\n        private readonly int[] botTimer = new int[8];')
     code=once(code,'botDirection[i] = (byte)heading;',
         'botDirection[i] = (byte)heading;\n                if (i == 1) evalEncounterHeading = (byte)heading;')
     code=once(code,'heading = LocalOpportunitySpawn && !firstRun ? 0 : HeadingAwayFromPlayer(head);',
@@ -203,10 +211,10 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
                             : unchecked((byte)((angle % 65) - 32)); // seeded arc around the initial direction''',
         'angle = unchecked((byte)((EvalEncounterVariant == 13 ? LocalOpportunitySpawn && maxTicks > 60 * TickRate : EvalEncounterVariant >= 3 && EvalEncounterVariant <= 12 && EvalEncounterVariant != 8 && !((EvalEncounterVariant >= 9) && maxTicks == 60 * TickRate)) ? (angle % 17) - 8 : (angle % 65) - 32));')
     code=once(code,'radius += 5000;','radius += EvalEncounterVariant == 2 ? 1000 : 5000;')
-    code=once(code, '                fighters[i] = new PveFixedFighter(i == 0 ? "you" : "bot-" + i,', '''                if ((EvalEncounterVariant == 14 || EvalEncounterVariant == 15) && i >= 1 && i <= 4)
+    code=once(code, '                fighters[i] = new PveFixedFighter(i == 0 ? "you" : "bot-" + i,', '''                if ((EvalEncounterVariant == 14 || EvalEncounterVariant == 15 || EvalEncounterVariant == 16) && i >= 1 && i <= 4)
                 {
                     byte axis = (byte)((i - 1) * 64);
-                    byte initialHeading = EvalEncounterVariant == 15 && axis == 128 ? (byte)64 : axis;
+                    byte initialHeading = EvalEncounterVariant >= 15 && axis == 128 ? (byte)64 : axis;
                     int x = fighters[0].motion.X + PveFixedMotion.DirectionX(axis) * 19000 / 10000;
                     int y = fighters[0].motion.Y + PveFixedMotion.DirectionY(axis) * 19000 / 10000;
                     var probe = new PveFixedMotion(x, y, initialHeading * 256, DailyMatch.CaptureStartingLength);
@@ -224,6 +232,33 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
                     }
                     if (clear) { head = new CapturePoint(x, y); heading = initialHeading; EvalMultiPlaced++; }
                     else EvalMultiRejected++;
+                }
+                if (EvalEncounterVariant == 16 && i >= 5)
+                {
+                    var originalHead = head; int originalHeading = heading; bool accepted = false;
+                    for (int attempt = 0; attempt < 32; attempt++)
+                    {
+                        if (attempt > 0)
+                        {
+                            head = new CapturePoint(Next(72001) - 36000, Next(72001) - 36000);
+                            heading = Next(256); EvalSafeRetries++;
+                        }
+                        var probe = new PveFixedMotion(head.x, head.y, heading * 256, DailyMatch.CaptureStartingLength);
+                        bool clear = true;
+                        foreach (var segment in probe.Segments)
+                        {
+                            if (Math.Abs(segment.x) > PveFixedMotion.Edge - 1000 || Math.Abs(segment.y) > PveFixedMotion.Edge - 1000) clear = false;
+                            for (int other = 0; clear && other < i; other++)
+                                foreach (var part in fighters[other].motion.Segments)
+                                {
+                                    long dx = (long)segment.x - part.x, dy = (long)segment.y - part.y;
+                                    if (dx * dx + dy * dy < 2000L * 2000L) { clear = false; break; }
+                                }
+                            if (!clear) break;
+                        }
+                        if (clear) { accepted = true; break; }
+                    }
+                    if (!accepted) { head = originalHead; heading = originalHeading; EvalSafeFailures++; }
                 }
                 fighters[i] = new PveFixedFighter(i == 0 ? "you" : "bot-" + i,''')
     before='''fighter.motion.Step(i == 0 ? heading : BotHeading(i), i == 0 ? boost : botBoost[i],
