@@ -17,6 +17,8 @@ the AI's chosen heading differs by 45 degrees or more.
 Use --current to compare the same candidates against default v16 rather than
 the original v13 baseline. Samples are fixed automated inputs, not estimates
 of player/device outcomes.
+With --directions, hold each of four world-space cardinal headings for the
+whole round; these are not adaptive player behaviour or screen gestures.
 The original AI still runs while held; its steering and boost can be suppressed,
 so this intervention is not a faithful normal-threat-avoidance implementation.
 """
@@ -33,6 +35,7 @@ parser.add_argument('--seeds', type=int, default=200)
 parser.add_argument('--seed-start', type=int, default=1, help='first seed in the consecutive sample')
 parser.add_argument('--variants', default='0,1,2,3,4,5')
 parser.add_argument('--current', action='store_true', help='use default v16 opening and recovery rules')
+parser.add_argument('--directions', action='store_true', help='compare four held drag directions instead of the default policies')
 args = parser.parse_args()
 if not 1 <= args.seeds <= 10000: parser.error('seeds must be 1..10000')
 if not 1 <= args.seed_start <= 2147483647 - args.seeds: parser.error('seed-start is out of range')
@@ -45,10 +48,10 @@ if 13 in variants and not args.current: parser.error('variant 13 requires --curr
 source = args.root.resolve() / 'unity/Assets/Snake/Core'
 if not (source / 'PveFixedWorld.cs').is_file(): parser.error('missing core sources')
 program = r'''using SnakeClub.Core;
-int n = int.Parse(args[0]); bool current = args[2] == "1"; int seedStart = int.Parse(args[3]);
+int n = int.Parse(args[0]); bool current = args[2] == "1"; int seedStart = int.Parse(args[3]); bool directions = args[4] == "1";
 foreach (int variant in args[1].Split(',').Select(int.Parse))
 foreach (bool first in new[]{false,true})
-for (int policy=0; policy<4; policy++)
+for (int policy=directions?4:0; policy<(directions?8:4); policy++)
 {
     PveFixedWorld.EvalEncounterVariant=variant; PveFixedWorld.EvalAvoidChanges=0; PveFixedWorld.EvalHoldSteps=0;
     PveFixedWorld.EvalLargeOverrides=0; PveFixedWorld.EvalBoostOverrides=0; PveFixedWorld.EvalHoldNearBody=0; PveFixedWorld.EvalHoldNearEdge=0;
@@ -67,7 +70,7 @@ for (int policy=0; policy<4; policy++)
             localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13);
         if (w.RulesVersion != (variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
             throw new InvalidOperationException("Unexpected baseline configuration");
-        byte heading=0; int firstB=-1,firstD=-1; bool got15=false, observed=false;
+        byte heading=policy>=4?(byte)((policy-4)*64):(byte)0; int firstB=-1,firstD=-1; bool got15=false, observed=false;
         while (!w.Finished && w.Tick<1200)
         {
             if (w.Tick%8==0 && (policy==1 || policy==2))
@@ -253,6 +256,6 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
     core.write_text(code)
     (folder/'Program.cs').write_text(program)
     (folder/'Eval.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include="Program.cs"/><Compile Include="Core/*.cs"/></ItemGroup></Project>')
-    print(f'core_sha256={fingerprint.hexdigest()} seeds={args.seed_start}..{args.seed_start + args.seeds - 1} variants={args.variants} baseline={16 if args.current else 13}', flush=True)
+    print(f'core_sha256={fingerprint.hexdigest()} seeds={args.seed_start}..{args.seed_start + args.seeds - 1} variants={args.variants} baseline={16 if args.current else 13} directions={args.directions}', flush=True)
     print('Isolated deterministic samples only; no human or mobile inference.',flush=True)
-    raise SystemExit(subprocess.run(['dotnet','run','--project',str(folder/'Eval.csproj'),'-c','Release','--',str(args.seeds),','.join(map(str,variants)), '1' if args.current else '0',str(args.seed_start)],check=False).returncode)
+    raise SystemExit(subprocess.run(['dotnet','run','--project',str(folder/'Eval.csproj'),'-c','Release','--',str(args.seeds),','.join(map(str,variants)), '1' if args.current else '0',str(args.seed_start), '1' if args.directions else '0'],check=False).returncode)
