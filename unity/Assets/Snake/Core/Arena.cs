@@ -1224,9 +1224,15 @@ namespace SnakeClub.Core
     // affects scores, rewards, collisions or replay verification.
     public static class CaptureNotice
     {
-        public static string Text(ArenaState state, string playerId, bool opponentVisible, bool strengthPreview = false)
+        public static string Text(ArenaState state, string playerId, bool opponentVisible, bool strengthPreview = false, int ownStrengthLoopTicks = 0)
         {
-            if (state == null || state.phase != "running" || state.captureTick < 0 ||
+            if (state == null || state.phase != "running") return "";
+            // Another fighter's later closure can replace the shared capture
+            // event. Preserve the player's notice from the real active buff.
+            if (strengthPreview && !string.IsNullOrEmpty(playerId) && ownStrengthLoopTicks > 4 * PveFixedWorld.TickRate - 12 &&
+                ownStrengthLoopTicks <= 4 * PveFixedWorld.TickRate)
+                return "围住对手 · 攻防提升！";
+            if (state.captureTick < 0 ||
                 state.tick < state.captureTick || state.tick - state.captureTick >= 12 || string.IsNullOrEmpty(state.captureOwner)) return "";
             if (state.captureOwner == playerId)
                 return strengthPreview ? "围住对手 · 攻防提升！" : state.captureCount > 0 ? "收圈捕获 " + state.captureCount + " 个对手！" : "轨迹闭合！";

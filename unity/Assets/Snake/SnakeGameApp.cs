@@ -910,7 +910,8 @@ namespace SnakeClub
                 Vector2 projected = ToVirtual(point);
                 captureVisible = point.z > 0 && projected.x >= 0 && projected.x <= 1080 && projected.y >= 0 && projected.y <= 1920;
             }
-            string captureText = CaptureNotice.Text(state, playerId, captureVisible, fixedPve != null && fixedPve.StrengthPreview);
+            string captureText = CaptureNotice.Text(state, playerId, captureVisible, fixedPve != null && fixedPve.StrengthPreview,
+                fixedPve != null ? fixedPve.StrengthLoopTicks(playerId) : 0);
             string protectionText = strengthProtectionNotice.Text(fixedPve, state, playerId, SimulationSuspended);
             if (!SimulationSuspended && WaitingForInitialControl)
                 protectionText = "拖动任意位置开始 · 保护计时未启动\n全屏拖动转向 · 双指加速";
@@ -1662,7 +1663,7 @@ namespace SnakeClub
         private bool StrengthIntroVisible() => firstRun && tutorialHints && fixedPve != null && fixedPve.StrengthPreview && state != null &&
             state.phase == "running" && state.tick < 260 && !paused &&
             string.IsNullOrEmpty(StrengthContactNotice.Text(fixedPve, state.tick, out _)) &&
-            string.IsNullOrEmpty(CaptureNotice.Text(state, playerId, false));
+            string.IsNullOrEmpty(CaptureNotice.Text(state, playerId, false, true, fixedPve.StrengthLoopTicks(playerId)));
 
         internal static string ProtectionNameplateSuffix(bool strength, bool own, bool escaping)
             => strength ? (own && escaping ? " 脱困" : " 保护") : " · 保护";

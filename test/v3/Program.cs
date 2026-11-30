@@ -1651,7 +1651,12 @@ static void CaptureNoticeCases()
     world.captureCount = 2;
     Check(CaptureNotice.Text(world, "you", false).Contains("2"), "own capture count missing");
     world.captureOwner = "bot";
+    Check(CaptureNotice.Text(world, "", true).StartsWith("AI"), "opponent notice requires a player id");
     Check(CaptureNotice.Text(world, "you", true).StartsWith("AI") && CaptureNotice.Text(world, "you", false) == "", "bot ownership or visibility incorrect");
+    Check(CaptureNotice.Text(world, "you", false, true, 79) == "围住对手 · 攻防提升！", "later opponent loop hid the player's fresh strength bonus");
+    Check(CaptureNotice.Text(world, "you", false, true, 69) == "围住对手 · 攻防提升！" &&
+        CaptureNotice.Text(world, "you", false, true, 68) == "", "player strength loop notice duration was incorrect");
+    Check(CaptureNotice.Text(world, "you", false, false, 79) == "", "strength loop bonus leaked into legacy notices");
     bot.bot = false; Check(CaptureNotice.Text(world, "you", true).StartsWith("玩家"), "human capture attributed to AI");
     world.captureCount = 0; Check(CaptureNotice.Text(world, "you", true) == "", "empty opponent loop announced a capture");
     world.captureCount = 1; world.captureOwner = "missing"; Check(CaptureNotice.Text(world, "you", true) == "", "unknown owner announced");
@@ -3707,6 +3712,10 @@ static void StrengthLoopCases()
     Check(match.Fighters[1].alive && match.StrengthLoopTicks("you") == 80 && match.TryGetStrength("you", out var powered, out _) &&
         powered.effectFactor == 1100 && match.RenderState().capturePolygon.Count > 2 && match.RenderState().captureCount == 0,
         "real closure did not grant visible operation strength without elimination");
+    var overwrittenNotice = match.RenderState();
+    overwrittenNotice.captureOwner = "bot-1"; overwrittenNotice.captureTick = overwrittenNotice.tick; overwrittenNotice.captureCount = 0;
+    Check(CaptureNotice.Text(overwrittenNotice, "you", false, true, match.StrengthLoopTicks("you")) == "围住对手 · 攻防提升！",
+        "a later opponent event suppressed a real player loop bonus");
     var energyTicks = (int[])typeof(PveFixedWorld).GetField("strengthBuffTicks", flags).GetValue(match);
     energyTicks[0] = 120;
     Check(match.TryGetStrength("you", out var combined, out _) && combined.effectFactor == 1232,
