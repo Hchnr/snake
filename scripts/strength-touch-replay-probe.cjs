@@ -22,7 +22,7 @@ const chrome = spawn(process.argv[2], [
   '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'
 ], { stdio: 'ignore' });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-let ws, cdp, events = [], failure, multiFruitCapture, firstBiteCapture, headThreatCapture, recentHeadCapture;
+let ws, cdp, events = [], failure, multiFruitCapture, firstBiteCapture, headThreatCapture, recentHeadCapture, suppressedHeadCapture;
 chrome.on('error', error => { failure = 'Chrome failed to start: ' + error.message; if (cdp) cdp.fail(Error(failure)); });
 function stopChrome() {
   if (chrome.exitCode !== null || chrome.signalCode !== null) return;
@@ -103,6 +103,8 @@ async function main() {
         headThreatCapture = (async () => { await delay(40); await capture('actual-head-threat'); })();
       if (process.env.SNAKE_STRENGTH_CAPTURE_RECENT_HEAD === '1' && text.includes('SNAKE_TOUCH_RECENT_HEAD ') && !recentHeadCapture)
         recentHeadCapture = (async () => { await delay(40); await capture('recent-head-threat'); })();
+      if (process.env.SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD === '1' && text.includes('SNAKE_TOUCH_SUPPRESSED_HEAD ') && !suppressedHeadCapture)
+        suppressedHeadCapture = (async () => { await delay(40); await capture('suppressed-recent-head-threat'); })();
     }
   };
   await call('Page.enable'); await call('Runtime.enable');
@@ -223,7 +225,7 @@ async function main() {
     console.log('PASS actual timer display: ' + timer);
   }
   await waitFor(() => hasSince(0, 'SNAKE_STRENGTH_E2E '), 'complete actual-touch match and local replay', matchTimeoutSeconds * 1000);
-  let headThreatMissing = false, recentHeadMissing = false;
+  let headThreatMissing = false, recentHeadMissing = false, suppressedHeadMissing = false;
   if (process.env.SNAKE_STRENGTH_CAPTURE_HEAD_THREAT === '1') {
     const headThreat = events.find(e => /SNAKE_TOUCH_REAL_HEAD_THREAT \d+ \S+/.test(e));
     if (!headThreat || !headThreatCapture) {
@@ -242,6 +244,16 @@ async function main() {
     } else {
       await recentHeadCapture;
       console.log('PASS recent head threat: ' + recentHead);
+    }
+  }
+  if (process.env.SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD === '1') {
+    const suppressedHead = events.find(e => /SNAKE_TOUCH_SUPPRESSED_HEAD \d+ .*?(?:recovery|contact|body)=True/.test(e));
+    if (!suppressedHead || !suppressedHeadCapture) {
+      suppressedHeadMissing = true;
+      console.log('SUPPRESSED_HEAD_NOT_OBSERVED');
+    } else {
+      await suppressedHeadCapture;
+      console.log('PASS suppressed recent head threat: ' + suppressedHead);
     }
   }
   if (process.env.SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY === '1') {
@@ -286,7 +298,7 @@ async function main() {
   const match = line.match(/SNAKE_STRENGTH_E2E (?:MATCH|FAIL) -?\d+ [01] \d+ s1-[0-9a-f]{16} [A-Za-z0-9+/=]+/);
   if (!match) throw Error('Malformed strength replay result');
   console.log(match[0]);
-  if (recoveryMissing || headThreatMissing || recentHeadMissing) process.exitCode = 1;
+  if (recoveryMissing || headThreatMissing || recentHeadMissing || suppressedHeadMissing) process.exitCode = 1;
 }
 main().then(() => { ws.close(); stopChrome(); }).catch(async error => {
   console.error(error.message); process.exitCode = 1;

@@ -724,6 +724,9 @@ namespace SnakeClub
         internal static bool FirstBiteCoachVisible(bool protection, bool recovery, string contact, string capture, string target)
             => !protection && !recovery && string.IsNullOrEmpty(contact) && string.IsNullOrEmpty(capture) && !string.IsNullOrEmpty(target);
 
+        internal static bool ShowRecentHeadWarning(bool recent, bool protection, bool recovery, bool contact, bool capture, bool bodyWarning)
+            => recent && !protection && !recovery && !contact && !capture && !bodyWarning;
+
         internal static bool TryHeadThreatScreenDirection(Vector3 player, Vector3 threat, out Vector2 direction)
         {
             direction = default;
@@ -1074,9 +1077,12 @@ namespace SnakeClub
             }
             bool strengthHeadWarning = !paused && fixedPve != null && fixedPve.StrengthPreview && state != null && !string.IsNullOrEmpty(state.strengthHeadThreat);
             if (!ReferenceEquals(recentHeadThreatWorld, state)) { recentHeadThreatWorld = state; recentHeadThreat.Reset(); }
-            bool recentHeadWarning = recentHeadThreat.Observe(state != null ? state.tick : -1, strengthHeadWarning,
+            bool recentHeadEvent = recentHeadThreat.Observe(state != null ? state.tick : -1, strengthHeadWarning,
                 !SimulationSuspended && fixedPve != null && fixedPve.StrengthPreview && state != null &&
                 state.phase == "running" && me != null && me.alive);
+            bool strengthBodyWarning = !paused && fixedPve != null && fixedPve.StrengthPreview && me != null && me.strengthThreatSegments.Contains(true);
+            bool recentHeadWarning = ShowRecentHeadWarning(recentHeadEvent, showProtection, showRecovery, showContactNotice,
+                !string.IsNullOrEmpty(captureText), strengthBodyWarning);
             if (strengthHeadWarning)
             {
                 Panel(new Rect(250, 1635, 580, 74), new Color(.12f, .075f, .04f, .90f));
@@ -1098,7 +1104,6 @@ namespace SnakeClub
                 Label(new Rect(270, 1640, 540, 64), "附近有危险 · 留意方向标记", 23, new Color(1f, .89f, .65f), TextAnchor.MiddleCenter, true);
             else if (!paused && !(fixedPve != null && fixedPve.StrengthPreview) && DangerProbe.FindBeforeProtectionEnds(state, playerId, out _))
                 Label(new Rect(230, 1640, 620, 64), "附近有对手 · 保护即将结束", 23, new Color(1f, .89f, .65f), TextAnchor.MiddleCenter, true);
-            bool strengthBodyWarning = !paused && fixedPve != null && fixedPve.StrengthPreview && me != null && me.strengthThreatSegments.Contains(true);
             UpdateBodyThreatEdge(state);
             if (strengthBodyWarning)
             {

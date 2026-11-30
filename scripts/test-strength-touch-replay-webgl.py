@@ -18,6 +18,8 @@ Add SNAKE_STRENGTH_FREEZE_HEAD_THREAT=1 to freeze the simulation briefly only
 after that real event, so a screenshot can inspect the triggered frame.
 Add SNAKE_STRENGTH_CAPTURE_RECENT_HEAD=1 to capture the past-tense cue after
 the actual threat ends, without freezing the match.
+Alternatively set SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD=1 to inspect when
+actual combat or recovery feedback takes priority over the recent cue.
 Set SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY=1 to require that real damage
 and recovery guidance are shown together at least once in the match.
 This does not replace device, Douyin or multitouch hardware validation.
@@ -68,6 +70,10 @@ if os.environ.get('SNAKE_STRENGTH_FREEZE_HEAD_THREAT') == '1' and os.environ.get
     sys.exit('SNAKE_STRENGTH_FREEZE_HEAD_THREAT requires head-threat capture.')
 if os.environ.get('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD') == '1' and os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') != '1':
     sys.exit('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD requires head-threat capture.')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1' and os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') != '1':
+    sys.exit('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD requires head-threat capture.')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1' and os.environ.get('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD') == '1':
+    sys.exit('Choose either displayed or suppressed recent-head capture.')
 # The default recovery scenario holds the simulation at tick 9 until the
 # actual touch arrives. Custom seeds and visual capture scenarios stay natural.
 pin_opening = (require_recovery == '1' and opening_left == '0' and
@@ -111,6 +117,8 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         fields = '        private bool diagnosticHeadThreatLogged;\n'
         if os.environ.get('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD') == '1':
             fields += '        private bool diagnosticRecentHeadLogged;\n'
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1':
+            fields += '        private bool diagnosticSuppressedHeadLogged;\n'
         if freeze_head_threat:
             fields += '        private float diagnosticHeadThreatFreezeUntil;\n'
         code = inject_once(code, before, fields + before)
@@ -136,6 +144,13 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         if os.environ.get('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD') == '1':
             after = after.replace(before, '''            if (recentHeadWarning && !diagnosticRecentHeadLogged && Event.current.type == EventType.Repaint)
             { diagnosticRecentHeadLogged = true; Debug.Log("SNAKE_TOUCH_RECENT_HEAD " + state.tick); }
+''' + before)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1':
+            after = after.replace(before, '''            if (recentHeadEvent && !recentHeadWarning && !diagnosticSuppressedHeadLogged && Event.current.type == EventType.Repaint)
+            {
+                diagnosticSuppressedHeadLogged = true;
+                Debug.Log("SNAKE_TOUCH_SUPPRESSED_HEAD " + state.tick + " recovery=" + showRecovery + " contact=" + showContactNotice + " body=" + strengthBodyWarning);
+            }
 ''' + before)
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1':
@@ -395,7 +410,9 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             line.startswith('SNAKE_STRENGTH_E2E ') for line in result.stdout.splitlines())
         recent_head_missing = result.returncode != 0 and 'RECENT_HEAD_NOT_OBSERVED' in result.stdout.splitlines() and any(
             line.startswith('SNAKE_STRENGTH_E2E ') for line in result.stdout.splitlines())
-        if result.returncode and not (recovery_missing or head_threat_missing or recent_head_missing):
+        suppressed_head_missing = result.returncode != 0 and 'SUPPRESSED_HEAD_NOT_OBSERVED' in result.stdout.splitlines() and any(
+            line.startswith('SNAKE_STRENGTH_E2E ') for line in result.stdout.splitlines())
+        if result.returncode and not (recovery_missing or head_threat_missing or recent_head_missing or suppressed_head_missing):
             sys.exit('Touch replay diagnostic failed:\n' + result.stdout[-2000:] + result.stderr[-4000:])
         if not legacy_opening_fixture:
             gate_pass = 'PASS first-input gate preserved the opening until a real drag'
@@ -471,6 +488,14 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 print(recent_evidence, flush=True)
             else:
                 print('FAIL: no past-tense head-threat cue was observed in this match.', flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1':
+            suppressed_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS suppressed recent head threat:')), '')
+            if not suppressed_evidence and not suppressed_head_missing:
+                sys.exit('Missing evidence of prioritized combat or recovery guidance.')
+            if suppressed_evidence:
+                print(suppressed_evidence, flush=True)
+            else:
+                print('FAIL: no suppressed recent-head cue was observed in this match.', flush=True)
         if os.environ.get('SNAKE_STRENGTH_CAPTURE_FADE') == '1':
             fade_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual opening defense fade notice')), '')
             if not fade_evidence:
@@ -508,7 +533,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         if terminal.get('ticks') != int(ticks) or terminal.get('hash') != expected:
             sys.exit('MISMATCH: actual input recording differs between WebGL and .NET.')
         print('MATCH: one complete actual-touch match, ' + ticks + ' ticks, steering and boost; no rewards. Real devices remain unverified.')
-        if recovery_missing or head_threat_missing or recent_head_missing:
+        if recovery_missing or head_threat_missing or recent_head_missing or suppressed_head_missing:
             sys.exit('Touch replay diagnostic failed: required cue was not observed; replay comparison passed.')
     finally:
         server.shutdown(); server.server_close(); thread.join(timeout=5)

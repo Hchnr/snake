@@ -1203,6 +1203,14 @@ namespace SnakeClub.Tests.Editor
                 !Coach(true, false, "", "", "bot-1") && !Coach(false, true, "", "", "bot-1") &&
                 !Coach(false, false, "受伤", "", "bot-1") && !Coach(false, false, "", "围猎", "bot-1"),
                 "first-bite coaching ignored target or higher-priority feedback");
+            var recentChoice = typeof(SnakeGameApp).GetMethod("ShowRecentHeadWarning", flags);
+            Require(recentChoice != null, "recent head-threat presentation choice missing");
+            bool Recent(bool recent, bool protection, bool recovery, bool contact, bool capture, bool body) =>
+                (bool)recentChoice.Invoke(null, new object[] { recent, protection, recovery, contact, capture, body });
+            Require(Recent(true, false, false, false, false, false) && !Recent(false, false, false, false, false, false) &&
+                !Recent(true, true, false, false, false, false) && !Recent(true, false, true, false, false, false) &&
+                !Recent(true, false, false, true, false, false) && !Recent(true, false, false, false, true, false) &&
+                !Recent(true, false, false, false, false, true), "past head warning competed with urgent guidance");
             var headDirection = typeof(SnakeGameApp).GetMethod("TryHeadThreatScreenDirection", flags);
             Require(headDirection != null, "head-threat screen direction helper missing");
             bool Direction(Vector3 from, Vector3 to, out Vector2 value)
