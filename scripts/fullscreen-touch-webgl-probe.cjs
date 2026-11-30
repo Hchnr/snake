@@ -132,6 +132,14 @@ async function main() {
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 0'), 'restore default view');
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (process.env.SNAKE_TOUCH_FIRST_BITE_SCREENSHOT) {
+    const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_FIRST_BITE ')), 'eligible nearby weak-body guide');
+    await delay(150);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_FIRST_BITE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS eligible weak-body guide in controlled scene: ' + line);
+    return;
+  }
   if (process.env.SNAKE_TOUCH_FRUIT_SCREENSHOT) {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);

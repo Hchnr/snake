@@ -495,6 +495,8 @@ namespace SnakeClub
             arenaRenderer.LegacyDangerWarning = fixedPve == null || !fixedPve.StrengthPreview;
             arenaRenderer.StrengthBodyVisual = fixedPve != null && fixedPve.StrengthPreview;
             arenaRenderer.OpeningBoostVisual = fixedPve != null && fixedPve.OpeningBoostRemaining > 0;
+            arenaRenderer.GuideFirstBite = inGame && !SimulationSuspended && tutorialHints && activeRun == null &&
+                fixedPve != null && fixedPve.LocalOpeningFruit && fixedPve.PlayerSegmentsEaten == 0;
             arenaRenderer.BiteStreakAttackTick = fixedPve != null && fixedPve.LocalOpeningFruit && activeRun == null && state != null &&
                 biteStreak.VisibleCount(state.tick, fixedPve.LastPlayerAttackTick) > 0 ? fixedPve.LastPlayerAttackTick : -1;
             arenaRenderer.ViewPreference = viewPreference;

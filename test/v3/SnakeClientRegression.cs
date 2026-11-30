@@ -83,6 +83,7 @@ namespace SnakeClub.Tests.Editor
                 TestReferenceLayers();
                 TestStrengthPickupWarningVisual();
                 TestStrengthLevelVisual();
+                TestFirstBiteGuidanceVisual();
                 var client = owner.AddComponent<GameApiClient>();
                 var apply = typeof(GameApiClient).GetMethod("Apply", BindingFlags.Instance | BindingFlags.NonPublic);
                 if (apply == null) throw new Exception("Client response handler not found.");
@@ -2381,6 +2382,53 @@ namespace SnakeClub.Tests.Editor
                 aiMatch.Step(0, false); renderer.Draw(aiMatch.RenderState(), "you");
                 Require(aiMatch.LastPlayerFruitTick == -1 && !fruitRing.enabled, "AI fruit pickup produced player feedback");
                 Debug.Log("PASS Unity level and fruit effects follow real events and suspension");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestFirstBiteGuidanceVisual()
+        {
+            var root = new GameObject("Nearby first bite guidance regression");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true; renderer.GuideFirstBite = true; renderer.ReducedEffects = true;
+                var world = new PveFixedWorld(7, false, null, true, localAdvantage: true, localOpeningFood: true,
+                    localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
+                    localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
+                    localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true);
+                var fighters = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(world);
+                fighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+                fighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(5000, 0, 0, 16));
+                for (int i = 2; i < fighters.Length; i++) fighters[i].alive = false;
+                var state = world.RenderState(); renderer.Draw(state, "you");
+                var ring = (LineRenderer)typeof(ArenaRenderer).GetField("firstBiteRing", flags).GetValue(renderer);
+                Require(ring.enabled, "nearby actual weak body was not highlighted");
+                Vector3 center = (ring.GetPosition(0) + ring.GetPosition(ring.positionCount / 2)) * .5f;
+                var target = state.snakes[1];
+                var marks = (System.Collections.Generic.List<bool>)typeof(SnakeState).GetField("strengthWeakSegments", flags).GetValue(target);
+                bool marked = false; float closest = 100f;
+                for (int i = 1; i < target.segments.Count && i < marks.Count; i++)
+                {
+                    if (!marks[i]) continue;
+                    var point = target.segments[i]; float distance = point.x * point.x + point.y * point.y;
+                    if (distance >= 4f) closest = Mathf.Min(closest, distance);
+                    if (Mathf.Abs(point.x - center.x) < .01f && Mathf.Abs(point.y - center.z) < .01f) marked = true;
+                }
+                Require(marked && Mathf.Abs(center.x * center.x + center.z * center.z - closest) < .01f,
+                    "guidance did not follow the nearest currently eligible body segment");
+                fighters[1].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
+                Require(!ring.enabled, "guidance highlighted a protected opponent");
+                fighters[1].shieldTicks = 0; fighters[0].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
+                Require(!ring.enabled, "guidance appeared while the player was protected");
+                fighters[0].shieldTicks = 0; state = world.RenderState();
+                typeof(ArenaState).GetField("strengthHeadThreat", flags).SetValue(state, "bot-1"); renderer.Draw(state, "you");
+                Require(!ring.enabled, "first-bite guidance competed with a nearby lethal head warning");
+                state = world.RenderState(); renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                Require(!ring.enabled, "disabled guidance remained visible");
+                Debug.Log("PASS Unity first-bite guide follows eligible nearby body and respects protection");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

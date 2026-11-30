@@ -5,7 +5,9 @@
 2: spawn bot-1 four units closer; 3: narrow arc + same heading through player
 protection; 4: as 3 but release ten ticks early; 5: as 4 but hold only when
 player is not boosting, aims toward a nearby target and no third head is near.
-Samples are fixed automated inputs, not estimates of player/device outcomes.
+Use --current to compare the same candidates against default v16 rather than
+the original v13 baseline. Samples are fixed automated inputs, not estimates
+of player/device outcomes.
 The original AI still runs while held; its steering and boost can be suppressed,
 so this intervention is not a faithful normal-threat-avoidance implementation.
 """
@@ -20,6 +22,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
 parser.add_argument('--seeds', type=int, default=200)
 parser.add_argument('--variants', default='0,1,2,3,4,5')
+parser.add_argument('--current', action='store_true', help='use default v16 opening and recovery rules')
 args = parser.parse_args()
 if not 1 <= args.seeds <= 10000: parser.error('seeds must be 1..10000')
 try:
@@ -30,7 +33,7 @@ if not variants or any(v < 0 or v > 5 for v in variants): parser.error('variants
 source = args.root.resolve() / 'unity/Assets/Snake/Core'
 if not (source / 'PveFixedWorld.cs').is_file(): parser.error('missing core sources')
 program = r'''using SnakeClub.Core;
-int n = int.Parse(args[0]);
+int n = int.Parse(args[0]); bool current = args[2] == "1";
 foreach (int variant in args[1].Split(',').Select(int.Parse))
 foreach (bool first in new[]{false,true})
 for (int policy=0; policy<4; policy++)
@@ -47,9 +50,10 @@ for (int policy=0; policy<4; policy++)
         var w=new PveFixedWorld(seed,first,null,true,localAdvantage:true,localOpeningFood:true,
             localOpeningEncounter:true,localRecoverySupply:true,localSafeRecovery:true,localAlignedStart:true,
             localCappedStart:true,localStableBlocked:true,localRecoveryPriority:true,localSqueezeEscape:true,
-            localMultiBite:true,localHeadTieAfterBite:true,localOpeningBoost:true);
-        if (w.RulesVersion != PveFixedRecording.LocalStrengthOpeningBoostRules)
-            throw new InvalidOperationException("Expected the v13 baseline configuration");
+            localMultiBite:true,localHeadTieAfterBite:true,localOpeningBoost:true,
+            localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current);
+        if (w.RulesVersion != (current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
+            throw new InvalidOperationException("Unexpected baseline configuration");
         byte heading=0; int firstB=-1,firstD=-1; bool got15=false, observed=false;
         while (!w.Finished && w.Tick<1200)
         {
@@ -129,7 +133,7 @@ for (int policy=0; policy<4; policy++)
         kills60+=w.Fighters[0].kills;if(firstB>0)bite60++;if(!w.Fighters[0].alive)dead60++;
         eaten60+=w.PlayerSegmentsEaten;lost60+=w.PlayerSegmentsLostToBites;
     }
-    Console.WriteLine($"v={variant} first={first} policy={policy} n={n} expiryReached={expiryReached} expiryFinished={expiryFinished} expiryPlayable={expiryPlayable} " +
+    Console.WriteLine($"rules={(current ? 16 : 13)} v={variant} first={first} policy={policy} n={n} expiryReached={expiryReached} expiryFinished={expiryFinished} expiryPlayable={expiryPlayable} " +
         $"finishedBeforeExpiry={finishedBeforeExpiry} expiryKill={expiryKill} expiryHeadLoss={expiryHeadLoss} expiryPlayerDead={expiryPlayerDead} targetDead={targetDead} " +
         $"targetGold={targetGold} targetGoldWithin3/6/10/20={target3}/{target6}/{target10}/{target20} " +
         $"anyGold3/6/10/20={near3}/{near6}/{near10}/{near20} noGold={noGold} " +
@@ -189,6 +193,6 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
     core.write_text(code)
     (folder/'Program.cs').write_text(program)
     (folder/'Eval.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include="Program.cs"/><Compile Include="Core/*.cs"/></ItemGroup></Project>')
-    print(f'core_sha256={fingerprint.hexdigest()} seeds=1..{args.seeds} variants={args.variants}', flush=True)
+    print(f'core_sha256={fingerprint.hexdigest()} seeds=1..{args.seeds} variants={args.variants} baseline={16 if args.current else 13}', flush=True)
     print('Isolated deterministic samples only; no human or mobile inference.',flush=True)
-    raise SystemExit(subprocess.run(['dotnet','run','--project',str(folder/'Eval.csproj'),'-c','Release','--',str(args.seeds),','.join(map(str,variants))],check=False).returncode)
+    raise SystemExit(subprocess.run(['dotnet','run','--project',str(folder/'Eval.csproj'),'-c','Release','--',str(args.seeds),','.join(map(str,variants)), '1' if args.current else '0'],check=False).returncode)

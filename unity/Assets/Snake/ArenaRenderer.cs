@@ -96,6 +96,8 @@ namespace SnakeClub
         private float reboundStarted = -10f, previousRebound;
         private LineRenderer strengthAttackRing, strengthDamageRing, strengthPickupPendingRing, strengthLevelRing;
         private LineRenderer strengthFruitRing;
+        private LineRenderer firstBiteRing;
+        public bool GuideFirstBite { get; set; }
         private int seenStrengthFruitTick = -1;
         private float strengthFruitStarted = -10f;
         private Point strengthFruitPoint;
@@ -421,6 +423,7 @@ namespace SnakeClub
             reboundRipple = MakeEffectRing("Rebound ripple", new Color(.55f, 1f, .91f, 1f));
             strengthAttackRing = MakeEffectRing("Strength attack impact", new Color(1f, .86f, .30f, 1f));
             strengthFruitRing = MakeEffectRing("Strength fruit pickup", new Color(.72f, 1f, .69f, 1f));
+            firstBiteRing = MakeEffectRing("Nearby first bite", new Color(1f, .88f, .42f, 1f));
             strengthDamageRing = MakeEffectRing("Strength damage impact", new Color(1f, .32f, .25f, 1f));
             if (damageImpactMaterial != null) strengthDamageRing.sharedMaterial = damageImpactMaterial;
             strengthPickupPendingRing = MakeEffectRing("Strength pickup warning", new Color(1f, .78f, .30f, 1f));
@@ -505,6 +508,12 @@ namespace SnakeClub
             }
             SnakeState focus = state.snakes.Find(s => s.id == playerId && s.alive);
             if (focus == null) focus = state.snakes.Find(s => s.alive);
+            bool findFirstBite = GuideFirstBite && StrengthBodyVisual && state.phase == "running" &&
+                string.IsNullOrEmpty(state.strengthHeadThreat) && focus != null && focus.id == playerId && focus.segments.Count > 0;
+            Point guideHead = findFirstBite ? focus.segments[0] : default;
+            float guideDistance = 100f;
+            Vector3 guidePoint = default;
+            bool guideFound = false;
             if (!StrengthBodyVisual) strengthCameraSource = null;
             if (focus != null && focus.segments.Count > 0)
             {
@@ -614,6 +623,14 @@ namespace SnakeClub
                         // above the actual drawn sphere, not its unscaled size.
                         point.y = characterSprite != null ? .45f : positions[i].y + taper * fallbackPart * .5f + .12f;
                         weakPoints.Add(Matrix4x4.TRS(point, Quaternion.identity, Vector3.one * .48f));
+                        if (findFirstBite)
+                        {
+                            float dx = p.x - guideHead.x, dy = p.y - guideHead.y;
+                            float distance = dx * dx + dy * dy;
+                            // Keep the target cue outside the player's own
+                            // collision marker and sprite at close contact.
+                            if (distance >= 4f && distance < guideDistance) { guideDistance = distance; guidePoint = point; guideFound = true; }
+                        }
                     }
                     if (StrengthBodyVisual && i < snake.strengthThreatSegments.Count && snake.strengthThreatSegments[i])
                     {
@@ -790,6 +807,13 @@ namespace SnakeClub
                         marker.SetPosition(i, collisionCenter + new Vector3(Mathf.Cos(angle) * Arena.CollisionRadius, 0, Mathf.Sin(angle) * Arena.CollisionRadius));
                     }
                 }
+            }
+            firstBiteRing.enabled = guideFound;
+            if (guideFound)
+            {
+                float radius = ReducedEffects ? .75f : .75f + .10f * Mathf.Sin(visualClock.Time * 5f);
+                firstBiteRing.widthMultiplier = .10f;
+                PlaceRing(firstBiteRing, guidePoint + Vector3.up * .04f, radius);
             }
             if (!ReferenceEquals(strengthImpactSource, state))
             {

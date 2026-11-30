@@ -11,6 +11,8 @@ Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
 Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
 temporary strength-practice skin trial; no account or network service is used.
 Set SNAKE_TOUCH_FRUIT_SCREENSHOT to capture a real pickup in a controlled scene.
+Set SNAKE_TOUCH_FIRST_BITE_SCREENSHOT to capture an eligible weak-body guide
+in a controlled scene with protection removed and other opponents disabled.
 Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
 check a disposable scene with opponent artwork moved over the natural label.
 Set SNAKE_TOUCH_POWER_SCREENSHOT to capture a forced display-only combination
@@ -67,6 +69,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
+        config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
         api_path = project / 'Assets/Snake/GameApiClient.cs'
@@ -221,7 +225,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
+        shield_override += '''            var diagnosticFighters = (PveFixedFighter[])fixedPve.Fighters;
+            diagnosticFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+            diagnosticFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(5000, 0, 0, 16));
+            for (int i = 2; i < diagnosticFighters.Length; i++) diagnosticFighters[i].alive = false;
+'''
     if os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT'):
         shield_override += '''            var diagnosticFruit = (System.Collections.Generic.List<PveFixedFruit>)fixedPve.Fruit;
             diagnosticFruit.Clear();
@@ -297,6 +307,15 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     front_path.write_text(inject_once(front, before, after))
     renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
     renderer = renderer_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
+        before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
+        renderer = inject_once(renderer, before, '        private bool diagnosticFirstBiteLogged;\n' + before)
+        before = '            firstBiteRing.enabled = guideFound;'
+        after = before + '''
+            if (guideFound && !diagnosticFirstBiteLogged)
+            { diagnosticFirstBiteLogged = true; Debug.Log("SNAKE_TOUCH_FIRST_BITE " + guidePoint.x + " " + guidePoint.z); }
+'''
+        renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT'):
         before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
         renderer = inject_once(renderer, before, '        private bool diagnosticFruitFrozen;\n' + before)
