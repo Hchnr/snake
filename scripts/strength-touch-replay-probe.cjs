@@ -192,10 +192,19 @@ async function main() {
     await capture('opening-defense-fade');
     console.log('PASS actual opening defense fade notice at tick ' + tick + ' hardness ' + hardness);
   }
+  let recoveryMissing = false;
   if (requireRecovery) {
-    const recovery = await waitFor(() => events.find(e => /SNAKE_TOUCH_RECOVERY \d+ marked=[1234] .*回追补给/.test(e)), 'visible recovery supply after an actual bite', 120000);
-    await capture('recovery-supply');
-    console.log('PASS actual recovery: ' + recovery);
+    // A valid complete match may never create recovery. Stop waiting when
+    // it ends, but still emit its recording for independent desktop replay.
+    const observed = await waitFor(() => events.find(e => /SNAKE_TOUCH_RECOVERY \d+ marked=[1234] .*回追补给/.test(e)) ||
+      events.find(e => e.includes('SNAKE_STRENGTH_E2E ')), 'visible recovery or completed match', 120000);
+    if (observed.includes('SNAKE_TOUCH_RECOVERY ')) {
+      await capture('recovery-supply');
+      console.log('PASS actual recovery: ' + observed);
+    } else {
+      recoveryMissing = true;
+      console.log('RECOVERY_NOT_OBSERVED');
+    }
   } else {
     console.log('SKIP recovery assertion: this run verifies steering and replay only');
   }
@@ -205,6 +214,7 @@ async function main() {
   const match = line.match(/SNAKE_STRENGTH_E2E (?:MATCH|FAIL) -?\d+ [01] \d+ s1-[0-9a-f]{16} [A-Za-z0-9+/=]+/);
   if (!match) throw Error('Malformed strength replay result');
   console.log(match[0]);
+  if (recoveryMissing) process.exitCode = 1;
 }
 main().then(() => { ws.close(); stopChrome(); }).catch(async error => {
   console.error(error.message); process.exitCode = 1;

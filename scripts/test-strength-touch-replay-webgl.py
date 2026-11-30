@@ -285,7 +285,11 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                                          SNAKE_STRENGTH_PIN_OPENING='1' if pin_opening else '0',
                                          SNAKE_STRENGTH_EXPECT_FIRST_INPUT='0' if legacy_opening_fixture else '1'),
                                 timeout=match_timeout + 300)
-        if result.returncode:
+        # Recovery is an independent assertion: preserve the complete input
+        # tape and compare it on desktop even when no cue was observed.
+        recovery_missing = result.returncode != 0 and 'RECOVERY_NOT_OBSERVED' in result.stdout.splitlines() and any(
+            line.startswith('SNAKE_STRENGTH_E2E ') for line in result.stdout.splitlines())
+        if result.returncode and not recovery_missing:
             sys.exit('Touch replay diagnostic failed:\n' + result.stdout[-2000:] + result.stderr[-4000:])
         if not legacy_opening_fixture:
             gate_pass = 'PASS first-input gate preserved the opening until a real drag'
@@ -304,9 +308,12 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             print(gate_pass, flush=True)
         if require_recovery == '1':
             recovery_pass = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual recovery:')), '')
-            if not recovery_pass:
+            if not recovery_pass and not recovery_missing:
                 sys.exit('Missing evidence of actual recovery supply and guidance.')
-            print(recovery_pass, flush=True)
+            if recovery_pass:
+                print(recovery_pass, flush=True)
+            else:
+                print('FAIL: recovery supply and guidance were not observed in this match.', flush=True)
         if require_protection_cue == '1':
             if 'PASS actual protection expiry notice' not in result.stdout:
                 sys.exit('Missing evidence of the protection expiry notice.')
@@ -369,5 +376,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         if terminal.get('ticks') != int(ticks) or terminal.get('hash') != expected:
             sys.exit('MISMATCH: actual input recording differs between WebGL and .NET.')
         print('MATCH: one complete actual-touch match, ' + ticks + ' ticks, steering and boost; no rewards. Real devices remain unverified.')
+        if recovery_missing:
+            sys.exit('Touch replay diagnostic failed: required recovery cue was not observed; replay comparison passed.')
     finally:
         server.shutdown(); server.server_close(); thread.join(timeout=5)
