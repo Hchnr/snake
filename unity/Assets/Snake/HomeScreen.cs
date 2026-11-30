@@ -68,7 +68,9 @@ namespace SnakeClub
                 events.transform.SetParent(root.transform, false);
             }
             MakeRoundSprite();
-            background = MakeRaw("Garden backdrop", root.transform, new Rect(0, 0, 1080, 1920), Resources.Load<Texture2D>("HomeGarden"));
+            var homeBackground = ResolveHomeBackground(Resources.Load<Texture2D>);
+            background = MakeRaw("Garden backdrop", root.transform, new Rect(0, 0, 1080, 1920), homeBackground);
+            background.color = HomeBackgroundColor(homeBackground);
             var bgRect = background.rectTransform; bgRect.anchorMin = Vector2.zero; bgRect.anchorMax = Vector2.one;
             bgRect.offsetMin = bgRect.offsetMax = Vector2.zero; background.raycastTarget = false;
             safe = NewRect("Safe area", root.transform);
@@ -403,6 +405,15 @@ namespace SnakeClub
             target.anchorMin = target.anchorMax = new Vector2(0, 1); target.pivot = new Vector2(0, 1);
             target.anchoredPosition = new Vector2(bounds.x, -bounds.y); target.sizeDelta = new Vector2(bounds.width, bounds.height);
         }
+
+        private static Texture2D ResolveHomeBackground(Func<string, Texture2D> load)
+        {
+            var primary = load("HomeGarden");
+            return primary != null ? primary : load("MysticCave");
+        }
+
+        // A missing texture must not turn the full-screen RawImage white.
+        private static Color HomeBackgroundColor(Texture texture) => texture != null ? Color.white : new Color(.035f, .075f, .12f, 1f);
 
         private RawImage MakeRaw(string name, Transform parent, Rect bounds, Texture texture)
         {

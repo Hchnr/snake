@@ -1,0 +1,57 @@
+{
+  "method": "inspect-douyin-package.py; isolated offline TTSDK builds, strength preview; placeholder AppID; only the two WebGL fallback texture limits differ",
+  "baseline": {
+    "groups": {
+      "main": {
+        "files": 10,
+        "raw_bytes": 6055723,
+        "zip_estimate_bytes": 1472299
+      },
+      "wasmcode": {
+        "files": 2,
+        "raw_bytes": 4924886,
+        "zip_estimate_bytes": 4855295
+      },
+      "data-package": {
+        "files": 2,
+        "raw_bytes": 12751222,
+        "zip_estimate_bytes": 12754491
+      }
+    },
+    "total_raw_bytes": 23731831,
+    "total_zip_estimate_bytes": 19082085,
+    "note": "ZIP estimates include all files and are not IDE upload-size measurements."
+  },
+  "webgl_fallback_512": {
+    "groups": {
+      "main": {
+        "files": 10,
+        "raw_bytes": 6055723,
+        "zip_estimate_bytes": 1472296
+      },
+      "wasmcode": {
+        "files": 2,
+        "raw_bytes": 4924886,
+        "zip_estimate_bytes": 4855295
+      },
+      "data-package": {
+        "files": 2,
+        "raw_bytes": 9721286,
+        "zip_estimate_bytes": 9723568
+      }
+    },
+    "total_raw_bytes": 20701895,
+    "total_zip_estimate_bytes": 16051159,
+    "note": "ZIP estimates include all files and are not IDE upload-size measurements."
+  },
+  "unity_webgl_imports": {
+    "baseline": {
+      "MysticCave": "1024x1536 RGB24",
+      "ArenaFloor": "1024x1024 DXT1"
+    },
+    "candidate": {
+      "MysticCave": "341x512 RGB24",
+      "ArenaFloor": "512x512 DXT1"
+    }
+  }
+}
