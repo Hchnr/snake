@@ -254,7 +254,9 @@ async function main() {
     }
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
-    if (process.env.SNAKE_TOUCH_LOCAL_GROWTH === '1')
+    if (process.env.SNAKE_TOUCH_GROWTH_READ_FAILURE === '1')
+      await waitFor(() => events.some(e => e.includes('SNAKE_TOUCH_COACHING 本机成长加攻防 · 不计账号奖励/排行 | 本机进度读取失败 · 本局未保存') && e.includes(' | 下局试试：留意金点，从尾部接近')), 'growth read failure and no-bite coaching');
+    else if (process.env.SNAKE_TOUCH_LOCAL_GROWTH === '1')
       await waitFor(() => events.some(e => e.includes('SNAKE_TOUCH_COACHING 本机成长加攻防 · 不计账号奖励/排行 | 本机经验 +') && e.includes(' | 下局试试：留意金点，从尾部接近')), 'local growth and no-bite coaching');
     else
       await waitFor(() => hasSince(0, 'SNAKE_TOUCH_COACHING 试玩 · 不计账号奖励或排行 | 下局试试：留意金点，从尾部接近'), 'artificial no-bite result');
