@@ -12,6 +12,8 @@ Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
 temporary strength-practice skin trial; no account or network service is used.
 Set SNAKE_TOUCH_FRUIT_SCREENSHOT to capture a real pickup in a controlled scene.
 Set SNAKE_TOUCH_FRUIT_MULTIPLE=1 with that option to exercise a same-step burst.
+Set SNAKE_TOUCH_FIRST_BITE_DISTANT=1 with SNAKE_TOUCH_FIRST_BITE_SCREENSHOT to
+check an eligible weak-body guide more than ten world units away.
 Set SNAKE_TOUCH_FIRST_BITE_SCREENSHOT to capture an eligible weak-body guide
 in a controlled scene with protection removed and other opponents disabled.
 Set SNAKE_TOUCH_TOPBAR_PRIORITY=1 alongside it to place the target's head
@@ -176,6 +178,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_DISTANT') == '1' and not os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
+        sys.exit('Distant first-bite check requires SNAKE_TOUCH_FIRST_BITE_SCREENSHOT.')
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_DISTANT') == '1' and os.environ.get('SNAKE_TOUCH_TOPBAR_PRIORITY') == '1':
+        sys.exit('Choose either the distant or top-bar first-bite fixture.')
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
         before = '            nameplateEntries.Add(new NameplateEntry { box = new Rect(placed.x, placed.y, NameplateLayout.Width, NameplateLayout.Height),'
         after = '            if (label.Contains("弱点") && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_FIRST_BITE_LABEL " + label);\n' + before
@@ -389,6 +395,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
 '''
         if os.environ.get('SNAKE_TOUCH_TOPBAR_PRIORITY') == '1':
             shield_override = shield_override.replace('new PveFixedMotion(5000, 0, 0, 16)', 'new PveFixedMotion(0, 15000, 16384, 16)')
+        if os.environ.get('SNAKE_TOUCH_FIRST_BITE_DISTANT') == '1':
+            shield_override = shield_override.replace('new PveFixedMotion(5000, 0, 0, 16)', 'new PveFixedMotion(0, 24500, 16384, 16)')
     if os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT'):
         shield_override += '''            var diagnosticFruit = (System.Collections.Generic.List<PveFixedFruit>)fixedPve.Fruit;
             diagnosticFruit.Clear();
@@ -516,6 +524,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             if (guideFound && !diagnosticFirstBiteLogged)
             { diagnosticFirstBiteLogged = true; Debug.Log("SNAKE_TOUCH_FIRST_BITE " + guidePoint.x + " " + guidePoint.z); }
 '''
+        if os.environ.get('SNAKE_TOUCH_FIRST_BITE_DISTANT') == '1':
+            after = after.replace('diagnosticFirstBiteLogged = true;', '''if (guideDistance <= 100f || guideDistance >= 225f)
+                throw new System.InvalidOperationException("Distant guide did not select the expected range");
+                Vector3 screenPoint = view.WorldToScreenPoint(guidePoint + Vector3.up * .04f);
+                if (!FirstBiteClearOfHud(screenPoint, FirstBiteHudBounds, guideScreenHeight * .45f / Mathf.Max(.01f, view.orthographicSize)))
+                    throw new System.InvalidOperationException("Distant guide overlaps fixed HUD");
+                diagnosticFirstBiteLogged = true;''')
         renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT'):
         before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
