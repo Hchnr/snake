@@ -14,18 +14,42 @@ namespace SnakeClub
 {
     [Serializable] public sealed class GameConfiguration
     {
-        public string serverUrl = "ws://127.0.0.1:2567/ws";
-        public string apiUrl = "http://127.0.0.1:2567";
+        // Missing configuration must not silently point a player at a local
+        // development service. Developer builds can explicitly set URLs.
+        public string serverUrl = "";
+        public string apiUrl = "";
         public string rewardedAdUnitId = "";
         public bool allowDevLogin;
         public bool allowReferenceSkinPreview;
         public bool experimentalFixedPve;
         public bool experimentalStrengthPve;
+        public bool experimentalBiteGuard;
         public bool experimentalFixedPveServer;
         public bool experimentalStrengthPveServer;
         public bool experimentalLocalStrengthPveServer;
         public bool experimentalLocalStrengthPveV16;
+        public bool experimentalLocalStrengthPveV17;
         public bool experimentalComparison;
+        public bool experimentalGuardComparison;
+        // Platform credentials and session tokens must only go to an explicit
+        // HTTPS origin; query/fragment and embedded credentials are ambiguous
+        // when the API path is appended.
+        public static bool SecureDouyinApiUrl(string value) => !string.IsNullOrWhiteSpace(value) && value == value.Trim() &&
+            Uri.TryCreate(value, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps &&
+            !string.IsNullOrEmpty(url.Host) && string.IsNullOrEmpty(url.UserInfo) &&
+            string.IsNullOrEmpty(url.Query) && string.IsNullOrEmpty(url.Fragment);
+        public bool HasAccountService(bool douyin) => douyin ? SecureDouyinApiUrl(apiUrl) : !string.IsNullOrWhiteSpace(apiUrl);
+        public bool AccountServiceConfigured
+        {
+            get
+            {
+#if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
+                return HasAccountService(true);
+#else
+                return HasAccountService(false);
+#endif
+            }
+        }
         public bool ComparisonPreview => experimentalComparison && !allowDevLogin && !experimentalFixedPve && !experimentalFixedPveServer && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         // Explicit development-only loopback preview; no platform identity or remote host.
@@ -69,7 +93,7 @@ namespace SnakeClub
 #if SNAKE_DOUYIN_TTSDK && !UNITY_EDITOR
                 return false;
 #else
-                return experimentalLocalStrengthPveServer && !experimentalStrengthPveServer && !experimentalFixedPveServer &&
+                return experimentalLocalStrengthPveServer && !(experimentalLocalStrengthPveV16 && experimentalLocalStrengthPveV17) && !experimentalStrengthPveServer && !experimentalFixedPveServer &&
                     !experimentalFixedPve && !experimentalStrengthPve && !experimentalComparison && allowDevLogin &&
                     string.IsNullOrWhiteSpace(serverUrl) && Uri.TryCreate(apiUrl, UriKind.Absolute, out var url) &&
                     url.Scheme == Uri.UriSchemeHttp && url.Host == "127.0.0.1" && string.IsNullOrEmpty(url.UserInfo) &&
@@ -78,10 +102,16 @@ namespace SnakeClub
             }
         }
         public bool LocalStrengthPveV16ServerPreview => LocalStrengthPveServerPreview && experimentalLocalStrengthPveV16;
+        public bool LocalStrengthPveV17ServerPreview => LocalStrengthPveServerPreview && experimentalLocalStrengthPveV17;
         // Preview is allowed only in a deliberately isolated offline build.
         public bool FixedPvePreview => experimentalFixedPve && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer && !allowDevLogin &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthPvePreview => experimentalStrengthPve && FixedPvePreview && !experimentalFixedPveServer && !experimentalComparison;
+        public bool BiteGuardPreview => experimentalBiteGuard && StrengthPvePreview;
+        public bool GuardComparisonPreview => experimentalGuardComparison && !experimentalComparison && !experimentalFixedPve &&
+            !experimentalStrengthPve && !experimentalBiteGuard && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
+            !experimentalLocalStrengthPveServer && !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 &&
+            !allowDevLogin && string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthRulesPreview => StrengthPvePreview || StrengthPveServerPreview || LocalStrengthPveServerPreview;
     }
 
@@ -143,6 +173,27 @@ namespace SnakeClub
         private string session = "";
         private readonly SessionGeneration sessionGeneration = new SessionGeneration();
         private bool reachable;
+        private long requestSequence, lastReachabilityObservation;
+        // A proxy error or malformed response does not prove the game API is
+        // usable. Ordinary API rejections still prove that it is reachable.
+        internal static bool IsUsableApiResponse(long status, ApiReply reply) =>
+            status >= 200 && status < 500 && reply != null && (reply.ok || !string.IsNullOrEmpty(reply.error));
+        private void ObserveApiResponse(long sequence, long status, ApiReply reply)
+        {
+            if (sequence <= lastReachabilityObservation) return;
+            lastReachabilityObservation = sequence;
+            reachable = IsUsableApiResponse(status, reply);
+        }
+        private static ApiReply NormalizeApiReply(long status, ApiReply reply)
+        {
+            if (reply == null) reply = new ApiReply { error = "网络不可用，当前为离线练习" };
+            reply.httpStatus = status;
+            // An error response must never be treated as a successful login,
+            // purchase, or settlement merely because its body says ok=true.
+            if (status < 200 || status >= 300) reply.ok = false;
+            if (!reply.ok && string.IsNullOrEmpty(reply.error)) reply.error = "网络请求失败";
+            return reply;
+        }
 #if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
         private bool platformReady;
         private TTAppLifeCycle lifecycle;
@@ -268,6 +319,7 @@ namespace SnakeClub
             // Offline preview still initializes TTSDK for platform features,
             // but must not request an identity without a configured backend.
             if (string.IsNullOrWhiteSpace(Config.apiUrl)) { done(new ApiReply { error = "当前为离线练习" }); return; }
+            if (!GameConfiguration.SecureDouyinApiUrl(Config.apiUrl)) { done(new ApiReply { error = "账号服务地址不安全，请联系开发者" }); return; }
             int finished = 0;
             void FinishOnce(ApiReply reply)
             {
@@ -299,10 +351,19 @@ namespace SnakeClub
         private IEnumerator Request(string method, string path, ApiRequest body, Action<ApiReply> done)
         {
             if (string.IsNullOrWhiteSpace(Config.apiUrl)) { done(new ApiReply { error = "对战服务尚未配置" }); yield break; }
+#if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
+            if (!GameConfiguration.SecureDouyinApiUrl(Config.apiUrl)) { done(new ApiReply { error = "账号服务地址不安全，请联系开发者" }); yield break; }
+#endif
             long requestGeneration = sessionGeneration.Capture();
+            long observation = ++requestSequence;
             string url = Config.apiUrl.TrimEnd('/') + "/api/v3/" + path;
             using (var request = new UnityWebRequest(url, method))
             {
+#if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
+                // Do not forward platform codes or bearer tokens through a
+                // redirect to an unverified destination.
+                request.redirectLimit = 0;
+#endif
                 request.downloadHandler = new DownloadHandlerBuffer();
                 request.SetRequestHeader("X-Snake-Catalog", "2");
                 request.timeout = 10;
@@ -319,18 +380,24 @@ namespace SnakeClub
                     done(new ApiReply { error = "登录状态已变化，请重试" });
                     yield break;
                 }
-                reachable = request.responseCode > 0;
                 ApiReply reply = null;
-                if (!string.IsNullOrEmpty(request.downloadHandler.text))
+                // A partial or undecodable response is not a successful API
+                // reply even if headers arrived with a 2xx status.
+                if (request.result != UnityWebRequest.Result.ConnectionError && request.result != UnityWebRequest.Result.DataProcessingError &&
+                    !string.IsNullOrEmpty(request.downloadHandler.text))
                     try { reply = JsonUtility.FromJson<ApiReply>(request.downloadHandler.text); } catch (Exception) { }
-                if (reply == null) reply = new ApiReply { error = "网络不可用，当前为离线练习" };
-                reply.httpStatus = request.responseCode;
-                if (!reply.ok && string.IsNullOrEmpty(reply.error)) reply.error = "网络请求失败";
+                ObserveApiResponse(observation, request.responseCode, reply);
+                reply = NormalizeApiReply(request.responseCode, reply);
                 if (request.responseCode == 401 || (request.responseCode == 409 && reply.error == "历史账号关联需要核验，暂无法同步进度"))
                 { session = ""; Profile = null; reachable = false; sessionGeneration.Advance(); }
-                Apply(reply);
+                ApplySuccessfulResponse(reply);
                 done(reply);
             }
+        }
+
+        private void ApplySuccessfulResponse(ApiReply reply)
+        {
+            if (reply != null && reply.ok) Apply(reply);
         }
 
         private void Apply(ApiReply reply)
@@ -355,6 +422,9 @@ namespace SnakeClub
 
     public static class GamePlatform
     {
+#if UNITY_EDITOR
+        internal static Action<string, int, Action<string>> shareOverride;
+#endif
         public static bool SupportsHaptics
         {
             get
@@ -415,13 +485,32 @@ namespace SnakeClub
 
         public static void ShareChallenge(string token, int score, Action<string> done)
         {
+#if UNITY_EDITOR
+            if (shareOverride != null) { shareOverride(token, score, done); return; }
+#endif
 #if SNAKE_DOUYIN_TTSDK && UNITY_WEBGL && !UNITY_EDITOR
-            var share = new JsonData();
-            share["channel"] = "invite"; share["title"] = "今日挑战 " + score + " 分，来比一比"; share["query"] = "challenge=" + Uri.EscapeDataString(token);
-            TT.ShareAppMessage(share, result => done(""), error => done("分享暂不可用"), () => done("已取消分享"));
+            RunShare((success, failure, cancel) => {
+                var share = new JsonData();
+                share["channel"] = "invite"; share["title"] = "今日挑战 " + score + " 分，来比一比"; share["query"] = "challenge=" + Uri.EscapeDataString(token);
+                TT.ShareAppMessage(share, result => success(), error => failure(), () => cancel());
+            }, done);
 #else
             done("当前平台暂不支持分享");
 #endif
+        }
+
+        // Platform callbacks can arrive after a synchronous failure or more
+        // than once. Complete the UI request once and isolate SDK exceptions.
+        internal static void RunShare(Action<Action, Action, Action> invoke, Action<string> done)
+        {
+            int finished = 0;
+            void Complete(string message)
+            {
+                if (System.Threading.Interlocked.Exchange(ref finished, 1) != 0) return;
+                done?.Invoke(message);
+            }
+            try { invoke(() => Complete(""), () => Complete("分享暂不可用"), () => Complete("已取消分享")); }
+            catch (Exception) { Complete("分享暂不可用"); }
         }
     }
 }

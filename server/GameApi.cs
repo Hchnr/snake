@@ -21,14 +21,26 @@ sealed class GameApi
     private static readonly TimeSpan China = TimeSpan.FromHours(8);
     private static readonly HttpClient Http = new();
 
+    // A missing or unrecognised value must never disable production safeguards.
+    internal static bool IsProductionEnvironment()
+    {
+        string? value = Environment.GetEnvironmentVariable("SNAKE_ENV");
+        if (string.Equals(value, "development", StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.Equals(value, "production", StringComparison.OrdinalIgnoreCase)) return true;
+        throw new InvalidOperationException("SNAKE_ENV must be development or production, without surrounding whitespace.");
+    }
+
     private GameApi(string root)
     {
         path = Environment.GetEnvironmentVariable("SNAKE_DATA_FILE") ?? Path.Combine(root, "data", "v0.0.3.json");
         string? key = Environment.GetEnvironmentVariable("SNAKE_SESSION_KEY");
         string? database = Environment.GetEnvironmentVariable("SNAKE_SQLITE_FILE");
-        production = string.Equals(Environment.GetEnvironmentVariable("SNAKE_ENV"), "production", StringComparison.OrdinalIgnoreCase);
+        production = IsProductionEnvironment();
         if (production && (string.IsNullOrWhiteSpace(database) || string.IsNullOrWhiteSpace(key) || key.Length < 32))
             throw new InvalidOperationException("Production requires SNAKE_SQLITE_FILE and a stable SNAKE_SESSION_KEY of at least 32 characters.");
+        if (production && (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SNAKE_DOUYIN_APPID")) ||
+                           string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SNAKE_DOUYIN_SECRET"))))
+            throw new InvalidOperationException("Production requires SNAKE_DOUYIN_APPID and SNAKE_DOUYIN_SECRET for account login.");
         if (production && (Environment.GetEnvironmentVariable("SNAKE_DEV_AUTH") == "1" || Environment.GetEnvironmentVariable("SNAKE_DEV_ADS") == "1"))
             throw new InvalidOperationException("Development authentication and ad simulation cannot be enabled in production.");
         secret = string.IsNullOrEmpty(key) ? RandomNumberGenerator.GetBytes(32) : SHA256.HashData(Encoding.UTF8.GetBytes(key));
@@ -51,7 +63,7 @@ sealed class GameApi
         app.MapPost("/api/v3/skin/buy", (HttpContext context, IndexRequest request) => service.WithPlayer(context, (p, now) => !SupportsSkin(context, request.index) ? UpgradeRequired() : service.BuySkin(p, request.index)));
         app.MapPost("/api/v3/skin/equip", (HttpContext context, IndexRequest request) => service.WithPlayer(context, (p, now) => !SupportsSkin(context, request.index) ? UpgradeRequired() : EquipSkin(p, request.index)));
         app.MapPost("/api/v3/expedition/start", (HttpContext context, IndexRequest request) => service.WithPlayer(context, (p, now) => StartExpedition(p, request.index, now)));
-        app.MapPost("/api/v3/expedition/claim", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.ClaimExpedition(p, request.id, now)));
+        app.MapPost("/api/v3/expedition/claim", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.ClaimExpedition(p, request.id, now), rewardId: request.id));
         // Experimental diagnostics are absent from production and never issue rewards.
         if (!service.production && Environment.GetEnvironmentVariable("SNAKE_FIXED_PVE_EVAL") == "1")
         {
@@ -81,8 +93,12 @@ sealed class GameApi
                 IsLocal(context) ? service.WithPlayer(context, (p, now) => service.StartRun(p, now, "strength-local-eval", PveFixedRecording.LocalStrengthOpeningFruitRules), preserveProfile: true) : Fail("仅限本机测试", 403));
             app.MapPost("/api/v3/internal/local-strength-pve/v16/verify", (HttpContext context, FixedPveEvalRequest request) =>
                 IsLocal(context) ? service.WithPlayer(context, (p, now) => service.VerifyLocalStrengthPve(p, request, now, PveFixedRecording.LocalStrengthOpeningFruitRules), request.runId, preserveProfile: true) : Fail("仅限本机测试", 403));
+            app.MapPost("/api/v3/internal/local-strength-pve/v17/start", (HttpContext context) =>
+                IsLocal(context) ? service.WithPlayer(context, (p, now) => service.StartRun(p, now, "strength-local-eval", PveFixedRecording.LocalStrengthBiteGuardRules), preserveProfile: true) : Fail("仅限本机测试", 403));
+            app.MapPost("/api/v3/internal/local-strength-pve/v17/verify", (HttpContext context, FixedPveEvalRequest request) =>
+                IsLocal(context) ? service.WithPlayer(context, (p, now) => service.VerifyLocalStrengthPve(p, request, now, PveFixedRecording.LocalStrengthBiteGuardRules), request.runId, preserveProfile: true) : Fail("仅限本机测试", 403));
         }
-        app.MapPost("/api/v3/match/start", (HttpContext context) => service.WithPlayer(context, (p, now) => service.StartRun(p, now, "pve")));
+        app.MapPost("/api/v3/match/start", (HttpContext context) => service.WithPlayer(context, (p, now) => service.StartRun(p, now, "pve"), includeTrialRun: true));
         app.MapPost("/api/v3/match/finish", (HttpContext context, MatchRequest request) => service.WithPlayer(context, (p, now) => service.FinishPve(p, request, now), request.runId));
         app.MapPost("/api/v3/challenge/start", (HttpContext context) =>
         {
@@ -90,15 +106,15 @@ sealed class GameApi
             return rules == null ? Fail("挑战规则不存在") : service.WithPlayer(context, (p, now) => service.StartRun(p, now, "daily", rules));
         });
         app.MapPost("/api/v3/challenge/submit", (HttpContext context, ChallengeRequest request) => service.WithPlayer(context, (p, now) => service.SubmitChallenge(p, request, now), request.runId));
-        app.MapPost("/api/v3/challenge/share", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.CreateFriendChallenge(p, request.id, now)));
+        app.MapPost("/api/v3/challenge/share", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.CreateFriendChallenge(p, request.id, now), request.id));
         app.MapGet("/api/v3/challenge/shared", (HttpContext context) => service.WithPlayer(context, (p, now) => service.ResolveFriendChallenge(context.Request.Query["token"].ToString(), now)));
         app.MapGet("/api/v3/challenge/leaderboard", (HttpContext context) =>
         {
             string? rules = RequestedDailyRules(context);
             return rules == null ? Fail("挑战规则不存在") : service.WithPlayer(context, (p, now) => service.Leaderboard(p, Day(now), rules, now.ToUnixTimeMilliseconds()));
         });
-        app.MapPost("/api/v3/ad/prepare", (HttpContext context, AdRequest request) => service.WithPlayer(context, (p, now) => request.kind == "trial" && !SupportsSkin(context, request.index) ? UpgradeRequired() : service.PrepareAd(p, request, now)));
-        app.MapPost("/api/v3/ad/complete", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.CompleteAdForClient(context, p, request.id, now)));
+        app.MapPost("/api/v3/ad/prepare", (HttpContext context, AdRequest request) => service.WithPlayer(context, (p, now) => request.kind == "trial" && !SupportsSkin(context, request.index) ? UpgradeRequired() : service.PrepareAd(p, request, now), rewardId: request.sourceId));
+        app.MapPost("/api/v3/ad/complete", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.CompleteAdForClient(context, p, request.id, now), adId: request.id));
     }
 
     // Missing or unknown capability means the pre-Tidal catalogue. Treat the
@@ -127,7 +143,10 @@ sealed class GameApi
     {
         string? appId = Environment.GetEnvironmentVariable("SNAKE_DOUYIN_APPID");
         string? appSecret = Environment.GetEnvironmentVariable("SNAKE_DOUYIN_SECRET");
-        var result = await new DouyinSessionExchange(Http).Exchange(appId ?? "", appSecret ?? "", request.code, request.anonymousCode);
+        var result = await new DouyinSessionExchange(Http).Exchange(appId ?? "", appSecret ?? "", request.code, request.anonymousCode, context.RequestAborted);
+        // A disconnected client cannot receive a session. Do not create or
+        // update an account if the upstream response raced with disconnect.
+        if (context.RequestAborted.IsCancellationRequested) return Results.Empty;
         if (result.Status != 200) return Fail(result.Error, result.Status);
         if (result.IsAnonymous) return Fail("登录抖音后可同步进度，未登录可离线试玩", 401);
         string identity = "douyin:" + appId + ":" + result.OpenId;
@@ -165,7 +184,7 @@ sealed class GameApi
 
     private bool HasAlias(string playerId) => data.identityLinks.Any(entry => entry.Value == playerId && entry.Key != playerId);
 
-    private IResult WithPlayer(HttpContext context, Func<PlayerProgress, DateTimeOffset, IResult> action, string? receiptRunId = null, bool preserveProfile = false)
+    private IResult WithPlayer(HttpContext context, Func<PlayerProgress, DateTimeOffset, IResult> action, string? receiptRunId = null, bool preserveProfile = false, string? rewardId = null, string? adId = null, bool includeTrialRun = false)
     {
         string header = context.Request.Headers.Authorization.ToString();
         string? payload = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? Verify(header[7..]) : null;
@@ -184,10 +203,10 @@ sealed class GameApi
                 profile.revision++;
             }
             return action(profile, now);
-        }, receiptRunId);
+        }, receiptRunId, rewardId, adId, includeTrialRun);
     }
 
-    private IResult Transact(string? playerId, string?[]? identities, DateTimeOffset now, Func<IResult> action, string? receiptRunId = null)
+    private IResult Transact(string? playerId, string?[]? identities, DateTimeOffset now, Func<IResult> action, string? receiptRunId = null, string? rewardId = null, string? adId = null, bool includeTrialRun = false)
     {
         lock (gate)
         {
@@ -203,7 +222,7 @@ sealed class GameApi
             {
                 activeConnection = connection; activeTransaction = transaction;
                 data = playerId == null ? store.LoadLogin(connection, transaction, identities ?? Array.Empty<string?>())
-                    : store.LoadPlayerState(connection, transaction, playerId, Day(now), now.ToUnixTimeMilliseconds(), receiptRunId);
+                    : store.LoadPlayerState(connection, transaction, playerId, Day(now), now.ToUnixTimeMilliseconds(), receiptRunId, rewardId, adId, includeTrialRun);
                 var result = action();
                 store.Save(connection, transaction, data);
                 transaction.Commit();
@@ -381,20 +400,26 @@ sealed class GameApi
         // persistent thereafter, including for a first drag to the right.
         for (int i = 0; i < inputs.Length; i += 2)
             if ((inputs[i + 1] & 2) == 0 && inputs[i] != 0) return Fail("本机强弱试玩初始方向无效");
+        int maxSteps = (run.localStrengthStartConfig.firstRun!.Value ? 60 : 90) * PveFixedWorld.TickRate;
+        if (inputs.Length == 0 || inputs.Length / 2 > maxSteps) return Fail("本机强弱试玩回放不完整或无效");
+        // Like daily submissions, a recording cannot have taken less real
+        // time than its fixed steps. Reject impossible early requests before
+        // constructing and simulating a complete world.
+        if (now.ToUnixTimeMilliseconds() - run.startedAt + 2000 < inputs.Length / 2L * 50L)
+            return Fail("本机强弱试玩对局时长无效");
         if (!PveFixedRecording.TryReplayLocalStrength(run.rules, run.seed, run.localStrengthStartConfig.firstRun!.Value, inputs, out var world))
             return Fail("本机强弱试玩回放不完整或无效");
-        if (now.ToUnixTimeMilliseconds() - run.startedAt + 2000 < world.Tick * 50L)
-            return Fail("本机强弱试玩对局时长无效");
         run.completed = true; run.finishedAt = now.ToUnixTimeMilliseconds(); run.score = world.Tick;
         run.fixedWinner = world.Winner; run.fixedKills = world.Fighters[0].kills; run.fixedLength = world.Fighters[0].motion.Length;
         run.strengthStateDigest = StrengthStateDigest.Compute(world);
-        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules) run.strengthStateDigestV2 = StrengthStateDigest.ComputeV2(world);
+        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || run.rules == PveFixedRecording.LocalStrengthBiteGuardRules)
+            run.strengthStateDigestV2 = StrengthStateDigest.ComputeV2(world);
         return StrengthPveReceipt(run);
     }
 
     private static IResult StrengthPveReceipt(RunRecord run)
     {
-        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules && !string.IsNullOrEmpty(run.strengthStateDigestV2))
+        if ((run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || run.rules == PveFixedRecording.LocalStrengthBiteGuardRules) && !string.IsNullOrEmpty(run.strengthStateDigestV2))
             return Results.Json(new { ok = true, verified = true, experimental = true, rules = run.rules, ticks = run.score,
                 winner = run.fixedWinner, kills = run.fixedKills, length = run.fixedLength, stateDigest = run.strengthStateDigest,
                 stateDigestV2 = run.strengthStateDigestV2, rewards = 0 });
@@ -408,7 +433,10 @@ sealed class GameApi
 
     private IResult CreateFriendChallenge(PlayerProgress p, string? id, DateTimeOffset now)
     {
+        // SQLite previously exposed only unexpired runs to sharing, whereas
+        // the legacy JSON store retained all rows. Preserve both behaviors.
         if (string.IsNullOrEmpty(id) || !data.runs.TryGetValue(id, out var run) || run.playerId != p.playerId ||
+            (store != null && run.expiresAt < now.ToUnixTimeMilliseconds()) ||
             run.mode != "daily" || !run.completed || run.date != Day(now) || !DailyMatch.SupportsFriendChallenge(run.rules) ||
             run.score < 0 || run.score > DailyMatch.MaxScoreFor(run.rules)) return Fail("没有可分享的已验证今日成绩");
         string token = FriendChallengeToken(run);
@@ -444,14 +472,20 @@ sealed class GameApi
         byte[] recording;
         try { recording = Convert.FromBase64String(request.inputs ?? ""); } catch (FormatException) { return Fail("回放格式无效"); }
         if (recording.Length == 0 || recording.Length > DailyMatch.MaxTicks * 2 || recording.Length % 2 != 0) return Fail("回放长度无效");
+        for (int i = 1; i < recording.Length; i += 2)
+            if (recording[i] > 1) return Fail("回放内容无效");
+        // Every input pair represents one fixed 50 ms step. Reject recordings
+        // that could not yet have elapsed before running the expensive replay.
+        // This remains a retryable timing failure, never a completed receipt.
+        if (now.ToUnixTimeMilliseconds() - run.startedAt + 2000 < recording.Length / 2L * 50L)
+            return Fail("挑战时长无效");
         var match = new DailyMatch(run.seed, run.rules);
         for (int i = 0; i < recording.Length; i += 2)
         {
-            if (match.Finished || recording[i + 1] > 1) return Fail("回放内容无效");
+            if (match.Finished) return Fail("回放内容无效");
             match.Step(recording[i], recording[i + 1] == 1);
         }
         if (!match.Finished || match.Score != request.score || match.Score < 0 || match.Score > DailyMatch.MaxScoreFor(run.rules)) return Fail("成绩与回放不一致");
-        if (now.ToUnixTimeMilliseconds() - run.startedAt + 2000 < match.State.tick * 50L) return Fail("挑战时长无效");
         run.completed = true; run.score = match.Score; run.finishedAt = now.ToUnixTimeMilliseconds(); run.coins = p.dailyRewardedMatches < 20 ? 35 : 0;
         if (run.coins > 0) p.dailyRewardedMatches++;
         p.coins += run.coins; RecordCompletion(p, run);
@@ -500,6 +534,9 @@ sealed class GameApi
 
     private IResult PrepareAd(PlayerProgress p, AdRequest request, DateTimeOffset now)
     {
+        // Production has no verified platform callback yet. Do not create
+        // records that can never be completed until that integration exists.
+        if (production) return Fail("广告奖励尚未接入", 503);
         if (!p.tutorialComplete) return Fail("完成首局后可选择广告奖励");
         RewardSource? source = null;
         bool trial = request.kind == "trial";

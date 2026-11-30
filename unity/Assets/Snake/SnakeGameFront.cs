@@ -29,13 +29,20 @@ namespace SnakeClub
         private bool DefaultStrengthMain => !api.Config.ComparisonPreview && !api.Config.FixedPvePreview &&
             !api.Config.FixedPveServerPreview && !api.Config.StrengthPveServerPreview && !api.Config.LocalStrengthPveServerPreview;
         private int comparisonVariant = -1;
+        private int guardComparisonVariant = -1, guardComparisonSeed;
+        private bool guardComparisonFirstRun;
+        private readonly string[] guardComparisonResults = { "", "" };
         private int friendScore, activeFriendScore = -1;
         private string friendRules = "", activeFriendDate = "", activeFriendRules = "", verifiedShareToken = "";
+        private string shareNotice = "";
+        private int shareGeneration;
         private int verifiedShareScore;
         private bool developerRooms = false;
         private string caveStory = "";
         private float caveStoryUntil;
         private int previewSkin, lastRewardCoins, localVisualSkin = -1, offlineVisualSkin = -1;
+        private int strengthTrialSkin = -1;
+        private string strengthTrialOwner = "";
         private ApiReply board;
         private int boardGeneration;
         private const string StrengthPracticeTutorialKey = "snake.v033.strengthPracticeTutorial";
@@ -53,17 +60,23 @@ namespace SnakeClub
         private bool ReferencePreviewEnabled => api != null && api.Config.allowReferenceSkinPreview && SkinVisual.ReferenceAvailable;
         // This is a visual-only session preview, never an ownership or stats change.
         private bool OfflineCosmeticPreview => api != null && !api.Connected && !api.Config.allowDevLogin &&
-            string.IsNullOrWhiteSpace(api.Config.apiUrl) && string.IsNullOrWhiteSpace(api.Config.serverUrl);
+            !api.Config.AccountServiceConfigured && string.IsNullOrWhiteSpace(api.Config.serverUrl);
+        private bool AccountServiceAvailable => api != null && api.Config.AccountServiceConfigured;
         private int EffectiveSkin => ReferencePreviewEnabled && SkinCatalog.IsReference(localVisualSkin) ? localVisualSkin :
             OfflineCosmeticPreview && SkinCatalog.IsOwnedSkin(offlineVisualSkin) ? offlineVisualSkin : CurrentProfile.selectedSkin;
+        private bool ConnectedStrengthTrialAvailable => api != null && api.Connected && DefaultStrengthMain &&
+            api.Profile != null && !string.IsNullOrEmpty(api.Profile.playerId);
+        private int ActiveStrengthTrial => ConnectedStrengthTrialAvailable && strengthTrialOwner == api.Profile.playerId &&
+            SkinCatalog.IsOwnedSkin(strengthTrialSkin) && !api.Profile.ownedSkins.Contains(strengthTrialSkin) ? strengthTrialSkin : -1;
+        private int StrengthPracticeVisualSkin => ActiveStrengthTrial >= 0 ? ActiveStrengthTrial : EffectiveSkin;
 
         private void SetupHomeScreen()
         {
             homeScreen = GetComponent<HomeScreen>();
             if (homeScreen == null) homeScreen = gameObject.AddComponent<HomeScreen>();
-            homeScreen.Setup(uiFont, StartMain, () => { frontPage = "skins"; previewSkin = EffectiveSkin; },
+            homeScreen.Setup(uiFont, StartMain, () => { frontPage = "skins"; previewSkin = StrengthPracticeVisualSkin; },
                 OpenCaves, () => frontPage = "more", () => feedback.Enabled = !feedback.Enabled,
-                () => { frontPage = "home"; arenaRenderer.SelectedSkin = EffectiveSkin; },
+                () => { frontPage = "home"; arenaRenderer.SelectedSkin = StrengthPracticeVisualSkin; },
                 index => previewSkin = index, EquipPreviewSkin, TrialPreviewSkin);
             homeScreen.SetupReconnect(ConnectProfile);
             homeScreen.SetupPreferences(
@@ -107,12 +120,26 @@ namespace SnakeClub
             }
             else Mutate(p.ownedSkins.Contains(index) ? "skin/equip" : "skin/buy", new ApiRequest { index = index }, reply =>
             {
-                if (reply.ok) { localVisualSkin = -1; offlineVisualSkin = -1; PlayerPrefs.DeleteKey("snake.v031.previewSkin"); previewSkin = index; }
+                if (reply.ok) { strengthTrialSkin = -1; strengthTrialOwner = ""; localVisualSkin = -1; offlineVisualSkin = -1; PlayerPrefs.DeleteKey("snake.v031.previewSkin"); previewSkin = index; }
             });
         }
 
         private void TrialPreviewSkin()
         {
+            if (busy) return;
+            if (ConnectedStrengthTrialAvailable)
+            {
+                if (ActiveStrengthTrial >= 0 && (previewSkin == ActiveStrengthTrial || previewSkin == EffectiveSkin))
+                {
+                    strengthTrialSkin = -1; strengthTrialOwner = "";
+                    frontNotice = "已恢复账号造型";
+                    return;
+                }
+                if (previewSkin < 1 || !SkinCatalog.IsOwnedSkin(previewSkin) || CurrentProfile.ownedSkins.Contains(previewSkin) || SkinVisual.Texture(previewSkin) == null) return;
+                strengthTrialSkin = previewSkin; strengthTrialOwner = api.Profile.playerId;
+                frontNotice = "强弱试玩造型 · 本次会话有效，不解锁、不保存";
+                return;
+            }
             if (previewSkin < 1 || !SkinCatalog.IsOwnedSkin(previewSkin)) return;
             int selected = previewSkin;
             StartRewarded("trial", "", selected, reply => { if (reply.ok) frontNotice = "试穿已领取，将在下场普通对局使用"; });
@@ -121,6 +148,12 @@ namespace SnakeClub
         private void StartMain()
         {
             if (busy) return;
+            if (api.Config.GuardComparisonPreview)
+            {
+                guardComparisonSeed = PracticeSeed(); guardComparisonFirstRun = !strengthPracticeTutorialComplete;
+                guardComparisonVariant = -1; Array.Clear(guardComparisonResults, 0, guardComparisonResults.Length);
+                frontPage = "guard-comparison"; return;
+            }
             if (api.Config.ComparisonPreview) { frontPage = "comparison"; return; }
             if (api.Config.FixedPvePreview || api.Config.FixedPveServerPreview || api.Config.StrengthPveServerPreview || api.Config.LocalStrengthPveServerPreview) { RequestPve(); return; }
             BeginDefaultStrengthPractice();
@@ -169,7 +202,7 @@ namespace SnakeClub
             api.Login(reply =>
             {
                 connecting = false;
-                frontNotice = reply.ok ? "进度已同步" : (reply.httpStatus == 409 || reply.httpStatus == 426) && !string.IsNullOrEmpty(reply.error) ? reply.error : "离线练习 · 进度和排行暂不同步";
+                frontNotice = reply.ok ? "进度已同步" : !AccountServiceAvailable ? "离线试玩 · 不计账号奖励和排行" : (reply.httpStatus == 409 || reply.httpStatus == 426) && !string.IsNullOrEmpty(reply.error) ? reply.error : "离线练习 · 进度和排行暂不同步";
                 localVisualSkin = ReferencePreviewEnabled ? PlayerPrefs.GetInt("snake.v031.previewSkin", SkinCatalog.FirstReferenceIndex) : -1;
                 previewSkin = EffectiveSkin;
                 arenaRenderer.SelectedSkin = previewSkin;
@@ -204,9 +237,21 @@ namespace SnakeClub
             !string.IsNullOrEmpty(reply.runId) && !string.IsNullOrEmpty(reply.token) &&
             reply.localStrengthStartConfig != null && reply.localStrengthStartConfig.Supported;
 
+        internal static bool ValidLocalStrengthV17Start(ApiReply reply) => reply != null && reply.ok &&
+            reply.mode == "strength-local-eval" && reply.rules == PveFixedRecording.LocalStrengthBiteGuardRules &&
+            !string.IsNullOrEmpty(reply.runId) && !string.IsNullOrEmpty(reply.token) &&
+            reply.localStrengthStartConfig != null && reply.localStrengthStartConfig.Supported;
+
+        internal static bool LocalStrengthV17ReceiptMatches(ApiReply reply, PveFixedWorld world) =>
+            reply != null && world != null && world.LocalBiteGuard && reply.ok && reply.verified && reply.experimental &&
+            reply.rules == PveFixedRecording.LocalStrengthBiteGuardRules && world.RulesVersion == reply.rules &&
+            reply.rewards == 0 && reply.ticks == world.Tick && reply.winner == world.Winner &&
+            reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
+            StrengthStateDigest.Matches(world, reply.stateDigest) && StrengthStateDigest.MatchesV2(world, reply.stateDigestV2);
+
         internal static bool LocalStrengthReceiptMatches(ApiReply reply, PveFixedWorld world) =>
             reply != null && world != null && world.LocalOpeningBoost && reply.ok && reply.verified && reply.experimental &&
-            reply.rules == PveFixedRecording.LocalStrengthOpeningBoostRules && reply.rewards == 0 && reply.ticks == world.Tick &&
+            reply.rules == PveFixedRecording.LocalStrengthOpeningBoostRules && world.RulesVersion == reply.rules && reply.rewards == 0 && reply.ticks == world.Tick &&
             reply.winner == world.Winner && reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
             StrengthStateDigest.Matches(world, reply.stateDigest);
 
@@ -225,11 +270,12 @@ namespace SnakeClub
             {
                 if (!api.Connected) { BeginFixedPve(); resultNote = "本机验证服务未连接 · 离线试玩，不计奖励"; return; }
                 busy = true;
+                bool localV17 = api.Config.LocalStrengthPveV17ServerPreview;
                 bool localV16 = api.Config.LocalStrengthPveV16ServerPreview;
-                api.Post(localV16 ? "internal/local-strength-pve/v16/start" : "internal/local-strength-pve/start", new ApiRequest(), reply =>
+                api.Post(localV17 ? "internal/local-strength-pve/v17/start" : localV16 ? "internal/local-strength-pve/v16/start" : "internal/local-strength-pve/start", new ApiRequest(), reply =>
                 {
                     busy = false;
-                    if (localV16 ? ValidLocalStrengthV16Start(reply) : ValidLocalStrengthStart(reply)) BeginFixedPveWithRun(reply);
+                    if (localV17 ? ValidLocalStrengthV17Start(reply) : localV16 ? ValidLocalStrengthV16Start(reply) : ValidLocalStrengthStart(reply)) BeginFixedPveWithRun(reply);
                     else { BeginFixedPve(); resultNote = "本机实验开局不可用 · 离线试玩，不计奖励"; }
                 });
                 return;
@@ -359,6 +405,13 @@ namespace SnakeClub
             resultNote = "对照试玩 · 不计账号奖励或排行";
         }
 
+        private void BeginGuardComparison(int variant)
+        {
+            if (busy || !api.Config.GuardComparisonPreview || variant < 0 || variant > 1) return;
+            guardComparisonVariant = variant;
+            BeginDefaultStrengthPractice();
+        }
+
         private void BeginDailyWithMatch(ApiReply run, DailyMatch comparison)
         {
             nameplates.ClearHistory(); opponentEdgeId = "";
@@ -366,7 +419,7 @@ namespace SnakeClub
             connection.Close(); online = false; inGame = true; paused = false; status = ""; room = "";
             playerId = "you"; arena = null; fixedPve = null; daily = comparison ?? new DailyMatch(run != null ? run.seed : PracticeSeed(),
                 run != null && !string.IsNullOrEmpty(run.rules) ? run.rules : DailyMatch.RulesVersion);
-            state = daily.State; verifiedDaily = false; verifiedShareToken = ""; matchHighlights.Reset(); matchHighlights.Observe(state, playerId); eventOutcome.Reset(); eliminationFeedback.Reset(); eliminationFeedback.Observe(state, playerId);
+            state = daily.State; verifiedDaily = false; verifiedShareToken = ""; shareNotice = ""; matchHighlights.Reset(); matchHighlights.Observe(state, playerId); eventOutcome.Reset(); eliminationFeedback.Reset(); eliminationFeedback.Observe(state, playerId);
             killFeedback.Reset(); killFeedback.Observe(state, playerId);
             activeRun = run; resultRecorded = false; runInputs.Clear();
             activePracticeAccount = "";
@@ -409,7 +462,11 @@ namespace SnakeClub
         {
             var world = fixedPve;
             var run = activeRun;
-            if (world != null && world.StrengthPreview && world.Finished && run == null &&
+            bool guardComparing = api.Config.GuardComparisonPreview && guardComparisonVariant >= 0;
+            if (guardComparing && guardComparisonVariant < guardComparisonResults.Length && world != null && world.StrengthPreview &&
+                world.Finished && run == null && controlActions > 0)
+                guardComparisonResults[guardComparisonVariant] = "吃 " + world.PlayerSegmentsEaten + " 节 · 失 " + world.PlayerSegmentsLostToBites + " 节 · 存活 " + (world.Tick / PveFixedWorld.TickRate) + " 秒";
+            if (!guardComparing && world != null && world.StrengthPreview && world.Finished && run == null &&
                 (api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview || defaultStrengthPractice) && controlActions > 0 && !strengthPracticeTutorialComplete)
             {
                 // Only this local preview changes; never mutate an account or
@@ -422,23 +479,49 @@ namespace SnakeClub
             bool strength = localStrength || (world != null && world.StrengthPreview && run != null && run.mode == "strength-eval" && api.Config.StrengthPveServerPreview);
             bool fixedEval = world != null && !world.StrengthPreview && run != null && run.mode == "fixed-eval" && api.Config.FixedPveServerPreview;
             if ((!strength && !fixedEval) || !api.Connected || api.Profile.playerId != activePlayerId)
-            { resultNote = world != null && world.StrengthPreview ? "强弱吞食试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行"; return; }
+            {
+                resultNote = guardComparing ? "护尾对照 · 不计账号奖励或排行" : world != null && world.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
+                string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null && !guardComparing);
+                if (!string.IsNullOrEmpty(personalBest)) resultNote += "\n" + personalBest;
+                return;
+            }
             string player = activePlayerId;
             resultNote = "正在验证本机回放 · 不计奖励或排行";
-            bool localV16 = localStrength && world.LocalOpeningFruit;
-            api.Post(localV16 ? "internal/local-strength-pve/v16/verify" : localStrength ? "internal/local-strength-pve/verify" : strength ? "internal/strength-pve/verify" : "internal/fixed-pve/verify", new ApiRequest { runId = run.runId, token = run.token,
+            bool localV17 = localStrength && world.LocalBiteGuard;
+            bool localV16 = localStrength && world.LocalOpeningFruit && !localV17;
+            bool localExtended = localV16 || localV17;
+            api.Post(localV17 ? "internal/local-strength-pve/v17/verify" : localV16 ? "internal/local-strength-pve/v16/verify" : localStrength ? "internal/local-strength-pve/verify" : strength ? "internal/strength-pve/verify" : "internal/fixed-pve/verify", new ApiRequest { runId = run.runId, token = run.token,
                 inputs = Convert.ToBase64String(runInputs.ToArray()) }, reply =>
             {
                 if (fixedPve != world || activeRun != run || activePlayerId != player || !api.Connected || api.Profile.playerId != player) return;
-                bool matches = localV16 ? LocalStrengthV16ReceiptMatches(reply, world) : localStrength ? LocalStrengthReceiptMatches(reply, world) : reply.ok && reply.verified && reply.experimental && reply.rules == (strength ? PveFixedRecording.ExperimentalStrengthRules : PveFixedRecording.ExperimentalRules) &&
+                bool matches = localV17 ? LocalStrengthV17ReceiptMatches(reply, world) : localV16 ? LocalStrengthV16ReceiptMatches(reply, world) : localStrength ? LocalStrengthReceiptMatches(reply, world) : reply.ok && reply.verified && reply.experimental && reply.rules == (strength ? PveFixedRecording.ExperimentalStrengthRules : PveFixedRecording.ExperimentalRules) &&
                     reply.rewards == 0 && reply.ticks == world.Tick && reply.winner == world.Winner &&
                     reply.kills == world.Fighters[0].kills && reply.length == world.Fighters[0].motion.Length &&
                     (strength ? StrengthStateDigest.Matches(world, reply.stateDigest) : reply.eventPoints == world.Fighters[0].eventPoints);
-                resultNote = matches ? "本机回放一致 · 不计奖励或排行" : reply.ok && localV16 && string.IsNullOrEmpty(reply.stateDigestV2) ?
-                    "旧回执缺少扩展校验 · 不计奖励或排行" : reply.ok && strength && string.IsNullOrEmpty(reply.stateDigest) ?
+                resultNote = matches ? "本机回放一致 · 不计奖励或排行" : reply.ok && localExtended && string.IsNullOrEmpty(reply.stateDigestV2) ?
+                    (localV17 ? "回执缺少扩展校验 · 不计奖励或排行" : "旧回执缺少扩展校验 · 不计奖励或排行") : reply.ok && strength && string.IsNullOrEmpty(reply.stateDigest) ?
                     "回执缺少状态校验 · 不计奖励或排行" : reply.ok ?
                     "本机回放结果不一致 · 不计奖励或排行" : "本机回放未验证 · 不计奖励或排行";
             });
+        }
+
+        // Device-local, non-reward record. Compare only ordinary completed
+        // offline runs with the same rules; never change account progression.
+        private static string SaveStrengthPracticeBest(PveFixedWorld world, bool first, int actions, bool offline)
+        {
+            if (!offline || first || actions <= 0 || world == null || !world.Finished || world.PlayerSegmentsEaten < 0) return "";
+            string key = world.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules ? "snake.v3.bestBites.v16" :
+                world.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules ? "snake.v3.bestBites.v17" : "";
+            if (string.IsNullOrEmpty(key)) return "";
+            try
+            {
+                int previous = Mathf.Max(0, PlayerPrefs.GetInt(key, 0));
+                int best = Mathf.Max(previous, world.PlayerSegmentsEaten);
+                if (best == 0) return "";
+                if (best > previous) { PlayerPrefs.SetInt(key, best); PlayerPrefs.Save(); }
+                return (best > previous ? "新纪录 · " : "") + "本机普通局最高吞食 " + best + " 节";
+            }
+            catch (Exception) { return ""; }
         }
 
         // Never replace unreadable settlement data with an empty queue. A damaged
@@ -453,7 +536,12 @@ namespace SnakeClub
                 // fields, so check the envelope produced by our serializer first.
                 if (!System.Text.RegularExpressions.Regex.IsMatch(raw, @"^\s*\{\s*""entries""\s*:\s*\[.*\]\s*\}\s*$", System.Text.RegularExpressions.RegexOptions.Singleline)) return null;
                 var data = JsonUtility.FromJson<PendingChallenges>(raw);
-                return data != null && data.entries != null && !data.entries.Exists(item => item == null) ? data : null;
+                // A partially materialized record cannot be retried safely. Keep
+                // the original queue intact rather than rewriting it on another
+                // run's successful settlement and hiding the damaged record.
+                return data != null && data.entries != null && !data.entries.Exists(item => item == null ||
+                    string.IsNullOrEmpty(item.playerId) || string.IsNullOrEmpty(item.runId) || string.IsNullOrEmpty(item.token) ||
+                    (item.mode != "pve" && item.mode != "daily") || (item.mode == "daily" && string.IsNullOrEmpty(item.inputs))) ? data : null;
             }
             catch (Exception) { return null; }
         }
@@ -597,9 +685,14 @@ namespace SnakeClub
         private void ShareCurrentChallenge()
         {
             if (busy || !verifiedDaily || activeRun == null || !api.Connected || string.IsNullOrEmpty(verifiedShareToken)) return;
+            var origin = state; var run = activeRun; int request = ++shareGeneration;
+            shareNotice = "";
             // The signed token was delivered with the verified result, so the
             // platform share call remains directly inside the user's tap.
-            GamePlatform.ShareChallenge(verifiedShareToken, verifiedShareScore, message => { if (!string.IsNullOrEmpty(message)) resultNote = message; });
+            GamePlatform.ShareChallenge(verifiedShareToken, verifiedShareScore, message => {
+                if (request == shareGeneration && inGame && ReferenceEquals(state, origin) && ReferenceEquals(activeRun, run) &&
+                    state != null && state.phase == "ended") shareNotice = message ?? "";
+            });
         }
 
         private void DrawFront()
@@ -625,6 +718,19 @@ namespace SnakeClub
             else if (frontPage == "leaderboard") DrawLeaderboard();
             else if (frontPage == "more") DrawMore();
             else if (frontPage == "comparison" && api.Config.ComparisonPreview) DrawComparison();
+            else if (frontPage == "guard-comparison" && api.Config.GuardComparisonPreview) DrawGuardComparison();
+        }
+
+        private void DrawGuardComparison()
+        {
+            Panel(new Rect(75, 360, 930, 1110), new Color(.035f, .065f, .12f, .96f));
+            Label(new Rect(120, 410, 840, 80), "护尾玩法对照", 45, Color.white, TextAnchor.MiddleCenter, true);
+            Label(new Rect(135, 510, 810, 170), "同一初始场景 · 不计奖励或排行\n吃到身体后，护尾方案可短暂减少受击损失\n对手和局势会随操作变化", 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
+            if (Button(new Rect(180, 700, 720, 110), "方案 A · 无护尾", new Color(.13f, .48f, .45f))) BeginGuardComparison(0);
+            Label(new Rect(180, 815, 720, 55), string.IsNullOrEmpty(guardComparisonResults[0]) ? "尚未完成" : guardComparisonResults[0], 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
+            if (Button(new Rect(180, 900, 720, 110), "方案 B · 吞食后护尾", new Color(.21f, .36f, .58f))) BeginGuardComparison(1);
+            Label(new Rect(180, 1015, 720, 55), string.IsNullOrEmpty(guardComparisonResults[1]) ? "尚未完成" : guardComparisonResults[1], 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
+            if (Button(new Rect(250, 1120, 580, 90), "返回大厅", new Color(.15f, .22f, .31f))) frontPage = "home";
         }
 
         private void DrawComparison()
@@ -643,11 +749,11 @@ namespace SnakeClub
         {
             PlayerProgress p = CurrentProfile;
             Panel(new Rect(50, 50, 980, 116), new Color(.025f, .07f, .12f, .84f));
-            Label(new Rect(85, 72, 440, 55), "等级 " + Progression.Level(p.experience) + "   天赋点 " + Progression.AvailablePoints(p), 27, Color.white, TextAnchor.MiddleLeft, true);
-            Label(new Rect(560, 72, 420, 55), "金币  " + p.coins, 29, new Color(1f, .82f, .43f), TextAnchor.MiddleRight, true);
+            Label(new Rect(85, 72, 440, 55), AccountServiceAvailable ? "等级 " + Progression.Level(p.experience) + "   天赋点 " + Progression.AvailablePoints(p) : "试玩模式", 27, Color.white, TextAnchor.MiddleLeft, true);
+            Label(new Rect(560, 72, 420, 55), AccountServiceAvailable ? "金币  " + p.coins : "不计奖励", 29, new Color(1f, .82f, .43f), TextAnchor.MiddleRight, true);
             Label(new Rect(80, 205, 920, 56), "S N A K E   C L U B", 28, new Color(.50f, .96f, .88f), TextAnchor.MiddleCenter, true);
             Label(new Rect(80, 262, 920, 120), "小蛇吃大蛇", 82, Color.white, TextAnchor.MiddleCenter, true);
-            Label(new Rect(100, 382, 880, 55), "围猎对手  ·  梦游探洞  ·  每日争榜", 30, new Color(.76f, .91f, .93f), TextAnchor.MiddleCenter);
+            Label(new Rect(100, 382, 880, 55), AccountServiceAvailable ? "围猎对手  ·  梦游探洞  ·  每日争榜" : "全屏操控  ·  吃掉更弱身体", 30, new Color(.76f, .91f, .93f), TextAnchor.MiddleCenter);
             if (homeAvatar != null && homeAvatar.Texture != null) GUI.DrawTexture(new Rect(260, 465, 560, 540), homeAvatar.Texture, ScaleMode.ScaleToFit, true);
             if (Button(new Rect(120, 1035, 840, 142), busy ? "正在准备…" : "开始吞食试玩", new Color(.08f, .61f, .50f))) StartMain();
             if (Button(new Rect(120, 1205, 840, 130), !string.IsNullOrEmpty(friendDate) && friendDate == api.Date ? "旧版好友挑战  ·  60 秒" : "旧版每日挑战  ·  60 秒", new Color(.20f, .38f, .69f))) RequestDaily();
@@ -656,10 +762,10 @@ namespace SnakeClub
             if (SmallButton(new Rect(550, 1390, 205, 108), "探洞", new Color(.19f, .42f, .47f), 30)) OpenCaves();
             if (SmallButton(new Rect(780, 1390, 205, 108), "排行", new Color(.40f, .32f, .47f), 30)) OpenBoard();
             Panel(new Rect(120, 1560, 840, 156), new Color(.025f, .07f, .12f, .82f));
-            string progress = p.expedition != null && !p.expedition.claimed ? "梦游探洞进行中，回来可领取奖励" : "派遣灵蛇梦游探洞，离线也有收获";
+            string progress = !AccountServiceAvailable ? "离线试玩 · 不计账号奖励" : p.expedition != null && !p.expedition.claimed ? "梦游探洞进行中，回来可领取奖励" : "派遣灵蛇梦游探洞，离线也有收获";
             Label(new Rect(145, 1580, 790, 65), progress, 28, new Color(.85f, .96f, .94f), TextAnchor.MiddleCenter);
             Label(new Rect(145, 1650, 790, 40), frontNotice, 22, new Color(.67f, .84f, .86f), TextAnchor.MiddleCenter);
-            if (!api.Connected && SmallButton(new Rect(90, 1760, 240, 70), "重新连接", new Color(.12f, .35f, .34f), 22)) ConnectProfile();
+            if (AccountServiceAvailable && !api.Connected && SmallButton(new Rect(90, 1760, 240, 70), "重新连接", new Color(.12f, .35f, .34f), 22)) ConnectProfile();
             if (SmallButton(new Rect(790, 1760, 200, 70), feedback.Enabled ? "音效：开" : "音效：关", new Color(.12f, .24f, .31f), 22)) feedback.Enabled = !feedback.Enabled;
         }
 
@@ -706,9 +812,11 @@ namespace SnakeClub
 
         private void DrawMore()
         {
-            FrontHeader("更多玩法", "成长、挑战与排行");
+            FrontHeader("更多玩法", api.Connected ? "成长、挑战与排行" : "离线练习 · 不计账号奖励或排行");
             if (Button(new Rect(130, 390, 820, 140), api.Config.StrengthPveServerPreview ? "强弱吞食  ·  成长实验" : api.Config.StrengthRulesPreview ? "强弱吞食  ·  玩家优势" : "旧版围猎  ·  属性生效", new Color(.10f, .55f, .46f))) RequestPve();
-            if (Button(new Rect(130, 570, 820, 140), (!string.IsNullOrEmpty(friendDate) && friendDate == api.Date ? "旧版好友挑战  ·  60 秒" : "旧版每日挑战  ·  60 秒"), new Color(.20f, .38f, .69f))) RequestDaily();
+            string dailyLabel = !api.Connected ? "旧版每日练习  ·  60 秒" :
+                !string.IsNullOrEmpty(friendDate) && friendDate == api.Date ? "旧版好友挑战  ·  60 秒" : "旧版每日挑战  ·  60 秒";
+            if (Button(new Rect(130, 570, 820, 140), dailyLabel, new Color(.20f, .38f, .69f))) RequestDaily();
             if (Button(new Rect(130, 750, 820, 140), "旧版每日排行榜", new Color(.34f, .31f, .62f))) OpenBoard();
             if (Button(new Rect(130, 930, 820, 140), "灵蛇天赋", new Color(.30f, .30f, .56f))) frontPage = "talents";
             int completed = DepthChallenge.CompletedMatches(CurrentProfile);
@@ -783,15 +891,17 @@ namespace SnakeClub
         private void DrawCaves()
         {
             PlayerProgress p = api.Profile ?? practiceProfile;
-            FrontHeader("梦游探洞", "派遣梦境分身，离开游戏后也会继续探索");
+            FrontHeader("梦游探洞", AccountServiceAvailable ? "派遣梦境分身，离开游戏后也会继续探索" : "试玩版暂不开放探洞");
             ExpeditionState expedition = p.expedition;
             if (!api.Connected)
             {
                 Panel(new Rect(100, 570, 880, 390), new Color(.025f, .08f, .14f, .94f));
-                string offline = expedition != null && !expedition.claimed
-                    ? "已有探洞进行中\n联网后同步进度并领取" : "连接账号后可派遣探洞\n对战仍可离线练习";
+                string offline = !AccountServiceAvailable
+                    ? (expedition != null && !expedition.claimed ? "已有探洞记录\n当前试玩版暂不能同步" : "试玩版暂不开放探洞\n可以继续体验吞食对战")
+                    : expedition != null && !expedition.claimed
+                        ? "已有探洞进行中\n联网后同步进度并领取" : "连接账号后可派遣探洞\n对战仍可离线练习";
                 Label(new Rect(150, 650, 780, 170), offline, 35, Color.white, TextAnchor.MiddleCenter, true);
-                if (SmallButton(new Rect(250, 845, 580, 90), "重新连接", new Color(.12f, .51f, .44f), 28)) ConnectProfile();
+                if (AccountServiceAvailable && SmallButton(new Rect(250, 845, 580, 90), "重新连接", new Color(.12f, .51f, .44f), 28)) ConnectProfile();
                 return;
             }
             if (!caveSync.Ready)
@@ -881,7 +991,7 @@ namespace SnakeClub
         {
             frontPage = "leaderboard"; board = null;
             int generation = ++boardGeneration;
-            if (!api.Connected) { frontNotice = "连接后可查看真人排行"; return; }
+            if (!api.Connected) { frontNotice = AccountServiceAvailable ? "连接后可查看真人排行" : "试玩版暂不开放排行榜"; return; }
             api.Get("challenge/leaderboard?rules=" + DailyMatch.RulesVersion, reply =>
             {
                 if (frontPage != "leaderboard" || generation != boardGeneration) return;
@@ -893,7 +1003,7 @@ namespace SnakeClub
 
         private void DrawLeaderboard()
         {
-            FrontHeader("每日挑战榜", board == null ? "真实玩家 · 统一规则 · 成绩经回放验证" : board.date + " · " + DailyMatch.RulesVersion + " · 真实玩家");
+            FrontHeader("每日挑战榜", !AccountServiceAvailable ? "试玩版暂不开放排行榜" : board == null ? "真实玩家 · 统一规则 · 成绩经回放验证" : board.date + " · " + DailyMatch.RulesVersion + " · 真实玩家");
             Panel(new Rect(80, 315, 920, 1110), new Color(.025f, .08f, .14f, .94f));
             if (board == null) Label(new Rect(120, 600, 840, 100), string.IsNullOrEmpty(frontNotice) ? "正在加载…" : frontNotice, 31, Color.white, TextAnchor.MiddleCenter);
             else
@@ -909,7 +1019,7 @@ namespace SnakeClub
                     Label(new Rect(700, 470 + i * 102, 180, 70), row.score.ToString(), 30, Color.white, TextAnchor.MiddleRight, true);
                 }
             }
-            if (SmallButton(new Rect(190, 1490, 700, 105), "挑战好友", new Color(.17f, .40f, .65f), 29))
+            if (AccountServiceAvailable && SmallButton(new Rect(190, 1490, 700, 105), "挑战好友", new Color(.17f, .40f, .65f), 29))
                 frontNotice = "请在已验证的每日挑战结果页分享";
             Label(new Rect(120, 1610, 840, 65), frontNotice, 22, new Color(.75f, .88f, .88f), TextAnchor.MiddleCenter);
         }

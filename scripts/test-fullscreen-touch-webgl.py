@@ -8,8 +8,36 @@ Set SNAKE_TOUCH_VIEWPORT_WIDTH and SNAKE_TOUCH_VIEWPORT_HEIGHT to test another
 viewport; coordinates are mapped to the centered UI and physical corners are
 also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
+Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
+temporary strength-practice skin trial; no account or network service is used.
+Set SNAKE_TOUCH_FRUIT_SCREENSHOT to capture a real pickup in a controlled scene.
+Set SNAKE_TOUCH_FRUIT_MULTIPLE=1 with that option to exercise a same-step burst.
+Set SNAKE_TOUCH_FIRST_BITE_SCREENSHOT to capture an eligible weak-body guide
+in a controlled scene with protection removed and other opponents disabled.
+Set SNAKE_TOUCH_TOPBAR_PRIORITY=1 alongside it to place the target's head
+under the top bar and check that the bar background fades.
 Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
 check a disposable scene with opponent artwork moved over the natural label.
+Set SNAKE_TOUCH_POWER_SCREENSHOT to capture a forced display-only combination
+of an active loop buff and a visible energy pickup.
+Set SNAKE_TOUCH_TIMER_SCREENSHOT to inspect a display-only five-second timer.
+Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
+practice result; this fixture does not represent a natural defeat.
+Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
+Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
+Set SNAKE_TOUCH_RETRY_WAIT=1 alongside it to test waiting after the retry button.
+Set SNAKE_TOUCH_SHARE_LAYOUT=1 alongside it to inspect synthetic share feedback.
+Set SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT to inspect a real head-threat warning
+in a stationary, artificially arranged scene.
+Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
+the actual two-bite cue; this is not a human touch or phone test. Set
+SNAKE_TOUCH_BITE_GUARD=1 alongside it to exercise the offline v17 guard.
+Set SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT for a controlled two-attacker hit.
+Set SNAKE_TOUCH_MUSIC_DUCK=1 alongside it to inspect real damage ducking.
+Set SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT to inspect offline account messaging.
+Set SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT to inspect offline practice and ranking.
+Set SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT to exercise both comparison choices.
+Set SNAKE_TOUCH_STYLE_AUDIT=1 to check label style reuse during IMGUI drawing.
 """
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +55,12 @@ editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/600
 chrome = Path(os.environ.get('SNAKE_CHROME', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
 if not editor.is_file() or not chrome.is_file():
     sys.exit('Unity Editor or Chrome not found; set UNITY_EDITOR and SNAKE_CHROME.')
+if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1' and os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1':
+    sys.exit('Connected trial and offline skin fixtures must be run separately.')
+if os.environ.get('SNAKE_TOUCH_RETRY_WAIT') == '1' and not os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+    sys.exit('SNAKE_TOUCH_RETRY_WAIT requires the controlled head-loss fixture.')
+if os.environ.get('SNAKE_TOUCH_SHARE_LAYOUT') == '1' and not os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+    sys.exit('SNAKE_TOUCH_SHARE_LAYOUT requires the controlled head-loss fixture.')
 
 class Handler(SimpleHTTPRequestHandler):
     def guess_type(self, path):
@@ -55,6 +89,23 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+    if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1' or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
+        config['experimentalBiteGuard'] = True
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
+        config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
+    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+        config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalGuardComparison=True)
+    if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
+        config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
+        api_path = project / 'Assets/Snake/GameApiClient.cs'
+        api = api_path.read_text()
+        before = '        public bool Connected => Profile != null && !string.IsNullOrEmpty(session) && reachable;'
+        after = before + '''
+        // Isolated fixture only: no platform login or network calls.
+        internal void DiagnosticConnectedTrial()
+        { Profile = new PlayerProgress { playerId = "diagnostic-account" }; session = "diagnostic"; reachable = true; }
+'''
+        api_path.write_text(inject_once(api, before, after))
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
         core_path = project / 'Assets/Snake/Core/Arena.cs'
@@ -70,8 +121,168 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         }
 ''' + before
         core_path.write_text(inject_once(core, before, after))
+    if os.environ.get('SNAKE_TOUCH_MUSIC_DUCK') == '1':
+        if not os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
+            sys.exit('SNAKE_TOUCH_MUSIC_DUCK requires SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT')
+        feedback_path = project / 'Assets/Snake/ArenaFeedback.cs'
+        feedback = feedback_path.read_text()
+        before = '        private readonly MusicDucking musicDucking = new MusicDucking();'
+        feedback = inject_once(feedback, before, before + '\n        internal float DiagnosticDucking => musicDucking.Gain;')
+        feedback_path.write_text(feedback)
+    if os.environ.get('SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT'):
+        home_path = project / 'Assets/Snake/HomeScreen.cs'
+        home = home_path.read_text()
+        before = '            if (reconnect.gameObject.activeSelf != showReconnect) reconnect.gameObject.SetActive(showReconnect);'
+        after = before + '\n            if (!accountServiceAvailable) Debug.Log("SNAKE_TOUCH_OFFLINE_HOME " + level.text + " | " + coins.text + " | " + caveTileSubtitle.text + " | " + caveText.text + " | reconnect=" + reconnect.gameObject.activeSelf);'
+        home_path.write_text(inject_once(home, before, after))
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '                Label(new Rect(150, 650, 780, 170), offline, 35, Color.white, TextAnchor.MiddleCenter, true);'
+        after = '                if (!AccountServiceAvailable && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_CAVES " + offline.Replace("\\n", " | "));\n' + before
+        front_path.write_text(inject_once(front, before, after))
+    if os.environ.get('SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT'):
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '            if (Button(new Rect(130, 570, 820, 140), dailyLabel, new Color(.20f, .38f, .69f))) RequestDaily();'
+        after = '            if (!api.Connected && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_MORE " + dailyLabel);\n' + before
+        front = inject_once(front, before, after)
+        before = '            Panel(new Rect(80, 315, 920, 1110), new Color(.025f, .08f, .14f, .94f));'
+        after = '            if (!AccountServiceAvailable && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_BOARD " + frontNotice);\n' + before
+        front = inject_once(front, before, after)
+        before = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); return; }'
+        after = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); Debug.Log("SNAKE_TOUCH_OFFLINE_DAILY practice=" + (daily != null && activeRun == null) + " | " + resultNote); return; }'
+        front_path.write_text(inject_once(front, before, after))
+    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '            guardComparisonVariant = variant;\n            BeginDefaultStrengthPractice();'
+        after = before + '\n            Debug.Log("SNAKE_TOUCH_GUARD_CHOICE " + variant + " " + guardComparisonSeed + " " + firstRun + " " + fixedPve.RulesVersion + " " + fixedPve.Fighters[0].motion.X + " " + fixedPve.Fruit[0].position.x);'
+        front = inject_once(front, before, after)
+        before = '        private void DrawGuardComparison()\n        {'
+        after = before + '\n            if (Event.current.type == EventType.Repaint && !string.IsNullOrEmpty(guardComparisonResults[0])) Debug.Log("SNAKE_TOUCH_GUARD_SUMMARY " + guardComparisonResults[0] + " | " + guardComparisonResults[1]);'
+        front_path.write_text(inject_once(front, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // disposable head-threat fixture\n' + before)
+        before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+        code = inject_once(code, before, before + '\n            if (state != null && state.phase == "running") return; // controlled stationary scene')
+        before = '            if (strengthHeadWarning)\n'
+        after = '''            if (strengthHeadWarning && Event.current.type == EventType.Repaint)
+            {
+                var arrow = (LineRenderer)typeof(ArenaRenderer).GetField("dangerArrow", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(arenaRenderer);
+                Debug.Log("SNAKE_TOUCH_REAL_HEAD_THREAT " + state.strengthHeadThreat + " arrow=" + arrow.enabled);
+            }
+''' + before
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
+        before = '            nameplateEntries.Add(new NameplateEntry { box = new Rect(placed.x, placed.y, NameplateLayout.Width, NameplateLayout.Height),'
+        after = '            if (label.Contains("弱点") && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_FIRST_BITE_LABEL " + label);\n' + before
+        code = inject_once(code, before, after)
+        before = '            if (showFirstBiteCoach) showStrengthIntro = false;'
+        after = '            if (showFirstBiteCoach && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_FIRST_BITE_COACH");\n' + before
+        code = inject_once(code, before, after)
+        before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+        code = inject_once(code, before, before + '\n            if (hasSteered) return; // keep the staged weak segment in place after real input')
+        if os.environ.get('SNAKE_TOUCH_TOPBAR_PRIORITY') == '1':
+            before = '            Panel(GameTopBar, new Color(.035f, .065f, .12f, .90f * TopBarVisibility(state)));'
+            after = '''            if (Event.current.type == EventType.Repaint && TopBarVisibility(state) <= .21f)
+                Debug.Log("SNAKE_TOUCH_TOPBAR_PRIORITY " + TopBarVisibility(state));
+''' + before
+            code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
+        code = inject_once(code, '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();',
+                           '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();\n            api.DiagnosticConnectedTrial();')
+        code = inject_once(code, '        private void Start() => ConnectProfile();',
+                           '        private void Start() { homeAvatar = gameObject.AddComponent<HomeAvatar>(); }')
+        before = '            arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;'
+        code = inject_once(code, before, before + '\n            Debug.Log("SNAKE_TOUCH_CONNECTED_MATCH skin=" + arenaRenderer.SelectedSkin + " owned=" + CurrentProfile.ownedSkins.Contains(arenaRenderer.SelectedSkin));')
+    if os.environ.get('SNAKE_TOUCH_STYLE_AUDIT') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private int diagnosticLabelCalls, diagnosticLabelStyleCreates;\n' + before)
+        before = '            { labelSkin = GUI.skin; labelStyle = new GUIStyle(GUI.skin.label); }'
+        code = inject_once(code, before, '            { labelSkin = GUI.skin; labelStyle = new GUIStyle(GUI.skin.label); diagnosticLabelStyleCreates++; }')
+        before = '            GUI.Label(rect, text, ConfigureStyle(labelStyle, size, color, alignment, bold));'
+        code = inject_once(code, before, '            if (++diagnosticLabelCalls == 200) Debug.Log("SNAKE_TOUCH_STYLE labels=200 creates=" + diagnosticLabelStyleCreates);\n' + before)
+    if os.environ.get('SNAKE_TOUCH_BITE_GUARD') == '1':
+        before = '                    Label(new Rect(88, 173, 580, 40), freeBoost, 31, new Color(.64f, .94f, .86f), TextAnchor.MiddleLeft, true);'
+        code = inject_once(code, before, '                    if (Event.current.type == EventType.Repaint && fixedPve.Tick >= 234) Debug.Log("SNAKE_TOUCH_BOOST_LINES " + primary + " | " + freeBoost);\n' + before)
+        before = '                Panel(BiteGuardPanel, new Color(.08f, .25f, .38f, .92f));'
+        code = inject_once(code, before, '                if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_GUARD " + fixedPve.BiteGuardRemaining + " " + guardStatus);\n' + before)
+    if os.environ.get('SNAKE_TOUCH_MUSIC_DUCK') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticDuckLogged;\n' + before)
+        before = '            if (inGame && !SimulationSuspended) feedback.Observe(state, playerId, fixedPve, audibleStreak);'
+        after = before + '\n            if (!diagnosticDuckLogged && fixedPve != null && fixedPve.LastBiteGuardConsumedTick == fixedPve.Tick && feedback.DiagnosticDucking < .99f) { diagnosticDuckLogged = true; Debug.Log("SNAKE_TOUCH_MUSIC_DUCK " + feedback.DiagnosticDucking.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)); }'
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private float diagnosticGuardFreezeUntil;\n' + before)
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // Controlled fixture only.\n' + before)
+        before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : guardComparison ? guardComparisonSeed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
+        code = inject_once(code, before, '            fixedPve = new PveFixedWorld(run != null ? run.seed : 1, firstRun, profile,')
+        before = '            while (stepTimer >= .05f && !fixedPve.Finished)\n            {\n'
+        code = inject_once(code, before, before + '                if (diagnosticGuardFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n')
+        before = '            bool showContactNotice = !string.IsNullOrEmpty(strengthNotice);'
+        code = inject_once(code, before, '            if (Event.current.type == EventType.Repaint && fixedPve != null && fixedPve.LastBiteGuardConsumedTick == state.tick) Debug.Log("SNAKE_TOUCH_GUARD_CONSUME " + strengthNotice);\n' + before)
+    if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT'):
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticStreakLogged;\n        private float diagnosticStreakFreezeUntil;\n' + before)
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // Fixed diagnostic fixture.\n' + before)
+        before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : guardComparison ? guardComparisonSeed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
+        code = inject_once(code, before, '            fixedPve = new PveFixedWorld(run != null ? run.seed : 5, firstRun, profile,')
+        before = '            while (stepTimer >= .05f && !fixedPve.Finished)\n            {\n'
+        code = inject_once(code, before, before + '                if (diagnosticStreakFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n')
+        before = '                if (diagnosticStreakFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n                byte heading = EncodeDirection(direction);'
+        after = '                if (diagnosticStreakFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n                direction = fixedPve.Tick % 200 < 100 ? new Point(-1, 0) : new Point(0, 1);\n                pointerBoost = fixedPve.Tick % 120 >= 90; hasSteered = true;\n                byte heading = EncodeDirection(direction);'
+        code = inject_once(code, before, after)
+        before = '            if (!strengthWarning && streak > 0 && !string.IsNullOrEmpty(strengthNotice)) strengthNotice += " · " + streak + " 连吃";'
+        after = before + '''
+            if (!diagnosticStreakLogged && Event.current.type == EventType.Repaint && streak == 2 && !strengthWarning)
+            {
+                diagnosticStreakLogged = true; diagnosticStreakFreezeUntil = Time.realtimeSinceStartup + 3f;
+                Debug.Log("SNAKE_TOUCH_STREAK " + state.tick + " attack=" + fixedPve.LastPlayerAttackTick + " " + strengthNotice);
+            }'''
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_POWER_SCREENSHOT'):
+        before = '            bool showPowerPanel = fixedPve != null && fixedPve.StrengthPreview && state != null &&'
+        after = '''            // Diagnostic projection only; this is not a simulated pickup or buff.
+            if (fixedPve != null && fixedPve.StrengthPreview && state != null)
+            { loopBuff = 60; state.strengthPickupPending = false; state.strengthPickupVisible = true; }
+''' + before
+        code = inject_once(code, before, after)
+        before = '                Panel(StrengthPowerPanel, new Color(.15f, .12f, .19f, .87f));'
+        after = '                if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_POWER " + powerHint.Replace("\\n", " | "));\n' + before
+        # This panel is also used for depth events; instrument only its first occurrence.
+        if before not in code:
+            sys.exit('Power panel hook changed')
+        code = code.replace(before, after, 1)
+    if os.environ.get('SNAKE_TOUCH_TIMER_SCREENSHOT'):
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticTimerLogged;\n' + before)
+        before = '            bool urgent = RoundTimerPresentation.IsUrgent(state);'
+        after = '''            // Visual fixture only: do not change the simulated match clock.
+            if (state != null && fixedPve != null && fixedPve.StrengthPreview)
+            {
+                state.remaining = 5f;
+                if (!diagnosticTimerLogged && Event.current.type == EventType.Repaint)
+                { diagnosticTimerLogged = true; Debug.Log("SNAKE_TOUCH_TIMER five seconds"); }
+            }
+''' + before
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // disposable result fixture\n' + before)
+        before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+        code = inject_once(code, before, before + '\n            if (controlActions == 0) return; // wait for an actual drag')
+    if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; PlayerPrefs.SetInt("snake.v3.bestBites.v16", 9); // disposable result fixture\n' + before)
+        before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+        code = inject_once(code, before, before + '\n            if (controlActions == 0) return; // wait for an actual drag')
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
@@ -151,17 +362,104 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    after = '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n' + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
+    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
+        shield_override += '''            var diagnosticThreatFighters = (PveFixedFighter[])fixedPve.Fighters;
+            diagnosticThreatFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+            diagnosticThreatFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(-4000, 0, 0, 80));
+            for (int i = 2; i < diagnosticThreatFighters.Length; i++) diagnosticThreatFighters[i].alive = false;
+'''
+    if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+        shield_override += '''            var diagnosticHeadFighters = (PveFixedFighter[])fixedPve.Fighters;
+            diagnosticHeadFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+            diagnosticHeadFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(0, 0, 0, 80));
+            for (int i = 2; i < diagnosticHeadFighters.Length; i++) diagnosticHeadFighters[i].alive = false;
+'''
+    if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
+        shield_override += '''            var diagnosticGuardFighters = (PveFixedFighter[])fixedPve.Fighters;
+            diagnosticGuardFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+            diagnosticGuardFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(12000, 0, 0, 16));
+            for (int i = 2; i < diagnosticGuardFighters.Length; i++) diagnosticGuardFighters[i].alive = false;
+'''
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
+        shield_override += '''            var diagnosticFighters = (PveFixedFighter[])fixedPve.Fighters;
+            diagnosticFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+            diagnosticFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(5000, 0, 0, 16));
+            for (int i = 2; i < diagnosticFighters.Length; i++) diagnosticFighters[i].alive = false;
+'''
+        if os.environ.get('SNAKE_TOUCH_TOPBAR_PRIORITY') == '1':
+            shield_override = shield_override.replace('new PveFixedMotion(5000, 0, 0, 16)', 'new PveFixedMotion(0, 15000, 16384, 16)')
+    if os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT'):
+        shield_override += '''            var diagnosticFruit = (System.Collections.Generic.List<PveFixedFruit>)fixedPve.Fruit;
+            diagnosticFruit.Clear();
+            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X, fixedPve.Fighters[0].motion.Y), 0));
+'''
+        if os.environ.get('SNAKE_TOUCH_FRUIT_MULTIPLE') == '1':
+            shield_override += '''            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 700, fixedPve.Fighters[0].motion.Y + 500), 0));
+            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 700, fixedPve.Fighters[0].motion.Y - 500), 0));
+'''
+    after = shield_override + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
     after = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));\n                runInputs.Add(heading);'
+    if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 1)
+                {
+                    var actors = (PveFixedFighter[])fixedPve.Fighters;
+                    actors[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+                    actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(-4500, 400, 16384, 80));
+                    actors[2] = new PveFixedFighter("bot-2", new PveFixedMotion(-11700, -400, 49152, 80));
+                }
+                if (fixedPve.Tick == 2) diagnosticGuardFreezeUntil = Time.realtimeSinceStartup + 3f;
+                runInputs.Add(heading);''')
+    if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 2)
+                {
+                    fixedPve.Fighters[0].alive = false;
+                    typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
+                }
+                runInputs.Add(heading);''')
+    if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 2)
+                {
+                    typeof(PveFixedWorld).GetProperty("PlayerSegmentsEaten").SetValue(fixedPve, 7);
+                    typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
+                }
+                runInputs.Add(heading);''')
     if os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 40) { fixedPve.Fighters[0].motion.Grow(32); Debug.Log("SNAKE_TOUCH_GROWN"); }
                 if (fixedPve.Tick == 1 || fixedPve.Tick == 100) Debug.Log("SNAKE_TOUCH_GROWTH_ZOOM " + fixedPve.Tick + " " + Camera.main.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
                 runInputs.Add(heading);''')
+    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 1)
+                {
+                    fixedPve.Fighters[0].alive = false;
+                    typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
+                }
+                runInputs.Add(heading);''')
     code = inject_once(code, before, after)
-    before = '                else { paused = !paused; if (paused) feedback.SuspendAudio(); }'
-    after = '                else { paused = !paused; Debug.Log("SNAKE_TOUCH_PAUSED " + (paused ? 1 : 0)); if (paused) feedback.SuspendAudio(); }'
+    if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '                        Debug.Log("SNAKE_TOUCH_COACHING " + details.Replace("\\n", " | "));\n' + before
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+        if os.environ.get('SNAKE_TOUCH_SHARE_LAYOUT') == '1':
+            before = '                        string details = string.IsNullOrEmpty(advice) ? resultNote : resultNote + "\\n" + advice;'
+            after = '                        resultNote = "成绩已验证 · 金币 +35"; shareNotice = "分享暂不可用"; // synthetic layout only\n' + before
+            code = inject_once(code, before, after)
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '                        Debug.Log("SNAKE_TOUCH_HEAD_LOSS " + outcome + " | " + details.Replace("\\n", " | "));\n' + before
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '                        Debug.Log("SNAKE_TOUCH_GUARD_RESULT " + title + " | " + details.Replace("\\n", " | "));\n' + before
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '                        Debug.Log("SNAKE_TOUCH_LOCAL_BEST " + details.Replace("\\n", " | ") + " stored=" + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0));\n' + before
+        code = inject_once(code, before, after)
+    before = 'paused = !paused;'
+    after = 'paused = !paused; Debug.Log("SNAKE_TOUCH_PAUSED " + (paused ? 1 : 0));'
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_VARY_LABELS') == '1':
         before = '            if (Button(GamePauseButton, online ? "退出" : (paused ? "继续" : "暂停"), new Color(.10f, .17f, .25f, .92f)))'
@@ -196,6 +494,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     app_path.write_text(code)
     front_path = project / 'Assets/Snake/SnakeGameFront.cs'
     front = front_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
+        before = '                index => previewSkin = index, EquipPreviewSkin, TrialPreviewSkin);'
+        after = '''                index => { previewSkin = index; Debug.Log("SNAKE_TOUCH_CONNECTED_SELECTED " + index); }, EquipPreviewSkin,
+                () => { TrialPreviewSkin(); Debug.Log("SNAKE_TOUCH_CONNECTED_TRIAL skin=" + ActiveStrengthTrial + " owned=" + CurrentProfile.ownedSkins.Contains(previewSkin)); });'''
+        front = inject_once(front, before, after)
     if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1':
         before = '                index => previewSkin = index, EquipPreviewSkin, TrialPreviewSkin);'
         after = '                index => { previewSkin = index; Debug.Log("SNAKE_TOUCH_SKIN_SELECTED " + index); }, index => { EquipPreviewSkin(index); Debug.Log("SNAKE_TOUCH_SKIN_EQUIPPED " + EffectiveSkin); }, TrialPreviewSkin);'
@@ -205,6 +508,26 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     front_path.write_text(inject_once(front, before, after))
     renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
     renderer = renderer_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
+        before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
+        renderer = inject_once(renderer, before, '        private bool diagnosticFirstBiteLogged;\n' + before)
+        before = '            firstBiteRing.enabled = guideFound;'
+        after = before + '''
+            if (guideFound && !diagnosticFirstBiteLogged)
+            { diagnosticFirstBiteLogged = true; Debug.Log("SNAKE_TOUCH_FIRST_BITE " + guidePoint.x + " " + guidePoint.z); }
+'''
+        renderer = inject_once(renderer, before, after)
+    if os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT'):
+        before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
+        renderer = inject_once(renderer, before, '        private bool diagnosticFruitFrozen;\n' + before)
+        before = '                visualClock.Advance(Time.deltaTime, MotionPaused);'
+        renderer = inject_once(renderer, before, '                visualClock.Advance(Time.deltaTime, MotionPaused || diagnosticFruitFrozen);')
+        before = '            float fruitAge = visualClock.Time - strengthFruitStarted;'
+        after = before + '''
+            if (!diagnosticFruitFrozen && strengthFruitStarted >= 0f && fruitAge >= .2f && fruitAge < .45f)
+            { diagnosticFruitFrozen = true; Debug.Log("SNAKE_TOUCH_FRUIT_REAL tick=" + seenStrengthFruitTick + " additional=" + additionalFruitCount); }
+'''
+        renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
         before = '        public bool TryCharacterScreenBounds(string id, out Rect screenBounds)'
         after = '''        // Disposable fixture: place real opponent artwork over the natural player label.

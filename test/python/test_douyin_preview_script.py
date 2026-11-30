@@ -16,7 +16,7 @@ class PreviewScriptTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         scripts = self.root / 'scripts'
         scripts.mkdir()
-        for name in ('build-douyin-preview.py', 'unity_defines.py', 'DouyinPreviewBuild.cs'):
+        for name in ('build-douyin-preview.py', 'preview_manifest.py', 'unity_defines.py', 'DouyinPreviewBuild.cs'):
             shutil.copy2(ROOT / 'scripts' / name, scripts / name)
         unity = self.root / 'unity'
         for folder in ('Assets/Resources', 'Assets/Snake/Editor', 'Assets/Editor/ReferenceSkins',
@@ -26,7 +26,8 @@ class PreviewScriptTests(unittest.TestCase):
         (unity / 'Assets/Plugins/ByteGame/com.bytedance.starksdk/package.json').write_text('{}')
         (unity / 'Assets/Resources/GameConfig.json').write_text(json.dumps({
             'serverUrl': 'ws://localhost', 'apiUrl': 'http://localhost',
-            'allowDevLogin': True, 'allowReferenceSkinPreview': True
+            'allowDevLogin': True, 'allowReferenceSkinPreview': True,
+            'rewardedAdUnitId': 'local-ad-unit', 'unknownLocalField': 'local-secret-fixture'
         }))
         (unity / 'ProjectSettings/ProjectSettings.asset').write_text('  scriptingDefineSymbols: {}\n  scriptingBackend: {}\n')
         self.editor = self.root / 'fake-editor'
@@ -80,7 +81,7 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
     def tearDown(self):
         self.temp.cleanup()
 
-    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False):
+    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False):
         capture = self.root / 'capture.json'
         output = self.root / ('internal' if include_reference else 'normal')
         command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
@@ -89,6 +90,12 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
             command.append('--include-reference-skins')
         if fixed_pve:
             command.append('--fixed-pve-preview')
+        if strength:
+            command.append('--strength-pve-preview')
+        if guard:
+            command.append('--bite-guard-preview')
+        if guard_comparison:
+            command.append('--guard-comparison-preview')
         if no_graphics:
             command.append('--no-graphics')
         if graphics:
@@ -104,13 +111,36 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertTrue(result['guard'])
         self.assertEqual(result['config']['apiUrl'], '')
         self.assertEqual(result['config']['serverUrl'], '')
+        self.assertEqual(result['config']['rewardedAdUnitId'], '')
+        self.assertNotIn('unknownLocalField', result['config'])
         self.assertFalse(result['config']['allowDevLogin'])
         self.assertFalse(result['config']['experimentalFixedPve'])
+        self.assertFalse(result['config']['experimentalBiteGuard'])
+        self.assertFalse(result['config']['experimentalGuardComparison'])
         self.assertFalse(result['config']['allowReferenceSkinPreview'])
         self.assertFalse(result['referencePresent'])
         self.assertEqual(result['referenceOptIn'], '0')
         self.assertTrue(result['noGraphics'])
         self.assertIn('scriptingDefineSymbols: {}', (self.root / 'unity/ProjectSettings/ProjectSettings.asset').read_text())
+
+    def test_preview_provenance_is_outside_the_project_and_tracks_staged_content(self):
+        self.build()
+        output = self.root / 'normal'
+        manifest = json.loads((output / 'snake-preview-build.json').read_text())
+        self.assertEqual(manifest['schema'], 1)
+        self.assertTrue(manifest['offline_preview'])
+        self.assertTrue(manifest['no_graphics'])
+        self.assertFalse(manifest['reference_skins'])
+        self.assertRegex(manifest['staged_project_sha256'], r'^[0-9a-f]{64}$')
+        self.assertRegex(manifest['exported_project_sha256'], r'^[0-9a-f]{64}$')
+        self.assertFalse((output / 'tt-minigame' / 'snake-preview-build.json').exists())
+        self.assertNotIn('local-secret-fixture', json.dumps(manifest))
+        output.rename(self.root / 'first-output')
+        (self.root / 'unity/Assets/Resources/new-asset.txt').write_text('changed staged content')
+        self.build()
+        changed = json.loads((output / 'snake-preview-build.json').read_text())
+        self.assertNotEqual(manifest['staged_project_sha256'], changed['staged_project_sha256'])
+        self.assertEqual(manifest['exported_project_sha256'], changed['exported_project_sha256'])
 
     def test_fixed_pve_preview_is_explicit_and_offline(self):
         result = self.build(fixed_pve=True)
@@ -119,6 +149,42 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertEqual(result['config']['serverUrl'], '')
         self.assertFalse(result['config']['allowDevLogin'])
         self.assertFalse(result['referencePresent'])
+
+    def test_strength_preview_does_not_enable_guard_implicitly(self):
+        result = self.build(strength=True)
+        self.assertTrue(result['config']['experimentalStrengthPve'])
+        self.assertFalse(result['config']['experimentalBiteGuard'])
+
+    def test_guard_comparison_is_explicit_and_exclusive(self):
+        config = self.build(guard_comparison=True)['config']
+        self.assertTrue(config['experimentalGuardComparison'])
+        self.assertFalse(config['experimentalBiteGuard'])
+        self.assertFalse(config['allowDevLogin'])
+        self.assertEqual(config['apiUrl'], '')
+        command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'), '--appid', 'test-appid',
+                   '--output', str(self.root / 'conflict'), '--guard-comparison-preview', '--strength-pve-preview']
+        self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+
+    def test_guard_preview_requires_explicit_offline_strength_mode(self):
+        result = self.build(strength=True, guard=True)
+        config = result['config']
+        self.assertTrue(config['experimentalFixedPve'])
+        self.assertTrue(config['experimentalStrengthPve'])
+        self.assertTrue(config['experimentalBiteGuard'])
+        self.assertFalse(config['experimentalFixedPveServer'])
+        self.assertFalse(config['experimentalLocalStrengthPveServer'])
+        self.assertFalse(config['experimentalLocalStrengthPveV17'])
+        self.assertFalse(config['allowDevLogin'])
+        self.assertEqual(config['serverUrl'], '')
+        self.assertEqual(config['apiUrl'], '')
+
+    def test_guard_without_strength_is_rejected_before_build(self):
+        command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
+                   '--appid', 'test-appid', '--output', str(self.root / 'bad'), '--bite-guard-preview']
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('--bite-guard-preview requires --strength-pve-preview', result.stderr)
+        self.assertFalse((self.root / 'bad').exists())
 
     def test_reference_art_requires_explicit_internal_opt_in(self):
         result = self.build(include_reference=True)

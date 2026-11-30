@@ -85,6 +85,82 @@ async function main() {
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `for (const type of ['touchstart','touchend','touchcancel']) document.addEventListener(type, e => console.log('SNAKE_TOUCH_DOM ' + type + ' ' + [...e.changedTouches].map(t => t.identifier).join(',') + ' ' + [...e.touches].map(t => t.identifier).join(',')), true);` });
   await call('Page.navigate', { url: process.argv[3] });
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HOME'), 'Unity home', 50000);
+  if (process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT) {
+    await delay(500); await tap(270, 640); await delay(500);
+    const chooser = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT, Buffer.from(chooser.data, 'base64'));
+    await tap(270, 400);
+    const first = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_CHOICE 0 ')), 'start comparison A');
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_RESULT 方案 A · 结束 | 护尾对照 · 不计账号奖励或排行')), 'comparison A result');
+    await delay(300); await tap(180, 738);
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_SUMMARY 吃 0 节 · 失 0 节 · 存活 0 秒 |')), 'comparison summary after return');
+    await delay(200);
+    const after = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT + '.after.png', Buffer.from(after.data, 'base64'));
+    await tap(270, 480);
+    const second = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_CHOICE 1 ')), 'start comparison B');
+    const parse = line => line.match(/SNAKE_TOUCH_GUARD_CHOICE (\d) (-?\d+) (True|False) (\S+) (-?\d+) (-?\d+)/);
+    const a = parse(first), b = parse(second);
+    if (!a || !b || a[2] !== b[2] || a[3] !== b[3] || a[5] !== b[5] || a[6] !== b[6] ||
+        a[4] !== 'strength-local-advantage-16' || b[4] !== 'strength-local-advantage-17')
+      throw Error('comparison variants do not share initial setup: ' + first + ' / ' + second);
+    console.log('PASS chooser, controlled A result and B start share the initial setup');
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT) {
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_HOME 试玩模式 | 不计奖励')), 'offline-only home');
+    await delay(300); await tap(425, 755);
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_MORE 旧版每日练习  ·  60 秒')), 'offline daily practice label');
+    const moreShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT, Buffer.from(moreShot.data, 'base64'));
+    await tap(270, 410);
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_BOARD 试玩版暂不开放排行榜')), 'offline ranking explanation');
+    const boardShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT + '.board.png', Buffer.from(boardShot.data, 'base64'));
+    let actionIndex = events.length;
+    await tap(75, 70);
+    await waitFor(() => hasSince(actionIndex, 'SNAKE_TOUCH_OFFLINE_HOME 试玩模式 | 不计奖励'), 'return to offline home');
+    actionIndex = events.length; await tap(425, 755);
+    await waitFor(() => hasSince(actionIndex, 'SNAKE_TOUCH_OFFLINE_MORE 旧版每日练习  ·  60 秒'), 'return to offline more');
+    actionIndex = events.length; await tap(270, 320);
+    await waitFor(() => hasSince(actionIndex, 'SNAKE_TOUCH_OFFLINE_DAILY practice=True | 离线练习不计账号奖励'), 'actual offline daily practice');
+    console.log('PASS offline daily practice starts without a signed run; unavailable ranking is clearly labelled');
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT) {
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_HOME 试玩模式 | 不计奖励 | 试玩暂不开放 | 离线试玩 · 不计账号奖励 | reconnect=False')), 'offline-only home');
+    const homeShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT, Buffer.from(homeShot.data, 'base64'));
+    await delay(300); await tap(270, 755);
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_OFFLINE_CAVES 试玩版暂不开放探洞 | 可以继续体验吞食对战')), 'offline caves explanation');
+    const caveShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT + '.caves.png', Buffer.from(caveShot.data, 'base64'));
+    console.log('PASS offline home and caves accurately describe unavailable account features');
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_CONNECTED_TRIAL === '1') {
+    await delay(600); await tap(115, 755); await delay(400);
+    let index = events.length; await tap(385, 500);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_SELECTED 1'), 'select unowned skin');
+    index = events.length; await tap(270, 846);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_TRIAL skin=1 owned=False'), 'enable free practice trial');
+    await delay(400);
+    if (process.env.SNAKE_TOUCH_CONNECTED_TRIAL_SCREENSHOT) {
+      const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_CONNECTED_TRIAL_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    }
+    index = events.length; await tap(270, 846);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_TRIAL skin=-1 owned=False'), 'restore account skin');
+    index = events.length; await tap(270, 846);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_TRIAL skin=1 owned=False'), 're-enable practice trial');
+    await tap(88, 58); await delay(400);
+    index = events.length; await tap(270, 640);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_CONNECTED_MATCH skin=1 owned=False'), 'start trial with selected visual');
+    console.log('PASS synthetic connected account: free trial, restore, and strength match visual');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_SKIN_CHECK === '1') {
     await delay(600);
     let index = events.length;
@@ -111,7 +187,136 @@ async function main() {
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 0'), 'restore default view');
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (process.env.SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT) {
+    const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_REAL_HEAD_THREAT bot-1 arrow=True')), 'actual nearby head threat');
+    await delay(200);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS actual head-threat warning in controlled scene: ' + line);
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT) {
+    const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_CONSUME 护尾生效 · 失 2 节')), 'real guard consumption');
+    if (process.env.SNAKE_TOUCH_MUSIC_DUCK === '1') {
+      await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_MUSIC_DUCK 0.62')), 'actual damage ducking');
+      console.log('PASS actual damage temporarily reduces music gain');
+    }
+    await delay(150);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS actual guard consumption in controlled scene: ' + line);
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_FIRST_BITE_SCREENSHOT) {
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+    const line = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_FIRST_BITE ')), 'eligible nearby weak-body guide');
+    if (process.env.SNAKE_TOUCH_TOPBAR_PRIORITY !== '1')
+      await waitFor(() => hasSince(0, 'SNAKE_TOUCH_FIRST_BITE_LABEL AI · 弱点'), 'matching opponent label');
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_FIRST_BITE_COACH'), 'matching first-bite coaching');
+    if (process.env.SNAKE_TOUCH_TOPBAR_PRIORITY === '1')
+      await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TOPBAR_PRIORITY '), 'priority opponent under faded top bar');
+    await delay(150);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_FIRST_BITE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS eligible weak-body guide in controlled scene: ' + line);
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_FRUIT_SCREENSHOT) {
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+    const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_FRUIT_REAL tick=\d+/.test(e)), 'actual fruit pickup', 15000);
+    if (process.env.SNAKE_TOUCH_FRUIT_MULTIPLE === '1' && !line.includes('additional=2')) throw Error('Missing same-step pickup positions: ' + line);
+    await delay(150);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_FRUIT_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS actual player fruit pickup rendered in a controlled scene: ' + line);
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_STREAK_SCREENSHOT) {
+    const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_STREAK \d+ attack=234 .*2 连吃/.test(e)), 'actual two-bite streak', 90000);
+    if (process.env.SNAKE_TOUCH_BITE_GUARD === '1') {
+      await waitFor(() => events.find(e => /SNAKE_TOUCH_GUARD [1-9]\d* 护尾 [1-3]秒\n每位对手最多吃1节/.test(e)), 'active guard HUD');
+      await waitFor(() => events.find(e => /SNAKE_TOUCH_BOOST_LINES 吸果 · 攻防强化 [0-9]+秒 \| 免耗加速剩 [0-9]+ 秒/.test(e)), 'separate opening and free boost status');
+    }
+    await delay(150);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_STREAK_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS actual scripted bite streak rendered: ' + line);
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_COACHING_SCREENSHOT) {
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_COACHING 试玩 · 不计账号奖励或排行 | 下局试试：留意金点，从尾部接近'), 'artificial no-bite result');
+    await delay(300);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_COACHING_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS artificial no-bite result shows coaching and practice status');
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT) {
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_LOCAL_BEST 试玩 · 不计账号奖励或排行 | 新纪录 · 本机普通局最高吞食 7 节 stored=7'), 'local best result');
+    await delay(300);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS controlled local best result persisted and displayed');
+    return;
+  }
+  if (process.env.SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT) {
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+    const expected = process.env.SNAKE_TOUCH_SHARE_LAYOUT === '1'
+      ? 'SNAKE_TOUCH_HEAD_LOSS 正面攻防较弱，被淘汰 | 成绩已验证 · 金币 +35 | 下局试试：避开正面，寻找尾巴 | 分享暂不可用'
+      : 'SNAKE_TOUCH_HEAD_LOSS 正面攻防较弱，被淘汰 | 试玩 · 不计账号奖励或排行 | 本机普通局最高吞食 9 节 | 下局试试：避开正面，寻找尾巴';
+    await waitFor(() => hasSince(0, expected), 'actual head loss result');
+    await delay(300);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    const next = events.length;
+    await tap(270, 655);
+    await waitFor(() => hasSince(next, 'SNAKE_TOUCH_READY'), 'retry after head loss');
+    if (process.env.SNAKE_TOUCH_RETRY_WAIT === '1') {
+      await delay(700);
+      if (events.slice(next).some(e => e.includes('SNAKE_TOUCH_TICK'))) throw Error('retry advanced before input');
+      let pauseIndex = events.length;
+      await tap(80, 160);
+      await waitFor(() => hasSince(pauseIndex, 'SNAKE_TOUCH_PAUSED 1'), 'pause before retry input');
+      await delay(200); await tap(270, 525); await delay(500);
+      if (events.slice(next).some(e => e.includes('SNAKE_TOUCH_TICK'))) throw Error('retry advanced after pause without input');
+      const startIndex = events.length;
+      await touch('touchStart', [point(250, 920)]); await delay(100);
+      await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
+      await waitFor(() => events.slice(startIndex).some(e => /SNAKE_TOUCH_TICK 1 64 0(?:\s|$)/.test(e)), 'retry starts with actual drag');
+      console.log('PASS retry waits through pause and resumes only on a real drag');
+    }
+    console.log('PASS controlled actual head loss explains the outcome and next step');
+    return;
+  }
+  // First-time practice intentionally waits for real gameplay input. Start
+  // at the physical corner, including any margin outside the centered UI.
+  await drag('first-input physical top-left', (8 - viewportLeft) / viewportScale,
+    (8 - viewportTop) / viewportScale, (8 - viewportLeft) / viewportScale,
+    (58 - viewportTop) / viewportScale, 192);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
+  if (process.env.SNAKE_TOUCH_TIMER_SCREENSHOT) {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TIMER five seconds'), 'forced timer display');
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_TIMER_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS controlled five-second timer display');
+  }
+  if (process.env.SNAKE_TOUCH_STYLE_AUDIT === '1') {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_STYLE labels=200 creates=1'), 'label style reuse');
+    console.log('PASS 200 label draws reused one style under a stable GUI skin');
+  }
+  if (process.env.SNAKE_TOUCH_POWER_SCREENSHOT) {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_POWER 围猎 +10% 3秒 | 能量出现 · 拾取后攻防强化'), 'forced power notice');
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_POWER_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS controlled loop buff and pickup notice rendered');
+  }
   if (process.env.SNAKE_TOUCH_NAMEPLATE_CHECK === '1') {
     try { await waitFor(() => hasSince(0, 'SNAKE_TOUCH_NAMEPLATE_AVOID '), 'player nameplate avoids moved opponent artwork'); }
     catch (error) { throw Error(error.message + '; geometry: ' + events.filter(e => e.includes('SNAKE_TOUCH_NAMEPLATE_PROBE ')).slice(-3).join(' | ')); }
@@ -136,6 +341,7 @@ async function main() {
     console.log('PASS actual renderer zooms out after injected growth');
   }
   await drag('top-left', 10, 20, 10, 100, 192);
+  await drag('top status text', 120, 80, 180, 80, 0);
   await drag('top-right', 530, 20, 450, 20, 128);
   await drag('bottom-left', 10, 940, 10, 860, 64);
   await drag('bottom-right', 530, 940, 450, 940, 128);

@@ -4,6 +4,25 @@
 Temporary instrumentation records actual simulation inputs in a disposable build.
 By default an upward first drag and a fixed seed exercise recovery. Set
 SNAKE_STRENGTH_OPENING_LEFT=1 to check the capped leftward opening.
+Set SNAKE_STRENGTH_CAPTURE_TIMER=1 and SNAKE_STRENGTH_CAPTURE_DIR to
+inspect an actual five-second timer and count any countdown sound events.
+Set SNAKE_STRENGTH_NORMAL_BEST=1 to check the local record on a normal run.
+Set SNAKE_STRENGTH_NORMAL_WAIT=1 to check first-input waiting on a normal run.
+Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
+capture an actual same-step multi-fruit effect without freezing the match.
+Set SNAKE_STRENGTH_CAPTURE_FIRST_BITE=1 and SNAKE_STRENGTH_CAPTURE_DIR to
+capture an actual first-bite guide without freezing or repositioning snakes.
+Set SNAKE_STRENGTH_CAPTURE_HEAD_THREAT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
+observe an actual stronger-head warning during an unmodified match; the
+asynchronous screenshot may be taken after the warning has disappeared.
+Add SNAKE_STRENGTH_FREEZE_HEAD_THREAT=1 to freeze the simulation briefly only
+after that real event, so a screenshot can inspect the triggered frame.
+Add SNAKE_STRENGTH_CAPTURE_RECENT_HEAD=1 to capture the past-tense cue after
+the actual threat ends, without freezing the match.
+Alternatively set SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD=1 to inspect when
+actual combat or recovery feedback takes priority over the recent cue.
+Set SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY=1 to require that real damage
+and recovery guidance are shown together at least once in the match.
 This does not replace device, Douyin or multitouch hardware validation.
 """
 from functools import partial
@@ -35,11 +54,27 @@ if opening_left not in ('0', '1'):
 require_recovery = os.environ.get('SNAKE_STRENGTH_REQUIRE_RECOVERY', '1')
 if require_recovery not in ('0', '1'):
     sys.exit('SNAKE_STRENGTH_REQUIRE_RECOVERY must be 0 or 1.')
+if os.environ.get('SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY') == '1' and require_recovery != '1':
+    sys.exit('Damage-with-recovery validation requires recovery validation.')
 require_protection_cue = os.environ.get('SNAKE_STRENGTH_REQUIRE_PROTECTION_CUE', '1')
 if require_protection_cue not in ('0', '1'):
     sys.exit('SNAKE_STRENGTH_REQUIRE_PROTECTION_CUE must be 0 or 1.')
 weak_edge_capture = os.environ.get('SNAKE_WEAK_EDGE_CAPTURE_DIR', '')
 body_edge_capture = os.environ.get('SNAKE_BODY_THREAT_CAPTURE_DIR', '')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
+    sys.exit('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT requires SNAKE_STRENGTH_CAPTURE_DIR.')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
+    sys.exit('SNAKE_STRENGTH_CAPTURE_FIRST_BITE requires SNAKE_STRENGTH_CAPTURE_DIR.')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
+    sys.exit('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT requires SNAKE_STRENGTH_CAPTURE_DIR.')
+if os.environ.get('SNAKE_STRENGTH_FREEZE_HEAD_THREAT') == '1' and os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') != '1':
+    sys.exit('SNAKE_STRENGTH_FREEZE_HEAD_THREAT requires head-threat capture.')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD') == '1' and os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') != '1':
+    sys.exit('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD requires head-threat capture.')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1' and os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') != '1':
+    sys.exit('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD requires head-threat capture.')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1' and os.environ.get('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD') == '1':
+    sys.exit('Choose either displayed or suppressed recent-head capture.')
 # The default recovery scenario holds the simulation at tick 9 until the
 # actual touch arrives. Custom seeds and visual capture scenarios stay natural.
 pin_opening = (require_recovery == '1' and opening_left == '0' and
@@ -61,7 +96,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def inject_once(code, before, after):
     if code.count(before) != 1:
-        sys.exit('Input diagnostic hook changed; inspect and update the fixture.')
+        sys.exit('Input diagnostic hook changed; inspect and update the fixture: ' + repr(before[:140]))
     return code.replace(before, after, 1)
 
 with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
@@ -77,15 +112,104 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') == '1':
+        freeze_head_threat = os.environ.get('SNAKE_STRENGTH_FREEZE_HEAD_THREAT') == '1'
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        fields = '        private bool diagnosticHeadThreatLogged;\n'
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD') == '1':
+            fields += '        private bool diagnosticRecentHeadLogged;\n'
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1':
+            fields += '        private bool diagnosticSuppressedHeadLogged;\n'
+        if freeze_head_threat:
+            fields += '        private float diagnosticHeadThreatFreezeUntil;\n'
+        code = inject_once(code, before, fields + before)
+        if freeze_head_threat:
+            before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+            code = inject_once(code, before, before + '\n            if (Time.realtimeSinceStartup < diagnosticHeadThreatFreezeUntil) { stepTimer = 0; return; }')
+        before = '            if (strengthHeadWarning)\n'
+        after = '''            if (strengthHeadWarning && !diagnosticHeadThreatLogged && Event.current.type == EventType.Repaint)
+            {
+                var arrow = (LineRenderer)typeof(ArenaRenderer).GetField("dangerArrow", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(arenaRenderer);
+                if (arrow.enabled)
+                {
+                    diagnosticHeadThreatLogged = true; HEAD_THREAT_FREEZE
+                    var camera = (Camera)typeof(ArenaRenderer).GetField("view", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(arenaRenderer);
+                    Vector3 tip = camera.WorldToScreenPoint(arrow.GetPosition(1));
+                    Debug.Log("SNAKE_TOUCH_REAL_HEAD_THREAT " + state.tick + " " + state.strengthHeadThreat + " tip=" +
+                        tip.x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "," +
+                        (Screen.height - tip.y).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+                }
+            }
+''' + before
+        after = after.replace('HEAD_THREAT_FREEZE', 'diagnosticHeadThreatFreezeUntil = Time.realtimeSinceStartup + 2f;' if freeze_head_threat else '')
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD') == '1':
+            after = after.replace(before, '''            if (recentHeadWarning && !diagnosticRecentHeadLogged && Event.current.type == EventType.Repaint)
+            { diagnosticRecentHeadLogged = true; Debug.Log("SNAKE_TOUCH_RECENT_HEAD " + state.tick); }
+''' + before)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1':
+            after = after.replace(before, '''            if (recentHeadEvent && !recentHeadWarning && !diagnosticSuppressedHeadLogged && Event.current.type == EventType.Repaint)
+            {
+                diagnosticSuppressedHeadLogged = true;
+                Debug.Log("SNAKE_TOUCH_SUPPRESSED_HEAD " + state.tick + " recovery=" + showRecovery + " contact=" + showContactNotice + " body=" + strengthBodyWarning);
+            }
+''' + before)
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticFirstBiteCoachLogged;\n' + before)
+        before = '            if (showFirstBiteCoach) showStrengthIntro = false;'
+        after = '''            if (showFirstBiteCoach && !diagnosticFirstBiteCoachLogged && Event.current.type == EventType.Repaint)
+            { diagnosticFirstBiteCoachLogged = true; Debug.Log("SNAKE_TOUCH_REAL_FIRST_BITE " + state.tick + " " + arenaRenderer.FirstBiteTarget(state)); }
+''' + before
+        code = inject_once(code, before, after)
+    # Historical fixtures require a fixed amount of automatic movement before
+    # their first drag. Bypass only in this disposable diagnostic build; a
+    # regular unpinned run exercises the actual first-input waiting behavior.
+    normal_best = os.environ.get('SNAKE_STRENGTH_NORMAL_BEST') == '1'
+    legacy_opening_fixture = (normal_best or pin_opening or opening_left == '1' or weak_edge_capture or body_edge_capture or
+                              os.environ.get('SNAKE_STRENGTH_CAPTURE_FRUIT') == '1' or
+                              os.environ.get('SNAKE_STRENGTH_CAPTURE_FADE') == '1')
+    if legacy_opening_fixture:
+        before = '''        private bool WaitingForInitialControl => inGame && (defaultStrengthPractice || (api != null && api.Config.StrengthPvePreview)) && activeRun == null &&
+            fixedPve != null && fixedPve.Tick == 0 && !hasSteered && controlActions == 0;'''
+        code = inject_once(code, before, '        private bool WaitingForInitialControl => false;')
+        print('Diagnostic run without first-input waiting for the selected normal-round fixture.' if normal_best else 'Historical diagnostic fixture: first-input waiting bypassed in the temporary build.', flush=True)
+    if normal_best or os.environ.get('SNAKE_STRENGTH_NORMAL_WAIT') == '1':
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // select ordinary rules; do not alter the simulation\n' + before)
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
     before = '                    if (resultVisible)\n                    {\n                        SnakeState own = state.snakes.Find(s => s.id == playerId);'
-    after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
+    home_record_log = ' Debug.Log("SNAKE_TOUCH_STORED_BEST " + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0));' if normal_best else ''
+    after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME");' + home_record_log + ' }\n' + before
     code = inject_once(code, before, after)
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private int strengthDiagnosticSeed;\n' + before
     code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_STRENGTH_CAPTURE_TIMER') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool strengthDiagnosticTimer;\n' + before)
+        before = '            bool urgent = RoundTimerPresentation.IsUrgent(state);'
+        after = '''            if (!strengthDiagnosticTimer && state != null && state.phase == "running" && state.remaining <= 5f && state.remaining > 4f && Event.current.type == EventType.Repaint)
+            { strengthDiagnosticTimer = true; Debug.Log("SNAKE_TOUCH_REAL_TIMER " + state.tick + " " + state.remaining); }
+''' + before
+        code = inject_once(code, before, after)
+        feedback_path = project / 'Assets/Snake/ArenaFeedback.cs'
+        feedback = feedback_path.read_text()
+        before = '            if (output == null || clip == null) return;'
+        after = before + '\n            if (clip == countdown) Debug.Log("SNAKE_TOUCH_COUNTDOWN " + cursor.LastTick);'
+        feedback_path.write_text(inject_once(feedback, before, after))
+    if os.environ.get('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT') == '1':
+        renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
+        renderer = renderer_path.read_text()
+        before = '        private LineRenderer strengthFruitRing;'
+        renderer = inject_once(renderer, before, '        private bool diagnosticMultiFruit;\n' + before)
+        before = '            var levelPlayer = state.snakes.Find(item => item.id == playerId && item.alive && item.segments.Count > 0);'
+        after = '''            if (!diagnosticMultiFruit && strengthFruitRing.enabled && additionalFruitCount > 0)
+            { diagnosticMultiFruit = true; Debug.Log("SNAKE_TOUCH_REAL_MULTI_FRUIT " + state.strengthFruitTick + " " + (additionalFruitCount + 1)); }
+''' + before
+        renderer_path.write_text(inject_once(renderer, before, after))
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool strengthDiagnosticOpeningLogged;\n' + before
     code = inject_once(code, before, after)
@@ -117,7 +241,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
-    before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
+    before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : guardComparison ? guardComparisonSeed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
     try:
         default_seed = '58' if opening_left == '1' else '1016' if pin_opening else '39'
         diagnostic_seed = int(os.environ.get('SNAKE_STRENGTH_SEED', default_seed))
@@ -201,7 +325,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));
                 runInputs.Add(heading);'''
     code = inject_once(code, before, after)
-    before = '            if (showProtection || showRecovery || showStrengthIntro)\n'
+    before = '            if (showGuidance)\n'
     after = '''            string visibleProtectionCue = showProtection ? protectionText :
                 showRecovery && recoveryText.Contains("出生保护结束") ? "出生保护结束 · 回追并行" : "";
             if (visibleProtectionCue != strengthDiagnosticCue)
@@ -215,7 +339,8 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 strengthDiagnosticRecovery = visibleRecovery;
                 int marked = 0;
                 for (int i = 0; i < fixedPve.Fruit.Count; i++) if (fixedPve.IsRecoveryFruit(i)) marked++;
-                Debug.Log("SNAKE_TOUCH_RECOVERY " + state.tick + " marked=" + marked + " " + visibleRecovery);
+                Debug.Log("SNAKE_TOUCH_RECOVERY " + state.tick + " marked=" + marked + " " + visibleRecovery +
+                    " contact=" + (showContactNotice ? strengthNotice : ""));
             }
 ''' + before
     code = inject_once(code, before, after)
@@ -244,6 +369,10 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             }
             if (comparisonVariant >= 0"""
     front = inject_once(front, before, after)
+    if normal_best:
+        before = '                string personalBest = SaveStrengthPracticeBest(world, firstRun, controlActions, run == null);'
+        after = before + '\n                Debug.Log("SNAKE_TOUCH_REAL_BEST " + world.PlayerSegmentsEaten + " " + PlayerPrefs.GetInt("snake.v3.bestBites.v16", 0) + " " + personalBest);'
+        front = inject_once(front, before, after)
     front_path.write_text(front)
     output = temp / 'webgl'; stamp = temp / 'built'; log = temp / 'build.log'
     env = dict(os.environ, SNAKE_BUILD_OUTPUT=str(output), SNAKE_BUILD_STAMP=str(stamp), SNAKE_INCLUDE_REFERENCE_ASSETS='0')
@@ -271,10 +400,26 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                                  'http://127.0.0.1:' + str(server.server_port) + '/', str(match_timeout)],
                                 env=dict(os.environ, SNAKE_STRENGTH_OPENING_LEFT=opening_left, SNAKE_STRENGTH_REQUIRE_RECOVERY=require_recovery,
                                          SNAKE_STRENGTH_REQUIRE_PROTECTION_CUE=require_protection_cue,
-                                         SNAKE_STRENGTH_PIN_OPENING='1' if pin_opening else '0'),
+                                         SNAKE_STRENGTH_PIN_OPENING='1' if pin_opening else '0',
+                                         SNAKE_STRENGTH_EXPECT_FIRST_INPUT='0' if legacy_opening_fixture else '1'),
                                 timeout=match_timeout + 300)
-        if result.returncode:
+        # Recovery is an independent assertion: preserve the complete input
+        # tape and compare it on desktop even when no cue was observed.
+        recovery_missing = result.returncode != 0 and 'RECOVERY_NOT_OBSERVED' in result.stdout.splitlines() and any(
+            line.startswith('SNAKE_STRENGTH_E2E ') for line in result.stdout.splitlines())
+        head_threat_missing = result.returncode != 0 and 'HEAD_THREAT_NOT_OBSERVED' in result.stdout.splitlines() and any(
+            line.startswith('SNAKE_STRENGTH_E2E ') for line in result.stdout.splitlines())
+        recent_head_missing = result.returncode != 0 and 'RECENT_HEAD_NOT_OBSERVED' in result.stdout.splitlines() and any(
+            line.startswith('SNAKE_STRENGTH_E2E ') for line in result.stdout.splitlines())
+        suppressed_head_missing = result.returncode != 0 and 'SUPPRESSED_HEAD_NOT_OBSERVED' in result.stdout.splitlines() and any(
+            line.startswith('SNAKE_STRENGTH_E2E ') for line in result.stdout.splitlines())
+        if result.returncode and not (recovery_missing or head_threat_missing or recent_head_missing or suppressed_head_missing):
             sys.exit('Touch replay diagnostic failed:\n' + result.stdout[-2000:] + result.stderr[-4000:])
+        if not legacy_opening_fixture:
+            gate_pass = 'PASS first-input gate preserved the opening until a real drag'
+            if gate_pass not in result.stdout:
+                sys.exit('Missing first-input waiting evidence.')
+            print(gate_pass, flush=True)
         guidance_heading = 128 if opening_left == '1' else 64
         guidance_pass = 'PASS protection guidance drag -> heading ' + str(guidance_heading)
         if guidance_pass not in result.stdout:
@@ -287,9 +432,17 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             print(gate_pass, flush=True)
         if require_recovery == '1':
             recovery_pass = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual recovery:')), '')
-            if not recovery_pass:
+            if not recovery_pass and not recovery_missing:
                 sys.exit('Missing evidence of actual recovery supply and guidance.')
-            print(recovery_pass, flush=True)
+            if recovery_pass:
+                print(recovery_pass, flush=True)
+            else:
+                print('FAIL: recovery supply and guidance were not observed in this match.', flush=True)
+        if os.environ.get('SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY') == '1':
+            simultaneous = next((line for line in result.stdout.splitlines() if line.startswith('PASS concurrent damage and recovery:')), '')
+            if not simultaneous:
+                sys.exit('Missing evidence of concurrent damage and recovery guidance.')
+            print(simultaneous, flush=True)
         if require_protection_cue == '1':
             if 'PASS actual protection expiry notice' not in result.stdout:
                 sys.exit('Missing evidence of the protection expiry notice.')
@@ -315,6 +468,35 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             if not fruit_evidence:
                 sys.exit('Missing evidence of the v16 actual fruit attraction.')
             print(fruit_evidence, flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1':
+            first_bite_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual first-bite guide:')), '')
+            if not first_bite_evidence:
+                sys.exit('Missing evidence of first-bite guidance.')
+            print(first_bite_evidence, flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') == '1':
+            head_threat_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual head threat:')), '')
+            if not head_threat_evidence and not head_threat_missing:
+                sys.exit('Missing evidence of an enabled head-threat arrow.')
+            if head_threat_evidence:
+                print(head_threat_evidence, flush=True)
+            else:
+                print('FAIL: no actual head-threat warning was observed in this match.', flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_RECENT_HEAD') == '1':
+            recent_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS recent head threat:')), '')
+            if not recent_evidence and not recent_head_missing:
+                sys.exit('Missing evidence of the past-tense head-threat cue.')
+            if recent_evidence:
+                print(recent_evidence, flush=True)
+            else:
+                print('FAIL: no past-tense head-threat cue was observed in this match.', flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_SUPPRESSED_HEAD') == '1':
+            suppressed_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS suppressed recent head threat:')), '')
+            if not suppressed_evidence and not suppressed_head_missing:
+                sys.exit('Missing evidence of prioritized combat or recovery guidance.')
+            if suppressed_evidence:
+                print(suppressed_evidence, flush=True)
+            else:
+                print('FAIL: no suppressed recent-head cue was observed in this match.', flush=True)
         if os.environ.get('SNAKE_STRENGTH_CAPTURE_FADE') == '1':
             fade_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual opening defense fade notice')), '')
             if not fade_evidence:
@@ -352,5 +534,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         if terminal.get('ticks') != int(ticks) or terminal.get('hash') != expected:
             sys.exit('MISMATCH: actual input recording differs between WebGL and .NET.')
         print('MATCH: one complete actual-touch match, ' + ticks + ' ticks, steering and boost; no rewards. Real devices remain unverified.')
+        if recovery_missing or head_threat_missing or recent_head_missing or suppressed_head_missing:
+            sys.exit('Touch replay diagnostic failed: required cue was not observed; replay comparison passed.')
     finally:
         server.shutdown(); server.server_close(); thread.join(timeout=5)

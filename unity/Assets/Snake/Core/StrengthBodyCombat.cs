@@ -250,7 +250,8 @@ namespace SnakeClub.Core
     // A context belongs to one match; ticks are monotonic and cooldowns are per pair.
     public sealed class StrengthBodyCombat
     {
-        private const long BodyRadiusSquared = 1116L * 1116L, HeadRadiusSquared = 1440L * 1440L;
+        private const int BodyRadius = 1116;
+        private const long BodyRadiusSquared = (long)BodyRadius * BodyRadius, HeadRadiusSquared = 1440L * 1440L;
         private const int CooldownTicks = 8;
         private readonly Dictionary<(string attacker, string defender), long> nextHit = new Dictionary<(string, string), long>();
         private long lastTick = -1;
@@ -266,6 +267,11 @@ namespace SnakeClub.Core
             public CapturePoint point;
             public long advantage;
         }
+        private struct BodyBounds
+        {
+            public int minX, minY, maxX, maxY;
+        }
+        private BodyBounds[] bodyBoundsBuffer = Array.Empty<BodyBounds>();
         private StrengthInputs[] powersBuffer = Array.Empty<StrengthInputs>();
         private bool[] usedAttackersBuffer = Array.Empty<bool>(), usedDefendersBuffer = Array.Empty<bool>();
         private bool[][] masksBuffer = Array.Empty<bool[]>();
@@ -299,13 +305,14 @@ namespace SnakeClub.Core
             => new List<BodyBite>(ResolveBuffered(tick, fighters, inputs));
 
         // The result belongs to this match and remains valid until its next step.
-        internal List<BodyBite> ResolveBuffered(long tick, PveFixedFighter[] fighters, StrengthInputs[] inputs, bool collectAllBlocked = false, bool multi = false)
+        internal List<BodyBite> ResolveBuffered(long tick, PveFixedFighter[] fighters, StrengthInputs[] inputs, bool collectAllBlocked = false, bool multi = false, string guardedDefender = null)
         {
             if (tick < 0 || tick <= lastTick || tick > long.MaxValue - CooldownTicks) throw new ArgumentOutOfRangeException(nameof(tick));
             if (fighters == null || inputs == null || fighters.Length != inputs.Length) throw new ArgumentException("Fighters and strengths must have matching lengths");
             if (powersBuffer.Length != fighters.Length)
             {
                 powersBuffer = new StrengthInputs[fighters.Length];
+                bodyBoundsBuffer = new BodyBounds[fighters.Length];
                 usedAttackersBuffer = new bool[fighters.Length]; usedDefendersBuffer = new bool[fighters.Length];
             }
             var powers = powersBuffer;
@@ -315,6 +322,22 @@ namespace SnakeClub.Core
                 for (int j = 0; j < i; j++) if (fighters[i].id == fighters[j].id) throw new ArgumentException("Duplicate fighter ID");
                 powers[i] = inputs[i]; powers[i].length = fighters[i].motion.Length;
                 if (!BodyStrength.TryCalculate(powers[i], 0, out _)) throw new ArgumentException("Invalid strength input");
+                // Bounds cover every real body segment in the immutable contact
+                // snapshot. They reject only impossible contacts; nearby pairs
+                // still use the original exact squared-distance comparison.
+                if (fighters[i].alive && fighters[i].ProtectionTicks == 0 && fighters[i].motion.Length > PveFixedMotion.MinimumLength)
+                {
+                    var segments = fighters[i].motion.Segments;
+                    var first = segments[1];
+                    var bounds = new BodyBounds { minX = first.x, maxX = first.x, minY = first.y, maxY = first.y };
+                    for (int k = 2; k < fighters[i].motion.Length; k++)
+                    {
+                        var p = segments[k];
+                        bounds.minX = Math.Min(bounds.minX, p.x); bounds.maxX = Math.Max(bounds.maxX, p.x);
+                        bounds.minY = Math.Min(bounds.minY, p.y); bounds.maxY = Math.Max(bounds.maxY, p.y);
+                    }
+                    bodyBoundsBuffer[i] = bounds;
+                }
             }
             lastTick = tick;
             blockedAttackers.Clear();
@@ -331,6 +354,9 @@ namespace SnakeClub.Core
                     if (i == j || !defender.alive || defender.ProtectionTicks > 0 || defender.motion.Length <= PveFixedMotion.MinimumLength) continue;
                     if (IsPairCoolingDown(tick, attacker.id, defender.id)) continue;
                     if (DistanceSquared(attacker.motion.Segments[0], defender.motion.Segments[0]) < HeadRadiusSquared) continue;
+                    var head = attacker.motion.Segments[0]; var bounds = bodyBoundsBuffer[j];
+                    if ((long)head.x < (long)bounds.minX - BodyRadius || (long)head.x > (long)bounds.maxX + BodyRadius ||
+                        (long)head.y < (long)bounds.minY - BodyRadius || (long)head.y > (long)bounds.maxY + BodyRadius) continue;
                     int segment = -1; long nearest = BodyRadiusSquared;
                     for (int k = 1; k < defender.motion.Length; k++)
                     {
@@ -403,10 +429,12 @@ namespace SnakeClub.Core
                     int count = 0; var mask = masks[candidate.defender];
                     while (count < candidate.count && count < budgets[candidate.defender] && !mask[candidate.segment + count]) count++;
                     if (count == 0) continue;
+                    if (fighters[candidate.defender].id == guardedDefender) count = Math.Min(count, 1);
                     candidate.count = count;
                     for (int i = 0; i < count; i++) mask[candidate.segment + i] = true;
                     budgets[candidate.defender] -= count;
                 }
+                if (!multi && fighters[candidate.defender].id == guardedDefender) candidate.count = Math.Min(candidate.count, 1);
                 usedAttackers[candidate.attacker] = usedDefenders[candidate.defender] = true;
                 chosen.Add(candidate);
             }

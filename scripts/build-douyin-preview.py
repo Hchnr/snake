@@ -4,12 +4,14 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
 from unity_defines import enable_webgl_define
+from preview_manifest import git_start_state, tree_sha256
 
 root = Path(__file__).resolve().parent.parent
 
@@ -32,11 +34,17 @@ parser.add_argument('--output', required=True, help='new TTSDK build output dire
 parser.add_argument('--include-reference-skins', action='store_true', help='include local reference art for internal testing only')
 parser.add_argument('--fixed-pve-preview', action='store_true', help='enable experimental integer PvE in this offline preview')
 parser.add_argument('--strength-pve-preview', action='store_true', help='enable experimental strength body-eating in this offline preview')
+parser.add_argument('--bite-guard-preview', action='store_true', help='enable offline v17 bite guard experiment; requires --strength-pve-preview')
+parser.add_argument('--guard-comparison-preview', action='store_true', help='offer isolated v16/v17 comparison with a shared initial seed')
 graphics = parser.add_mutually_exclusive_group()
 graphics.add_argument('--no-graphics', dest='no_graphics', action='store_true', help='run Unity without graphics (default)')
 graphics.add_argument('--graphics', dest='no_graphics', action='store_false', help='allow graphics if the installed TTSDK needs them')
 parser.set_defaults(no_graphics=True)
 args = parser.parse_args()
+if args.bite_guard_preview and not args.strength_pve_preview:
+    parser.error('--bite-guard-preview requires --strength-pve-preview')
+if args.guard_comparison_preview and (args.fixed_pve_preview or args.strength_pve_preview or args.bite_guard_preview):
+    parser.error('--guard-comparison-preview cannot be combined with other gameplay preview flags')
 if not args.appid or args.appid != args.appid.strip():
     parser.error('--appid must be non-empty and have no surrounding whitespace')
 editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/6000.0.85f2/Unity.app/Contents/MacOS/Unity'))
@@ -51,6 +59,7 @@ if output.exists():
 references = root / 'unity/Assets/Editor/ReferenceSkins'
 if args.include_reference_skins and not (references / 'wenda.png').is_file():
     sys.exit('The local reference art is missing; build without --include-reference-skins instead.')
+git_head, git_dirty = git_start_state(root)
 
 with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
     project = Path(directory) / 'project'
@@ -66,12 +75,26 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
     except ValueError as error:
         sys.exit(f'Cannot configure Douyin SDK in the isolated project: {error}')
     config_path = project / 'Assets/Resources/GameConfig.json'
-    config = json.loads(config_path.read_text())
-    config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=args.include_reference_skins,
+    # Preview configuration is an allowlist. Copying unknown fields could put
+    # local-only credentials or new production options into the player bundle.
+    config = dict(serverUrl='', apiUrl='', rewardedAdUnitId='', allowDevLogin=False, allowReferenceSkinPreview=args.include_reference_skins,
                   experimentalFixedPve=args.fixed_pve_preview or args.strength_pve_preview, experimentalStrengthPve=args.strength_pve_preview,
-                  experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalLocalStrengthPveServer=False, experimentalLocalStrengthPveV16=False, experimentalComparison=False)
+                  experimentalBiteGuard=args.bite_guard_preview,
+                  experimentalGuardComparison=args.guard_comparison_preview,
+                  experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalLocalStrengthPveServer=False, experimentalLocalStrengthPveV16=False, experimentalLocalStrengthPveV17=False, experimentalComparison=False)
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     shutil.copy2(root / 'scripts/DouyinPreviewBuild.cs', project / 'Assets/Snake/Editor/DouyinPreviewBuild.cs')
+    # Hash the exact staged project, including SDK, opt-in references and
+    # generated offline configuration, before Unity can modify the copy.
+    snapshot_hash = tree_sha256(project)
+    settings = settings_path.read_text(encoding='utf-8')
+    version_match = re.search(r'^\s*bundleVersion:\s*(\S+)\s*$', settings, re.MULTILINE)
+    sdk_version = None
+    try:
+        sdk_data = json.loads((project / 'Assets/Plugins/ByteGame/com.bytedance.starksdk/package.json').read_text(encoding='utf-8'))
+        if isinstance(sdk_data, dict) and isinstance(sdk_data.get('version'), str): sdk_version = sdk_data['version']
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        pass
     log = Path(directory) / 'build.log'
     stamp = Path(directory) / 'built'
     environment = {**os.environ, 'SNAKE_DOUYIN_PREVIEW_APPID': args.appid,
@@ -126,4 +149,29 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as error:
         preserve_failure_log(log)
         sys.exit(f'TTSDK returned an invalid project: {error}')
+    if artifact != output:
+        # A sibling of the project, never inside the uploadable project tree.
+        manifest = {
+            'schema': 1,
+            'git_head_at_start': git_head,
+            'git_dirty_at_start': git_dirty,
+            'staged_project_sha256': snapshot_hash,
+            'exported_project_sha256': tree_sha256(artifact),
+            'unity_bundle_version': version_match.group(1) if version_match else None,
+            'ttsdk_version': sdk_version,
+            'offline_preview': True,
+            'guard_comparison_preview': args.guard_comparison_preview,
+            'strength_pve_preview': args.strength_pve_preview,
+            'bite_guard_preview': args.bite_guard_preview,
+            'fixed_pve_preview': args.fixed_pve_preview,
+            'reference_skins': args.include_reference_skins,
+            'no_graphics': args.no_graphics,
+        }
+        manifest_path = output / 'snake-preview-build.json'
+        with manifest_path.open('x', encoding='utf-8') as target:
+            json.dump(manifest, target, ensure_ascii=False, indent=2)
+            target.write('\n')
+        print(f'Local build provenance: {manifest_path}')
+    else:
+        print('Build provenance omitted: project occupies the output root.', file=sys.stderr)
     print(f'Douyin preview project: {artifact}')

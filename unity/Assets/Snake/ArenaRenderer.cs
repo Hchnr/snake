@@ -67,6 +67,11 @@ namespace SnakeClub
         private Mesh cylinder;
         private Mesh cone;
         private Mesh crystalInlayMesh;
+        private Mesh ambientMesh;
+        private Material ambientMaterial;
+        private Vector3[] ambientVertices;
+        private bool ambientVisible;
+        private const int AmbientSide = 7, AmbientCount = AmbientSide * AmbientSide;
         private Mesh captureSweepMesh;
         private Color32 captureSweepColor = new Color32(255, 239, 146, 0);
         private MeshRenderer captureSweepRenderer;
@@ -95,11 +100,44 @@ namespace SnakeClub
         private float captureStarted = -10f;
         private float reboundStarted = -10f, previousRebound;
         private LineRenderer strengthAttackRing, strengthDamageRing, strengthPickupPendingRing, strengthLevelRing;
+        private LineRenderer strengthFruitRing;
+        private readonly LineRenderer[] additionalFruitRings = new LineRenderer[2];
+        private readonly Point[] additionalFruitPoints = new Point[2];
+        private int additionalFruitCount;
+        private LineRenderer firstBiteRing;
+        private LineRenderer biteGuardMarker;
+        public bool BiteGuardVisual { get; set; }
+        public bool GuideFirstBite { get; set; }
+        private ArenaState firstBiteWorld;
+        private string firstBiteId = "";
+        private int firstBiteSegment = -1;
+        public string FirstBiteTarget(ArenaState world) => GuideFirstBite && ReferenceEquals(firstBiteWorld, world) ? firstBiteId : "";
+        internal static bool FirstBitePointOnScreen(Vector3 pixel, Rect safe, float width, float height, bool previous)
+        {
+            if (float.IsNaN(pixel.x) || float.IsNaN(pixel.y) || float.IsNaN(pixel.z) ||
+                float.IsInfinity(pixel.x) || float.IsInfinity(pixel.y) || float.IsInfinity(pixel.z) ||
+                pixel.z <= 0 || float.IsNaN(width) || float.IsNaN(height) || float.IsInfinity(width) || float.IsInfinity(height) ||
+                width <= 0 || height <= 0 || pixel.x < 0 || pixel.y < 0 || pixel.x >= width || pixel.y >= height) return false;
+            if (safe.width <= 0 || safe.height <= 0) safe = new Rect(0, 0, width, height);
+            float left = Mathf.Max(0f, safe.xMin), right = Mathf.Min(width, safe.xMax);
+            float bottom = Mathf.Max(0f, safe.yMin), top = Mathf.Min(height, safe.yMax);
+            if (right <= left || top <= bottom) return false;
+            // New targets enter slightly inside the safe area. An existing
+            // target remains until its centre actually leaves, reducing rapid
+            // toggling without claiming that an off-screen ring is visible.
+            float margin = previous ? 0f : Mathf.Min(right - left, top - bottom) * .025f;
+            return pixel.x >= left + margin && pixel.x < right - margin &&
+                pixel.y >= bottom + margin && pixel.y < top - margin;
+        }
+        private int seenStrengthFruitTick = -1;
+        private float strengthFruitStarted = -10f;
+        private Point strengthFruitPoint;
         private readonly LineRenderer[] recoverySupplyRings = new LineRenderer[PveFixedWorld.RecoverySupplyCount];
         private readonly LineRenderer[] openingFruitRings = new LineRenderer[4];
         private ArenaState strengthImpactSource;
         private int seenStrengthAttackTick = -1, seenStrengthDamageTick = -1, seenStrengthLevelTick = -1;
         private float strengthAttackStarted = -10f, strengthDamageStarted = -10f, strengthLevelStarted = -10f;
+        private bool strengthAttackStreak;
         private Point strengthAttackPoint, strengthDamagePoint;
         private readonly Point[] additionalDamagePoints = new Point[6];
         private readonly LineRenderer[] additionalDamageRings = new LineRenderer[6];
@@ -110,6 +148,8 @@ namespace SnakeClub
         public bool LegacyDangerWarning { get; set; } = true;
         private bool strengthBodyVisual, hiddenStrengthCamera;
         public bool OpeningBoostVisual { get; set; }
+        // Set only from an actual, presentation-level streak milestone.
+        public int BiteStreakAttackTick { get; set; } = -1;
         public bool StrengthBodyVisual
         {
             get => strengthBodyVisual;
@@ -220,6 +260,8 @@ namespace SnakeClub
             trailPulseMaterial = MakeMaterial(new Color(.95f, 1f, .98f), .1f);
             trailPulseMaterial.EnableKeyword("_EMISSION");
             trailPulseMaterial.SetColor("_EmissionColor", new Color(.18f, .22f, .20f));
+            ambientMaterial = MakeMaterial(new Color(.18f, .46f, .49f), 0f);
+            CreateAmbientMesh();
             var lineShader = Shader.Find("Sprites/Default");
             trailLineMaterial = lineShader != null ? new Material(lineShader) : MakeMaterial(Color.white, 0);
             var impactShader = Resources.Load<Shader>("ImpactOverlay");
@@ -413,6 +455,10 @@ namespace SnakeClub
             captureFlare = MakeEffectRing("Capture closing point", new Color(1f, .94f, .60f, 1f));
             reboundRipple = MakeEffectRing("Rebound ripple", new Color(.55f, 1f, .91f, 1f));
             strengthAttackRing = MakeEffectRing("Strength attack impact", new Color(1f, .86f, .30f, 1f));
+            strengthFruitRing = MakeEffectRing("Strength fruit pickup", new Color(.72f, 1f, .69f, 1f));
+            firstBiteRing = MakeEffectRing("Nearby first bite", new Color(1f, .88f, .42f, 1f));
+            biteGuardMarker = MakeEffectRing("Bite guard tail diamond", new Color(.36f, .90f, 1f, .95f));
+            biteGuardMarker.positionCount = 4; biteGuardMarker.widthMultiplier = .12f;
             strengthDamageRing = MakeEffectRing("Strength damage impact", new Color(1f, .32f, .25f, 1f));
             if (damageImpactMaterial != null) strengthDamageRing.sharedMaterial = damageImpactMaterial;
             strengthPickupPendingRing = MakeEffectRing("Strength pickup warning", new Color(1f, .78f, .30f, 1f));
@@ -461,6 +507,7 @@ namespace SnakeClub
             foreach (var list in fruits) list.Clear();
             eyes.Clear(); pupils.Clear(); scales.Clear(); weakPoints.Clear(); threatMarks.Clear(); trail.Clear(); sparks.Clear(); trailPulses.Clear();
             if (fallbackOpeningBoostLine != null) fallbackOpeningBoostLine.enabled = false;
+            biteGuardMarker.enabled = false;
             foreach (var character in characters.Values) if (character != null) character.enabled = false;
             foreach (var referenceHead in referenceHeads.Values) if (referenceHead != null) referenceHead.enabled = false;
             foreach (var pair in characterTrails.Values) foreach (var line in pair) if (line != null) line.enabled = false;
@@ -497,6 +544,19 @@ namespace SnakeClub
             }
             SnakeState focus = state.snakes.Find(s => s.id == playerId && s.alive);
             if (focus == null) focus = state.snakes.Find(s => s.alive);
+            BuildAmbient(focus);
+            bool findFirstBite = GuideFirstBite && StrengthBodyVisual && state.phase == "running" &&
+                string.IsNullOrEmpty(state.strengthHeadThreat) && focus != null && focus.id == playerId && focus.segments.Count > 0;
+            if (!ReferenceEquals(firstBiteWorld, state) || !findFirstBite)
+            { firstBiteWorld = state; firstBiteId = ""; firstBiteSegment = -1; }
+            Point guideHead = findFirstBite ? focus.segments[0] : default;
+            float guideDistance = 100f;
+            Vector3 guidePoint = default;
+            string guideId = ""; int guideSegment = -1;
+            float previousGuideDistance = 100f; Vector3 previousGuidePoint = default;
+            bool guideFound = false, previousGuideFound = false;
+            Rect guideSafeArea = findFirstBite ? Screen.safeArea : default;
+            float guideScreenWidth = findFirstBite ? Screen.width : 0f, guideScreenHeight = findFirstBite ? Screen.height : 0f;
             if (!StrengthBodyVisual) strengthCameraSource = null;
             if (focus != null && focus.segments.Count > 0)
             {
@@ -606,6 +666,22 @@ namespace SnakeClub
                         // above the actual drawn sphere, not its unscaled size.
                         point.y = characterSprite != null ? .45f : positions[i].y + taper * fallbackPart * .5f + .12f;
                         weakPoints.Add(Matrix4x4.TRS(point, Quaternion.identity, Vector3.one * .48f));
+                        if (findFirstBite)
+                        {
+                            float dx = p.x - guideHead.x, dy = p.y - guideHead.y;
+                            float distance = dx * dx + dy * dy;
+                            // Keep the target cue outside the player's own
+                            // collision marker and sprite at close contact.
+                            bool previous = snake.id == firstBiteId && i == firstBiteSegment;
+                            if (distance >= 4f && distance < 100f && (previous || distance < guideDistance) &&
+                                FirstBitePointOnScreen(view.WorldToScreenPoint(point + Vector3.up * .04f), guideSafeArea, guideScreenWidth, guideScreenHeight, previous))
+                            {
+                                if (previous)
+                                { previousGuideDistance = distance; previousGuidePoint = point; previousGuideFound = true; }
+                                if (distance < guideDistance)
+                                { guideDistance = distance; guidePoint = point; guideId = snake.id; guideSegment = i; guideFound = true; }
+                            }
+                        }
                     }
                     if (StrengthBodyVisual && i < snake.strengthThreatSegments.Count && snake.strengthThreatSegments[i])
                     {
@@ -622,6 +698,22 @@ namespace SnakeClub
                         float scale = SelectedSkin == 2 ? .45f : .35f;
                         scales.Add(Matrix4x4.TRS(positions[i] + Vector3.up * .53f, Quaternion.identity, new Vector3(scale, .17f, scale)));
                     }
+                }
+                if (StrengthBodyVisual && BiteGuardVisual && snake.id == playerId && state.phase == "running" && positions.Count >= 2)
+                {
+                    // A cyan diamond follows the visible tail; it is a status cue,
+                    // not a collision outline or an indication of invulnerability.
+                    Vector3 tail = positions[positions.Count - 1];
+                    Vector3 axis = positions[positions.Count - 2] - tail; axis.y = 0f;
+                    if (axis.sqrMagnitude < .0001f) axis = Vector3.right; else axis.Normalize();
+                    Vector3 guardSide = new Vector3(-axis.z, 0f, axis.x);
+                    tail.y = .55f;
+                    float pulse = ReducedEffects ? 1f : 1f + .08f * Mathf.Sin(visualClock.Time * 5f);
+                    biteGuardMarker.enabled = true;
+                    biteGuardMarker.SetPosition(0, tail + axis * (.95f * pulse));
+                    biteGuardMarker.SetPosition(1, tail + guardSide * (.68f * pulse));
+                    biteGuardMarker.SetPosition(2, tail - axis * (.95f * pulse));
+                    biteGuardMarker.SetPosition(3, tail - guardSide * (.68f * pulse));
                 }
                 if (characterSprite == null && StrengthBodyVisual && snake.id == playerId && OpeningBoostVisual)
                     DrawFallbackOpeningBoost(positions, appearance);
@@ -763,6 +855,13 @@ namespace SnakeClub
                             Vector3 toward = new Vector3(offset.x, 0, offset.y).normalized;
                             Vector3 across = new Vector3(-toward.z, 0, toward.x);
                             Vector3 tip = center + toward * 2.3f + Vector3.down * .43f;
+                            bool strengthThreat = StrengthBodyVisual && !LegacyDangerWarning;
+                            // In strength mode this cue warns about a real
+                            // dangerous head and must remain visible over art.
+                            dangerArrow.sharedMaterial = strengthThreat && damageImpactMaterial != null ? damageImpactMaterial : trailLineMaterial;
+                            dangerArrow.widthMultiplier = strengthThreat ? .25f : .18f;
+                            dangerArrow.startColor = dangerArrow.endColor = strengthThreat
+                                ? new Color(1f, .36f, .20f, 1f) : new Color(1f, .68f, .28f, 1f);
                             dangerArrow.enabled = true;
                             dangerArrow.SetPosition(0, tip - toward * .55f + across * .38f);
                             dangerArrow.SetPosition(1, tip);
@@ -783,14 +882,41 @@ namespace SnakeClub
                     }
                 }
             }
+            firstBiteRing.enabled = guideFound;
+            if (guideFound)
+            {
+                // A small distance margin avoids oscillating between adjacent
+                // body segments or opponents as they move at similar distance.
+                if (previousGuideFound && previousGuideDistance <= guideDistance * 1.21f + .25f)
+                { guidePoint = previousGuidePoint; guideId = firstBiteId; guideSegment = firstBiteSegment; }
+                firstBiteId = guideId; firstBiteSegment = guideSegment;
+                float radius = ReducedEffects ? .75f : .75f + .10f * Mathf.Sin(visualClock.Time * 5f);
+                firstBiteRing.widthMultiplier = .10f;
+                PlaceRing(firstBiteRing, guidePoint + Vector3.up * .04f, radius);
+            }
+            else { firstBiteId = ""; firstBiteSegment = -1; }
             if (!ReferenceEquals(strengthImpactSource, state))
             {
                 strengthImpactSource = state; seenStrengthAttackTick = seenStrengthDamageTick = seenStrengthLevelTick = -1;
+                seenStrengthFruitTick = -1; strengthFruitStarted = -10f;
                 strengthAttackStarted = strengthDamageStarted = strengthLevelStarted = -10f;
+                strengthAttackStreak = false;
                 additionalDamageCount = 0;
             }
             if (StrengthBodyVisual && !MotionPaused)
             {
+                if (state.strengthFruitTick >= 0 && state.strengthFruitTick != seenStrengthFruitTick &&
+                    state.tick >= state.strengthFruitTick && state.tick - state.strengthFruitTick <= 3)
+                {
+                    seenStrengthFruitTick = state.strengthFruitTick; strengthFruitStarted = visualClock.Time; strengthFruitPoint = state.strengthFruitPoint;
+                    additionalFruitCount = Mathf.Min(additionalFruitPoints.Length, Mathf.Max(0, state.strengthFruitPoints.Count - 1));
+                    for (int i = 0; i < additionalFruitCount; i++)
+                    {
+                        additionalFruitPoints[i] = state.strengthFruitPoints[i];
+                        if (additionalFruitRings[i] == null)
+                            additionalFruitRings[i] = MakeEffectRing("Strength fruit pickup " + (i + 2), new Color(.72f, 1f, .69f, 1f));
+                    }
+                }
                 if (state.strengthLevelUpTick >= 0 && state.strengthLevelUpTick != seenStrengthLevelTick &&
                     state.tick >= state.strengthLevelUpTick && state.tick - state.strengthLevelUpTick <= 3)
                 { seenStrengthLevelTick = state.strengthLevelUpTick; strengthLevelStarted = visualClock.Time; }
@@ -799,6 +925,7 @@ namespace SnakeClub
                 {
                     seenStrengthAttackTick = state.strengthAttackTick; strengthAttackStarted = visualClock.Time;
                     strengthAttackPoint = state.strengthAttackPoint;
+                    strengthAttackStreak = BiteStreakAttackTick == state.strengthAttackTick;
                 }
                 if (state.strengthDamageTick >= 0 && state.strengthDamageTick != seenStrengthDamageTick &&
                     state.tick >= state.strengthDamageTick && state.tick - state.strengthDamageTick <= 3)
@@ -823,6 +950,34 @@ namespace SnakeClub
                 if (state.strengthLevelUpTick >= 0) seenStrengthLevelTick = state.strengthLevelUpTick;
                 if (state.strengthAttackTick >= 0) seenStrengthAttackTick = state.strengthAttackTick;
                 if (state.strengthDamageTick >= 0) seenStrengthDamageTick = state.strengthDamageTick;
+                if (state.strengthFruitTick >= 0) seenStrengthFruitTick = state.strengthFruitTick;
+            }
+            float fruitAge = visualClock.Time - strengthFruitStarted;
+            strengthFruitRing.enabled = StrengthBodyVisual && state.phase == "running" && fruitAge >= 0f && fruitAge < .45f;
+            if (strengthFruitRing.enabled)
+            {
+                float progress = fruitAge / .45f;
+                var center = new Vector3(strengthFruitPoint.x, .36f, strengthFruitPoint.y);
+                PlaceRing(strengthFruitRing, center, ReducedEffects ? .6f : Mathf.Lerp(.35f, 1.2f, progress));
+                strengthFruitRing.widthMultiplier = ReducedEffects ? .13f : .16f * (1f - progress);
+                if (!ReducedEffects)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float angle = i * Mathf.PI / 2f + .4f;
+                        Vector3 offset = new Vector3(Mathf.Cos(angle), .65f * progress, Mathf.Sin(angle)) * (.28f + .75f * progress);
+                        sparks.Add(Matrix4x4.TRS(center + offset, Quaternion.identity, Vector3.one * (.18f * (1f - progress))));
+                    }
+            }
+            for (int i = 0; i < additionalFruitRings.Length; i++)
+            {
+                var ring = additionalFruitRings[i];
+                if (ring == null) continue;
+                ring.enabled = strengthFruitRing.enabled && i < additionalFruitCount;
+                if (!ring.enabled) continue;
+                float progress = fruitAge / .45f;
+                var center = new Vector3(additionalFruitPoints[i].x, .36f, additionalFruitPoints[i].y);
+                PlaceRing(ring, center, ReducedEffects ? .6f : Mathf.Lerp(.35f, 1.2f, progress));
+                ring.widthMultiplier = ReducedEffects ? .13f : .16f * (1f - progress);
             }
             var levelPlayer = state.snakes.Find(item => item.id == playerId && item.alive && item.segments.Count > 0);
             float levelAge = visualClock.Time - strengthLevelStarted;
@@ -834,7 +989,7 @@ namespace SnakeClub
                 PlaceRing(strengthLevelRing, new Vector3(head.x, .34f, head.y), ReducedEffects ? 1.3f : Mathf.Lerp(1.1f, 2.1f, progress));
                 strengthLevelRing.widthMultiplier = ReducedEffects ? .16f : .20f * (1f - progress);
             }
-            DrawStrengthImpact(strengthAttackRing, strengthAttackPoint, strengthAttackStarted);
+            DrawStrengthImpact(strengthAttackRing, strengthAttackPoint, strengthAttackStarted, streak: strengthAttackStreak);
             DrawStrengthImpact(strengthDamageRing, strengthDamagePoint, strengthDamageStarted, true);
             for (int i = 0; i < additionalDamageRings.Length; i++)
             {
@@ -900,6 +1055,7 @@ namespace SnakeClub
             }
             for (int i = shownRecoveryFruit; i < recoverySupplyRings.Length; i++) recoverySupplyRings[i].enabled = false;
             for (int i = shownOpeningFruit; i < openingFruitRings.Length; i++) openingFruitRings[i].enabled = false;
+            if (ambientVisible) Graphics.DrawMesh(ambientMesh, Matrix4x4.identity, ambientMaterial, 0, null, 0, null, false, false);
             for (int i = 0; i < bodies.Length; i++) { DrawBatch(links[i], bodyMaterials[i], cylinder); DrawBatch(bodies[i], bodyMaterials[i], sphere); DrawBatch(horns[i], bodyMaterials[i], cone); }
             for (int i = 0; i < fruits.Length; i++) DrawBatch(fruits[i], fruitMaterials[i]);
             scaleMaterial.color = Color.Lerp(Palette[SkinPalette[Mathf.Clamp(SelectedSkin, 0, SkinPalette.Length - 1)]], Color.white, .65f);
@@ -907,14 +1063,66 @@ namespace SnakeClub
             DrawBatch(scales, scaleMaterial); DrawBatch(weakPoints, weakPointMaterial); DrawBatch(threatMarks, threatMaterial); DrawBatch(trail, scaleMaterial); DrawBatch(trailPulses, trailPulseMaterial); DrawBatch(sparks, fruitMaterials[0]); DrawBatch(eyes, eyeMaterial); DrawBatch(pupils, pupilMaterial);
         }
 
-        private void DrawStrengthImpact(LineRenderer ring, Point point, float started, bool damage = false)
+        private void DrawStrengthImpact(LineRenderer ring, Point point, float started, bool damage = false, bool streak = false)
         {
             float age = visualClock.Time - started;
             ring.enabled = StrengthBodyVisual && age >= 0f && age < .45f;
             if (!ring.enabled) return;
             float progress = age / .45f;
-            PlaceRing(ring, new Vector3(point.x, .32f, point.y), ReducedEffects ? .85f : Mathf.Lerp(damage ? .85f : .35f, 1.5f, progress));
-            ring.widthMultiplier = ReducedEffects ? .16f : .20f * (1f - progress);
+            float initial = damage ? .85f : streak ? .55f : .35f;
+            float outer = streak && !damage ? 2f : 1.5f;
+            PlaceRing(ring, new Vector3(point.x, .32f, point.y), ReducedEffects ? .85f : Mathf.Lerp(initial, outer, progress));
+            ring.widthMultiplier = ReducedEffects ? .16f : (streak && !damage ? .26f : .20f) * (1f - progress);
+        }
+
+        // Small ground inlays form a single dynamic mesh. They are visual
+        // only, stay below fruit and never use the game random generator.
+        private void CreateAmbientMesh()
+        {
+            ambientVertices = new Vector3[AmbientCount * 8];
+            var normals = new Vector3[ambientVertices.Length];
+            var triangles = new int[AmbientCount * 12];
+            for (int i = 0; i < normals.Length; i++) normals[i] = Vector3.up;
+            for (int i = 0; i < AmbientCount * 2; i++)
+            {
+                int v = i * 4, t = i * 6;
+                triangles[t] = v; triangles[t + 1] = v + 1; triangles[t + 2] = v + 2;
+                triangles[t + 3] = v; triangles[t + 4] = v + 2; triangles[t + 5] = v + 3;
+            }
+            ambientMesh = new Mesh { name = "Ambient floor glints" };
+            ambientMesh.MarkDynamic(); ambientMesh.vertices = ambientVertices; ambientMesh.normals = normals;
+            ambientMesh.triangles = triangles;
+            ambientMesh.bounds = new Bounds(Vector3.zero, new Vector3(Arena.WorldHalfSize * 2 + 4, 4, Arena.WorldHalfSize * 2 + 4));
+        }
+
+        private void BuildAmbient(SnakeState focus)
+        {
+            ambientVisible = !ReducedEffects && ambientMesh != null && focus != null && focus.segments.Count > 0;
+            if (!ambientVisible) return;
+            const float spacing = 8f, height = .045f;
+            int centerX = Mathf.FloorToInt(focus.segments[0].x / spacing), centerZ = Mathf.FloorToInt(focus.segments[0].y / spacing);
+            int index = 0;
+            for (int z = -3; z <= 3; z++) for (int x = -3; x <= 3; x++, index++)
+            {
+                int gx = centerX + x, gz = centerZ + z;
+                uint hash = unchecked((uint)(gx * 73856093) ^ (uint)(gz * 19349663));
+                float px = gx * spacing + ((hash & 255) / 255f - .5f) * 3f;
+                float pz = gz * spacing + (((hash >> 8) & 255) / 255f - .5f) * 3f;
+                float phase = ((hash >> 16) & 255) / 255f * Mathf.PI * 2f;
+                float size = .16f + .09f * (.5f + .5f * Mathf.Sin(visualClock.Time * .9f + phase));
+                if (Mathf.Abs(px) >= Arena.WorldHalfSize || Mathf.Abs(pz) >= Arena.WorldHalfSize) size = 0;
+                AmbientQuad(index * 8, px, pz, size, size * .13f, height);
+                AmbientQuad(index * 8 + 4, px, pz, size * .13f, size, height);
+            }
+            ambientMesh.vertices = ambientVertices;
+        }
+
+        private void AmbientQuad(int i, float x, float z, float halfX, float halfZ, float y)
+        {
+            ambientVertices[i] = new Vector3(x - halfX, y, z - halfZ);
+            ambientVertices[i + 1] = new Vector3(x - halfX, y, z + halfZ);
+            ambientVertices[i + 2] = new Vector3(x + halfX, y, z + halfZ);
+            ambientVertices[i + 3] = new Vector3(x + halfX, y, z - halfZ);
         }
 
         // Thin scanline bands leave the original path and characters readable.
@@ -969,6 +1177,8 @@ namespace SnakeClub
             if (previewTexture != null) { previewTexture.Release(); Destroy(previewTexture); }
             if (captureSweepMesh != null) Destroy(captureSweepMesh);
             if (crystalInlayMesh != null) Destroy(crystalInlayMesh);
+            if (ambientMesh != null) Destroy(ambientMesh);
+            if (ambientMaterial != null) Destroy(ambientMaterial);
             if (damageImpactMaterial != null) Destroy(damageImpactMaterial);
             if (trailPulseMaterial != null) Destroy(trailPulseMaterial);
             if (weakPointMaterial != null) Destroy(weakPointMaterial);

@@ -48,7 +48,7 @@ var map = type.GetMethod("Map", BindingFlags.Public | BindingFlags.Static)
 map.Invoke(null, new object[] { app, Path.GetTempPath() });
 var sources = ((Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)app).DataSources;
 var endpoints = sources.SelectMany(source => source.Endpoints).OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>().ToArray();
-foreach (var path in new[] { "/api/v3/internal/local-strength-pve/start", "/api/v3/internal/local-strength-pve/verify", "/api/v3/internal/local-strength-pve/v16/start", "/api/v3/internal/local-strength-pve/v16/verify" })
+foreach (var path in new[] { "/api/v3/internal/local-strength-pve/start", "/api/v3/internal/local-strength-pve/verify", "/api/v3/internal/local-strength-pve/v16/start", "/api/v3/internal/local-strength-pve/v16/verify", "/api/v3/internal/local-strength-pve/v17/start", "/api/v3/internal/local-strength-pve/v17/verify" })
 {
     var endpoint = endpoints.SingleOrDefault(item => item.RoutePattern.RawText == path)
         ?? throw new Exception("Endpoint not registered: " + path);
@@ -118,7 +118,7 @@ foreach (bool sqlite in new[] { false, true })
         var delegateType = withPlayer.GetParameters()[1].ParameterType;
         var neverCalled = typeof(IdentityGuardHelper).GetMethod(nameof(IdentityGuardHelper.NeverCalled))!.MakeGenericMethod(delegateType.GenericTypeArguments[0]);
         var action = Delegate.CreateDelegate(delegateType, neverCalled);
-        var oldResult = (IResult)withPlayer.Invoke(service, new object?[] { oldContext, action, null, false })!;
+        var oldResult = (IResult)withPlayer.Invoke(service, new object?[] { oldContext, action, null, false, null, null, false })!;
         await oldResult.ExecuteAsync(oldContext);
         if (oldContext.Response.StatusCode != 409) throw new Exception("Unexpired aliased session was not blocked");
         Console.WriteLine("PASS identity isolation and legacy session guard " + (sqlite ? "SQLite" : "JSON"));

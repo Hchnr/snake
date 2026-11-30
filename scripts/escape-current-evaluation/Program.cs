@@ -7,12 +7,15 @@ Console.WriteLine($"v16; scripted nearest fruit/tail every 8 ticks, boost={(puls
 foreach (bool first in new[] { false, true })
 foreach (int policy in new[] { 0, 1 })
 {
-    int used = 0, observedAfter = 0, repeat = 0, max = 0, boosted = 0, ate = 0, eliminated = 0;
+    int used = 0, observedAfter = 0, repeat = 0, max = 0, boosted = 0, ate = 0, eliminated = 0, unprotectedLong = 0, maxUnprotected = 0;
+    var unprotectedCases = new List<string>();
     long boostTicks = 0;
     var cases = new List<string>();
     for (int seed = 1; seed <= samples; seed++)
     {
         var result = Evaluate(seed, first, policy, pulsedBoost);
+        if (result.longestUnprotected >= 4) { unprotectedLong++; if (unprotectedCases.Count < 12) unprotectedCases.Add($"{seed}:{result.longestUnprotected}:{result.unprotectedStarted}"); }
+        maxUnprotected = Math.Max(maxUnprotected, result.longestUnprotected);
         if (result.boostTicks > 0) boosted++;
         if (result.eaten > 0) ate++;
         if (!result.alive) eliminated++;
@@ -28,6 +31,7 @@ foreach (int policy in new[] { 0, 1 })
     }
     Console.WriteLine($"first={first} policy={(policy == 0 ? "fruit" : "tail")} seeds={samples} " +
         $"used={used} observed_after={observedAfter} after_streak_ge4={repeat} max_after={max} " +
+        $"unprotected_streak_ge4={unprotectedLong} max_unprotected={maxUnprotected} unprotected_seed:length:start[{string.Join(",", unprotectedCases)}] " +
         $"boosted_matches={boosted} boost_ticks={boostTicks} ate_matches={ate} eliminated_matches={eliminated} " +
         $"cases=seed:activation:end:max_after[{string.Join(",", cases)}]");
 }
@@ -41,6 +45,7 @@ static Result Evaluate(int seed, bool firstRun, int policy, bool pulsedBoost)
         localOpeningBoost: true, localFreeBoost: true, localOpeningDefense: true, localOpeningFruit: true);
     byte heading = 0;
     int consecutive = 0, longest = 0, blocks = 0, after = 0, longestAfter = 0, boostTicks = 0;
+    int unprotected = 0, longestUnprotected = 0, unprotectedStarted = -1;
     while (!world.Finished)
     {
         if (world.Tick % 8 == 0)
@@ -76,13 +81,19 @@ static Result Evaluate(int seed, bool firstRun, int policy, bool pulsedBoost)
         if (world.LastPlayerBlockedTick == world.Tick)
         {
             blocks++; consecutive++; longest = Math.Max(longest, consecutive);
+            if (world.SqueezeEscapeTicks == 0)
+            {
+                unprotected++;
+                if (unprotected > longestUnprotected) { longestUnprotected = unprotected; unprotectedStarted = world.Tick - unprotected + 1; }
+            }
+            else unprotected = 0;
             if (world.SqueezeEscapeUsed && world.SqueezeEscapeTicks == 0)
             { after++; longestAfter = Math.Max(longestAfter, after); }
         }
-        else { consecutive = 0; after = 0; }
+        else { consecutive = 0; after = 0; unprotected = 0; }
     }
     return new Result(world.Tick, world.Fighters[0].alive, world.SqueezeEscapeUsed,
-        world.LastSqueezeEscapeTick, longest, blocks, world.PlayerSegmentsEaten, world.PlayerSegmentsLostToBites, longestAfter, boostTicks);
+        world.LastSqueezeEscapeTick, longest, blocks, world.PlayerSegmentsEaten, world.PlayerSegmentsLostToBites, longestAfter, boostTicks, longestUnprotected, unprotectedStarted);
 }
 
-readonly record struct Result(int tick, bool alive, bool used, int started, int longest, int blocks, int eaten, int lost, int longestAfter, int boostTicks);
+readonly record struct Result(int tick, bool alive, bool used, int started, int longest, int blocks, int eaten, int lost, int longestAfter, int boostTicks, int longestUnprotected, int unprotectedStarted);

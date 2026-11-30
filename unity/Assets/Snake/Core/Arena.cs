@@ -94,6 +94,9 @@ namespace SnakeClub.Core
         internal string strengthHeadThreat = "";
         internal int strengthLevelUpTick = -1, strengthLevelUp;
         internal int strengthAttackTick = -1, strengthDamageTick = -1;
+        internal int strengthFruitTick = -1;
+        internal Point strengthFruitPoint;
+        internal readonly List<Point> strengthFruitPoints = new List<Point>(3);
         internal Point strengthAttackPoint, strengthDamagePoint;
         internal readonly List<Point> strengthDamagePoints = new List<Point>(7);
     }
@@ -124,7 +127,7 @@ namespace SnakeClub.Core
                 case "trail": return "撞上对手轨迹，被淘汰";
                 case "head": return "正面相撞时长度较短，被淘汰";
                 case "head_tie": return "正面相撞且长度相同，双方出局";
-                case "strength_head": return "正面相撞时强度较弱，被淘汰";
+                case "strength_head": return "正面攻防较弱，被淘汰";
                 case "capture": return "被对手收圈捕获";
                 default: return "本局已出局";
             }
@@ -266,6 +269,18 @@ namespace SnakeClub.Core
     {
         public static bool IsUrgent(ArenaState state) => state != null && state.phase == "running" &&
             state.remaining > 0 && state.remaining <= 10;
+
+        public static float UrgentFraction(ArenaState state) => IsUrgent(state) ? Math.Min(1f, state.remaining / 10f) : 0f;
+
+        // The latest crossed second only: do not replay a backlog after a
+        // slow frame, a pause, or a switch to a different round.
+        public static bool FinalSecondCrossed(float previous, ArenaState current)
+        {
+            if (current == null || current.phase != "running" || float.IsNaN(previous) || float.IsInfinity(previous) ||
+                float.IsNaN(current.remaining) || float.IsInfinity(current.remaining) || previous <= 0 || current.remaining <= 0 || current.remaining >= previous)
+                return false;
+            return Math.Ceiling(current.remaining) <= 3 && Math.Ceiling(previous) > Math.Ceiling(current.remaining);
+        }
     }
 
     // Presentation only: observe the player's actual shield transition on
@@ -927,6 +942,23 @@ namespace SnakeClub.Core
         }
     }
 
+    // Presentation only. A short past-tense cue survives a fleeting actual
+    // head threat, without retaining its direction or changing the simulation.
+    public sealed class RecentHeadThreatNotice
+    {
+        public const int HoldTicks = 12;
+        private int lastThreatTick = -1, observedTick = -1;
+        public void Reset() { lastThreatTick = observedTick = -1; }
+        public bool Observe(int tick, bool active, bool eligible)
+        {
+            if (!eligible || tick < 0) { Reset(); return false; }
+            if (tick < observedTick) Reset();
+            observedTick = tick;
+            if (active) { lastThreatTick = tick; return false; }
+            return lastThreatTick >= 0 && (long)tick - lastThreatTick <= HoldTicks;
+        }
+    }
+
     // Presentation only: fade the minimap when its opaque panel would cover
     // an actor, and hold the fade briefly to avoid flickering at its edge.
     public sealed class MinimapOcclusion
@@ -957,6 +989,32 @@ namespace SnakeClub.Core
     }
 
     // Shared bounds for the notice that actually wins presentation priority.
+    // Presentation-only streak of attack ticks, never a combat modifier.
+    // A simultaneous or later body loss breaks the streak; paused games do
+    // not advance because the caller observes only actual simulation steps.
+    public sealed class StrengthBiteStreak
+    {
+        public const int WindowTicks = 3 * PveFixedWorld.TickRate;
+        private int observedTick = -1, lastAttack = -1, count, milestoneTick = -1, milestoneCount;
+        public void Reset() { observedTick = lastAttack = milestoneTick = -1; count = milestoneCount = 0; }
+        public void Observe(int tick, int attackTick, int damageTick, bool alive)
+        {
+            if (!alive || tick < 0) { Reset(); return; }
+            if (tick < observedTick) Reset();
+            if (tick == observedTick) return;
+            observedTick = tick;
+            if (damageTick == tick) { lastAttack = milestoneTick = -1; count = milestoneCount = 0; return; }
+            if (attackTick != tick) return;
+            int prior = count;
+            count = lastAttack >= 0 && tick - lastAttack <= WindowTicks ? Math.Min(50, count + 1) : 1;
+            lastAttack = tick;
+            if (count != prior && (count == 2 || count == 3 || count == 5 || count == 10 || count == 20 || count == 50))
+            { milestoneTick = tick; milestoneCount = count; }
+        }
+        public int VisibleCount(int tick, int actualAttackTick) => milestoneTick >= 0 && actualAttackTick == milestoneTick &&
+            tick >= milestoneTick && tick - milestoneTick < PveFixedWorld.TickRate ? milestoneCount : 0;
+    }
+
     public static class ContactNoticeLayout
     {
         public static bool TryGetArea(bool strengthVisible, bool captureVisible, out EdgeObstacle area)
@@ -1166,9 +1224,15 @@ namespace SnakeClub.Core
     // affects scores, rewards, collisions or replay verification.
     public static class CaptureNotice
     {
-        public static string Text(ArenaState state, string playerId, bool opponentVisible, bool strengthPreview = false)
+        public static string Text(ArenaState state, string playerId, bool opponentVisible, bool strengthPreview = false, int ownStrengthLoopTicks = 0)
         {
-            if (state == null || state.phase != "running" || state.captureTick < 0 ||
+            if (state == null || state.phase != "running") return "";
+            // Another fighter's later closure can replace the shared capture
+            // event. Preserve the player's notice from the real active buff.
+            if (strengthPreview && !string.IsNullOrEmpty(playerId) && ownStrengthLoopTicks > PveFixedWorld.StrengthLoopDurationTicks - 12 &&
+                ownStrengthLoopTicks <= PveFixedWorld.StrengthLoopDurationTicks)
+                return "围住对手 · 攻防提升！";
+            if (state.captureTick < 0 ||
                 state.tick < state.captureTick || state.tick - state.captureTick >= 12 || string.IsNullOrEmpty(state.captureOwner)) return "";
             if (state.captureOwner == playerId)
                 return strengthPreview ? "围住对手 · 攻防提升！" : state.captureCount > 0 ? "收圈捕获 " + state.captureCount + " 个对手！" : "轨迹闭合！";
@@ -1326,9 +1390,44 @@ namespace SnakeClub.Core
         }
     }
 
+    // Short original arpeggio used only for actual bite-streak milestones.
+    // Overlapping raised-cosine envelopes keep each note's ends continuous.
+    public static class StrengthComboAudio
+    {
+        public const int SampleRate = 22050;
+        public static float[] Create()
+        {
+            const float duration = .24f, noteDuration = .12f, spacing = .055f;
+            double[] notes = { 783.9909, 987.7666, 1174.6591 };
+            var samples = new float[(int)(SampleRate * duration)];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                double time = i / (double)SampleRate, value = 0;
+                for (int n = 0; n < notes.Length; n++)
+                {
+                    double age = time - n * spacing;
+                    if (age <= 0 || age >= noteDuration) continue;
+                    double envelope = Math.Sin(Math.PI * age / noteDuration);
+                    value += .28 * envelope * envelope * Math.Sin(2 * Math.PI * notes[n] * age);
+                }
+                samples[i] = (float)value;
+            }
+            return samples;
+        }
+    }
+
     public enum StrengthSoundCue { None, Bite, Damage, Pickup }
     public static class StrengthSoundFeedback
     {
+        // Infer the actual award tick from the active player's loop buff so
+        // another fighter's event cannot hide it between rendered frames.
+        public static bool OwnLoopSince(int previousTick, int currentTick, int remainingTicks)
+        {
+            if (previousTick < 0 || currentTick <= previousTick || remainingTicks <= 0 ||
+                remainingTicks > PveFixedWorld.StrengthLoopDurationTicks) return false;
+            int awardTick = currentTick - (PveFixedWorld.StrengthLoopDurationTicks - remainingTicks);
+            return awardTick > previousTick && awardTick <= currentTick;
+        }
         // In strength practice, a recorded loop already means the player
         // surrounded a valid opponent and earned the buff; it does not kill.
         public static bool CaptureHaptic(bool strengthPreview, int previousTick, int currentTick,
@@ -1354,6 +1453,25 @@ namespace SnakeClub.Core
     {
         public static bool ShouldPlay(bool enabled, bool interacted, bool focused, bool paused, bool adShowing) =>
             enabled && interacted && focused && !paused && !adShowing;
+    }
+
+    // Briefly make important, audible effects easier to hear over music.
+    // The caller advances only while music can play and resets on suspension.
+    public sealed class MusicDucking
+    {
+        private const float LowerGain = .62f, HoldSeconds = .12f, ReleaseSeconds = .38f;
+        private float hold;
+        public float Gain { get; private set; } = 1f;
+        public void Trigger() { Gain = LowerGain; hold = HoldSeconds; }
+        public void Reset() { Gain = 1f; hold = 0f; }
+        public void Advance(float delta)
+        {
+            if (float.IsNaN(delta) || float.IsInfinity(delta) || delta <= 0f) return;
+            delta = Math.Min(delta, .1f);
+            float held = Math.Min(hold, delta);
+            hold -= held; delta -= held;
+            Gain = Math.Min(1f, Gain + delta * (1f - LowerGain) / ReleaseSeconds);
+        }
     }
 
     // A single-source fade avoids abruptly cutting between the home and

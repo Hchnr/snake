@@ -1,14 +1,29 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using SnakeClub.Core;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.IncludeFields = true);
-bool production = string.Equals(Environment.GetEnvironmentVariable("SNAKE_ENV"), "production", StringComparison.OrdinalIgnoreCase);
+bool production = GameApi.IsProductionEnvironment();
+// The hosting startup can add an unrestricted forwarded-header middleware
+// before our pipeline. Reject it even in development, where loopback gates
+// must reflect the actual socket peer.
+if (string.Equals(builder.Configuration["forwardedHeaders_Enabled"], "true", StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_FORWARDEDHEADERS_ENABLED"), "true", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("ASPNETCORE_FORWARDEDHEADERS_ENABLED cannot be enabled; use SNAKE_TRUSTED_PROXY_IP in production.");
+// Never trust forwarded addresses implicitly. Development-only loopback
+// endpoints continue to use the actual socket peer.
+string? trustedProxyValue = Environment.GetEnvironmentVariable("SNAKE_TRUSTED_PROXY_IP");
+IPAddress? trustedProxy = null;
+if (trustedProxyValue != null && (!production || trustedProxyValue != trustedProxyValue.Trim() ||
+    !IPAddress.TryParse(trustedProxyValue, out trustedProxy) || trustedProxy.Equals(IPAddress.Any) || trustedProxy.Equals(IPAddress.IPv6Any)))
+    throw new InvalidOperationException("SNAKE_TRUSTED_PROXY_IP must be one explicit proxy IP in production.");
 // Bound request bodies before JSON binding allocates them. Experimental local
 // endpoints retain their existing development behavior; public proxies should
 // enforce their own limits as well.
@@ -37,6 +52,14 @@ string port = Environment.GetEnvironmentVariable("SNAKE_PORT") ?? "2567";
 builder.WebHost.UseUrls($"http://{host}:{port}");
 var app = builder.Build();
 var rooms = new RoomManager();
+if (trustedProxy != null)
+{
+    var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
+    forwarded.KnownProxies.Clear();
+    forwarded.KnownIPNetworks.Clear();
+    forwarded.KnownProxies.Add(trustedProxy);
+    app.UseForwardedHeaders(forwarded);
+}
 app.UseCors("game");
 if (rateLimit > 0) app.UseRateLimiter();
 GameApi.Map(app, builder.Environment.ContentRootPath);

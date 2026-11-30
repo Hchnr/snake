@@ -73,20 +73,29 @@ CREATE INDEX IF NOT EXISTS ads_player_day ON ads(player_id, day);";
         return result;
     }
 
-    public GameData LoadPlayerState(SqliteConnection db, SqliteTransaction tx, string playerId, string day, long now, string? receiptRunId = null)
+    public GameData LoadPlayerState(SqliteConnection db, SqliteTransaction tx, string playerId, string day, long now, string? receiptRunId = null, string? rewardId = null, string? adId = null, bool includeTrialRun = false)
     {
         var result = new GameData();
         LoadPlayer(db, tx, result, playerId);
         LoadAlias(db, tx, result, playerId);
-        ReadRows(db, tx, "SELECT id,payload FROM runs WHERE player_id=$id AND expires_at >= $now", result.runs,
-            ("$id", playerId), ("$now", now));
-        // A signed, completed run remains readable as a receipt after its
-        // submission window. Load just the requested row, not all history.
+        // Load only the requested unexpired run or completed receipt; old
+        // signed receipts remain retrievable after their submission window.
         if (!string.IsNullOrEmpty(receiptRunId))
-            ReadRows(db, tx, "SELECT id,payload FROM runs WHERE id=$run AND player_id=$id AND completed=1 AND expires_at < $now", result.runs,
+            ReadRows(db, tx, "SELECT id,payload FROM runs WHERE id=$run AND player_id=$id AND (expires_at >= $now OR completed=1)", result.runs,
                 ("$run", receiptRunId), ("$id", playerId), ("$now", now));
-        ReadRows(db, tx, "SELECT id,payload FROM rewards WHERE player_id=$id", result.rewards, ("$id", playerId));
+        // The trial is reserved by a prior start even when another process
+        // receives the next request. Keep that check inside this transaction.
+        if (includeTrialRun && result.players.TryGetValue(playerId, out var player) && player.dailyKey == day && player.trialSkin > 0 && !string.IsNullOrEmpty(player.trialRunId))
+            ReadRows(db, tx, "SELECT id,payload FROM runs WHERE id=$run AND player_id=$id AND expires_at >= $now", result.runs,
+                ("$run", player.trialRunId), ("$id", playerId), ("$now", now));
         ReadRows(db, tx, "SELECT id,payload FROM ads WHERE player_id=$id AND day=$day", result.ads, ("$id", playerId), ("$day", day));
+        // A player can accumulate years of reward records. Only load the
+        // receipt explicitly requested, or the source of the requested ad.
+        if (!string.IsNullOrEmpty(adId) && result.ads.TryGetValue(adId, out var ad) && !string.IsNullOrEmpty(ad.sourceId))
+            LoadReward(ad.sourceId);
+        if (!string.IsNullOrEmpty(rewardId)) LoadReward(rewardId);
+        void LoadReward(string id) => ReadRows(db, tx, "SELECT id,payload FROM rewards WHERE id=$reward AND player_id=$id", result.rewards,
+            ("$reward", id), ("$id", playerId));
         return result;
     }
 

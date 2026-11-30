@@ -16,6 +16,31 @@ namespace SnakeClub.Tests.Editor
             var owner = new GameObject("Client regression test");
             try
             {
+                var defaults = new GameConfiguration();
+                var partial = JsonUtility.FromJson<GameConfiguration>("{\"allowDevLogin\":true}");
+                Require(string.IsNullOrEmpty(defaults.apiUrl) && string.IsNullOrEmpty(defaults.serverUrl) &&
+                    string.IsNullOrEmpty(partial.apiUrl) && string.IsNullOrEmpty(partial.serverUrl), "missing configuration supplied development endpoints");
+                var blankRoomApp = owner.AddComponent<SnakeGameApp>();
+                var roomAddress = typeof(SnakeGameApp).GetField("serverInput", BindingFlags.Instance | BindingFlags.NonPublic);
+                Require(roomAddress != null && string.IsNullOrEmpty((string)roomAddress.GetValue(blankRoomApp)), "offline room default points to a local service");
+                UnityEngine.Object.DestroyImmediate(blankRoomApp);
+                Debug.Log("PASS Unity missing endpoints default to offline");
+                Require(GameConfiguration.SecureDouyinApiUrl("https://game.example.com") &&
+                    GameConfiguration.SecureDouyinApiUrl("https://game.example.com/prefix") &&
+                    !GameConfiguration.SecureDouyinApiUrl("http://game.example.com") &&
+                    !GameConfiguration.SecureDouyinApiUrl("https://user:pass@game.example.com") &&
+                    !GameConfiguration.SecureDouyinApiUrl("https://game.example.com/?x=1") &&
+                    !GameConfiguration.SecureDouyinApiUrl("https://game.example.com/#fragment") &&
+                    !GameConfiguration.SecureDouyinApiUrl(" https://game.example.com") &&
+                    !GameConfiguration.SecureDouyinApiUrl(""), "Douyin API URL security validation failed");
+                Debug.Log("PASS Unity Douyin API URL rejects insecure or ambiguous endpoints");
+                var endpoint = new GameConfiguration { apiUrl = "http://127.0.0.1:2568" };
+                Require(!endpoint.HasAccountService(true) && endpoint.HasAccountService(false), "insecure Douyin endpoint was shown as available or local development was disabled");
+                endpoint.apiUrl = "https://game.example.com";
+                Require(endpoint.HasAccountService(true), "secure Douyin account service was hidden");
+                endpoint.apiUrl = "";
+                Require(!endpoint.HasAccountService(true) && !endpoint.HasAccountService(false), "empty account service was shown as available");
+                Debug.Log("PASS Unity account service status follows the platform endpoint policy");
                 var config = new GameConfiguration { experimentalFixedPve = true, serverUrl = "", apiUrl = "", allowDevLogin = false };
                 Require(config.FixedPvePreview, "offline preview gate rejected isolated configuration");
                 config.apiUrl = "https://example.invalid"; Require(!config.FixedPvePreview, "preview allowed API backend");
@@ -33,7 +58,10 @@ namespace SnakeClub.Tests.Editor
                 var strengthConfig = new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
                     serverUrl = "", apiUrl = "", allowDevLogin = false };
                 Require(strengthConfig.StrengthPvePreview, "offline strength preview was rejected");
+                Require(!strengthConfig.BiteGuardPreview, "guard must require explicit opt-in");
+                strengthConfig.experimentalBiteGuard = true; Require(strengthConfig.BiteGuardPreview, "offline guard preview was rejected");
                 strengthConfig.apiUrl = "https://example.invalid"; Require(!strengthConfig.StrengthPvePreview, "strength preview allowed an API backend");
+                Require(!strengthConfig.BiteGuardPreview, "guard allowed an API backend");
                 strengthConfig.apiUrl = ""; strengthConfig.allowDevLogin = true; Require(!strengthConfig.StrengthPvePreview, "strength preview allowed login");
                 strengthConfig.allowDevLogin = false; strengthConfig.experimentalComparison = true; Require(!strengthConfig.StrengthPvePreview, "strength preview allowed comparison mode");
                 strengthConfig.experimentalComparison = false; strengthConfig.experimentalFixedPveServer = true; Require(!strengthConfig.StrengthPvePreview, "strength preview allowed verifier mode");
@@ -49,14 +77,25 @@ namespace SnakeClub.Tests.Editor
                 strengthServer.experimentalComparison = false; strengthServer.serverUrl = "ws://127.0.0.1:2567/ws"; Require(!strengthServer.StrengthPveServerPreview, "strength verifier allowed room backend");
                 Debug.Log("PASS Unity strength server preview requires explicit loopback configuration");
                 TestLocalStrengthServerPreview();
+                TestShareFailureIsolation();
+                TestShareResultIsolation();
                 TestMusicLoadRecovery();
+                TestMusicPlaybackRecovery();
+                TestMusicDucking();
+                TestSoundEffectFailureIsolation();
                 TestPendingStorageProtection();
+                TestLocalStrengthBest();
                 TestFixedPvePreviewFlow();
+                TestBiteGuardPreviewFlow();
                 TestStrengthPracticeFirstRun();
-                TestStrengthViewSimulationIsolation();
+                TestStrengthViewSimulationIsolation(false);
+                TestStrengthViewSimulationIsolation(true);
                 TestStrengthViewVisibility();
+                TestGrowthAndShrinkCamera();
                 TestOfflineCosmeticTrial();
+                TestConnectedStrengthCosmeticTrial();
                 TestDefaultStrengthMain();
+                TestGuardComparisonFlow();
                 TestGameplayComparison();
                 TestPracticeTutorialAccess();
                 TestDepthPracticeIsolation();
@@ -64,7 +103,10 @@ namespace SnakeClub.Tests.Editor
                 TestBackgroundSimulation();
                 TestStrengthBodyCombat();
                 TestProtectionWarningVisual();
+                TestBiteGuardVisual();
                 TestStrengthImpactVisual();
+                TestStrengthStreakImpactVisual();
+                TestStrengthStreakSound();
                 TestStrengthMultiImpactVisual();
                 TestStrengthRecoveryVisual();
                 TestOpeningFruitVisual();
@@ -76,15 +118,46 @@ namespace SnakeClub.Tests.Editor
                 TestFallbackOpeningBoostVisual();
                 TestFallbackStrengthMarkerVisibility();
                 TestArenaInlaysStayBelowFruit();
+                TestAmbientFloorGlints();
                 TestReferenceLayers();
                 TestStrengthPickupWarningVisual();
                 TestStrengthLevelVisual();
+                TestFirstBiteGuidanceVisual();
                 var client = owner.AddComponent<GameApiClient>();
+                var observe = typeof(GameApiClient).GetMethod("ObserveApiResponse", BindingFlags.Instance | BindingFlags.NonPublic);
+                var sessionField = typeof(GameApiClient).GetField("session", BindingFlags.Instance | BindingFlags.NonPublic);
+                Require(observe != null && sessionField != null, "network state hooks missing");
+                sessionField.SetValue(client, "test-session");
+                void Observe(long sequence, long status, ApiReply reply) => observe.Invoke(client, new object[] { sequence, status, reply });
                 var apply = typeof(GameApiClient).GetMethod("Apply", BindingFlags.Instance | BindingFlags.NonPublic);
                 if (apply == null) throw new Exception("Client response handler not found.");
                 void Apply(string json) => apply.Invoke(client, new object[] { JsonUtility.FromJson<ApiReply>(json) });
                 Apply("{\"ok\":true,\"date\":\"2026-11-16\",\"seed\":123,\"adEnabled\":true,\"profile\":{\"playerId\":\"test-player\",\"coins\":35}}");
                 Require(client.Profile != null && client.Profile.playerId == "test-player" && client.Profile.coins == 35 && client.AdEnabled, "bootstrap did not load the account");
+                Observe(1, 200, new ApiReply { ok = true }); Require(client.Connected, "successful API response did not connect");
+                Observe(2, 502, new ApiReply { error = "gateway failed" });
+                Require(!client.Connected && client.Profile.coins == 35 && (string)sessionField.GetValue(client) == "test-session", "gateway failure kept connection or erased account");
+                Observe(1, 200, new ApiReply { ok = true }); Require(!client.Connected, "old success hid a newer outage");
+                Observe(3, 200, new ApiReply()); Require(!client.Connected, "empty API response looked reachable");
+                Observe(4, 429, new ApiReply { error = "rate limited" }); Require(client.Connected, "valid API rejection did not restore connectivity");
+                Observe(5, 0, null); Require(!client.Connected, "transport failure looked reachable");
+                Observe(6, 200, new ApiReply { ok = true }); Require(client.Connected, "recovery response did not restore connectivity");
+                var normalize = typeof(GameApiClient).GetMethod("NormalizeApiReply", BindingFlags.Static | BindingFlags.NonPublic);
+                Require(normalize != null, "HTTP response normalization missing");
+                ApiReply Normalize(long status, ApiReply reply) => (ApiReply)normalize.Invoke(null, new object[] { status, reply });
+                var falseSuccess = Normalize(502, new ApiReply { ok = true, profile = new PlayerProgress { playerId = "test-player", coins = 999 } });
+                Require(!falseSuccess.ok && falseSuccess.httpStatus == 502 && !string.IsNullOrEmpty(falseSuccess.error) &&
+                    !SettlementFailure.IsTerminal(falseSuccess.httpStatus, falseSuccess.error), "server failure would remove a retryable settlement");
+                Require(!Normalize(401, new ApiReply { ok = true }).ok && !Normalize(0, new ApiReply { ok = true }).ok,
+                    "HTTP error or transport failure accepted a success body");
+                Require(Normalize(200, new ApiReply { ok = true }).ok, "successful API response was rejected");
+                Require(!Normalize(200, new ApiReply { error = "业务失败" }).ok, "business failure became success");
+                var applySuccess = typeof(GameApiClient).GetMethod("ApplySuccessfulResponse", BindingFlags.Instance | BindingFlags.NonPublic);
+                Require(applySuccess != null, "successful response application hook missing");
+                applySuccess.Invoke(client, new object[] { falseSuccess });
+                Require(client.Profile.coins == 35, "failed HTTP response changed the account");
+                sessionField.SetValue(client, "");
+                Debug.Log("PASS Unity API responses distinguish outages, stale replies and retryable HTTP errors");
                 Apply("{\"ok\":true,\"runId\":\"run-1\",\"date\":\"2026-11-16\",\"seed\":123,\"rules\":\"daily-1\"}");
                 Require(client.Profile != null && client.Profile.playerId == "test-player" && client.Profile.coins == 35 && client.AdEnabled, "starting a match cleared the account or ad state");
                 Apply("{\"ok\":true,\"date\":\"2026-11-16\",\"rules\":\"daily-2\",\"rank\":1,\"total\":1}");
@@ -168,6 +241,19 @@ namespace SnakeClub.Tests.Editor
                     foreach (var button in owner.GetComponentsInChildren<Button>(true)) if (button.name == name) return button;
                     throw new Exception("UI button not found: " + name);
                 }
+                var homeFlags = BindingFlags.Instance | BindingFlags.NonPublic;
+                Text HomeText(string name) => (Text)typeof(HomeScreen).GetField(name, homeFlags).GetValue(screen);
+                screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false, accountServiceAvailable: false);
+                Require(HomeText("level").text == "试玩模式" && HomeText("coins").text == "不计奖励" &&
+                    HomeText("caveTileSubtitle").text == "试玩暂不开放" && HomeText("moreTileSubtitle").text == "旧版玩法" && HomeText("caveText").text == "离线试玩 · 不计账号奖励" &&
+                    !FindButton("Reconnect").gameObject.activeSelf, "offline-only home promised unavailable account progress");
+                screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false, accountServiceAvailable: true);
+                Require(HomeText("level").text.StartsWith("等级 ") && HomeText("coins").text.StartsWith("金币") &&
+                    HomeText("caveTileSubtitle").text == "派遣后离线探索" && HomeText("moreTileSubtitle").text == "排行 · 天赋" && FindButton("Reconnect").gameObject.activeSelf,
+                    "configured account service lost its reconnect or normal home state");
+                screen.SetState(new PlayerProgress(), null, "", false, true, true, 0, 4, true, false, accountServiceAvailable: true);
+                Require(!FindButton("Reconnect").gameObject.activeSelf, "connected account showed reconnect");
+                Debug.Log("PASS Unity offline-only home describes unavailable account features accurately");
                 FindButton("Settings view").onClick.Invoke();
                 screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 0, false, false, viewPreference: viewChoice);
                 Require(viewChoice == 1 && Array.Find(owner.GetComponentsInChildren<Text>(true), t => t.name == "Settings view label").text.Contains("较远"),
@@ -179,6 +265,15 @@ namespace SnakeClub.Tests.Editor
                     Array.Find(texts, t => t.name == "Skin notice").text.Contains("不解锁"), "offline trial was not clearly labeled");
                 screen.SetState(new PlayerProgress(), null, "", false, false, true, 24, 24, false, false, offlineCosmeticPreview: true);
                 Require(Array.Find(texts, t => t.name == "Equip label").text.Contains("未解锁"), "active trial appeared owned");
+                screen.SetState(new PlayerProgress(), null, "", false, true, true, 0, 24, false, false, strengthTrialAvailable: true);
+                Require(FindButton("Trial skin").gameObject.activeSelf && Array.Find(texts, t => t.name == "Trial label").text.Contains("免费试玩"),
+                    "connected practice did not offer the temporary cosmetic trial");
+                screen.SetState(new PlayerProgress(), null, "", false, true, true, 0, 24, false, false, strengthTrialAvailable: true, strengthTrialSkin: 24);
+                Require(Array.Find(texts, t => t.name == "Trial label").text.Contains("恢复账号造型") && Array.Find(texts, t => t.name == "Skin notice").text.Contains("不解锁"),
+                    "active connected trial did not disclose its limits and restore action");
+                screen.SetState(new PlayerProgress(), null, "", false, true, true, 0, 0, false, false, strengthTrialAvailable: true, strengthTrialSkin: 24);
+                Require(FindButton("Trial skin").gameObject.activeSelf && Array.Find(texts, t => t.name == "Trial label").text.Contains("恢复账号造型"),
+                    "equipped account skin did not offer to end the trial");
                 Require(FindButton("Skin card 24").gameObject.activeSelf && !FindButton("Skin card 4").gameObject.activeSelf,
                     "new owned skin was hidden or an internal reference was exposed");
                 FindButton("Skin card 24").onClick.Invoke();
@@ -227,6 +322,27 @@ namespace SnakeClub.Tests.Editor
                 screen.SetResult("吞食结束", "当前长度 16 · 淘汰 0\n最长 20", "本局已出局", "试玩不计账号奖励", false, false, 0,
                     "吃到 4 节 · 被吃 2 节");
                 Require(FindText("Result highlight").text == "吃到 4 节 · 被吃 2 节", "strength bite summary was not shown");
+                screen.SetResult("吞食结束", "当前长度 5 · 淘汰 0\n最长 16", "本局已出局",
+                    "强弱吞食试玩 · 不计账号奖励或排行\n下局试试：留意金点，从尾部接近", false, false, 0, "吃到 0 节 · 被吃 3 节");
+                Canvas.ForceUpdateCanvases();
+                var coachingDetails = FindText("Result details");
+                Require(coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height &&
+                    coachingDetails.text.Contains("不计账号奖励") && coachingDetails.text.Contains("留意金点"),
+                    "practice coaching did not fit with the no-rewards notice");
+                screen.SetResult("吞食结束", "最长 16", "本局已结束", "强弱吞食试玩 · 不计账号奖励或排行\n新纪录 · 本机普通局最高吞食 7 节", false, false, 0);
+                Canvas.ForceUpdateCanvases();
+                Require(coachingDetails.text.Contains("<color=#FFE28A>新纪录</color>") &&
+                    coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height, "new record was not highlighted or did not fit");
+                screen.SetResult("吞食结束", "最长 16", "正面攻防较弱，被淘汰",
+                    "试玩 · 不计账号奖励或排行\n本机普通局最高吞食 9 节\n下局试试：避开正面，寻找尾巴", false, false, 0);
+                Canvas.ForceUpdateCanvases();
+                Require(coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height &&
+                    coachingDetails.text.Contains("不计账号奖励") && coachingDetails.text.Contains("最高吞食") && coachingDetails.text.Contains("寻找尾巴"),
+                    "head-loss guidance, local record, and reward notice did not fit together: preferred=" + coachingDetails.preferredHeight + " height=" + coachingDetails.rectTransform.rect.height);
+                var headLossOutcome = FindText("Result outcome");
+                Require(headLossOutcome.resizeTextForBestFit && headLossOutcome.resizeTextMaxSize >= 40 &&
+                    headLossOutcome.preferredWidth <= headLossOutcome.rectTransform.rect.width,
+                    "head-loss explanation was not readable or did not fit the result card");
                 screen.SetResult("围猎结束", "最长 16 · 淘汰 0", "本局已出局", "离线练习 · 不计账号奖励", false, false, 0);
                 Require(FindText("Result details").text.Contains("不计账号奖励") && !FindButton("Result share").gameObject.activeSelf,
                     "practice results retained verified rewards or sharing");
@@ -242,6 +358,25 @@ namespace SnakeClub.Tests.Editor
                 screen.SetResult("吞食结束", "当前长度 80   ·   淘汰 0\n最长 80", "时间到 · 第 8 名，第一名并列", "强弱吞食试玩 · 不计账号奖励或排行", false, false, 0);
                 Canvas.ForceUpdateCanvases();
                 Require(resultOutcome.preferredWidth <= resultOutcome.rectTransform.rect.width, "non-leader tie explanation did not fit the result card");
+                screen.SetResult("挑战结束", "得分 100", "时间到 · 你并列第一", "成绩已验证 · 金币 +35", false, true, 35);
+                Canvas.ForceUpdateCanvases();
+                Rect Bounds(RectTransform element)
+                {
+                    var corners = new Vector3[4]; element.GetWorldCorners(corners);
+                    return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+                }
+                var retryBounds = Bounds(FindButton("Result retry").GetComponent<RectTransform>());
+                var menuBounds = Bounds(FindButton("Result menu").GetComponent<RectTransform>());
+                var shareButton = FindButton("Result share"); var adButton = FindButton("Result ad");
+                var shareBounds = Bounds(shareButton.GetComponent<RectTransform>());
+                var adBounds = Bounds(adButton.GetComponent<RectTransform>());
+                var cardBounds = Bounds(adButton.transform.parent.GetComponent<RectTransform>());
+                Require(shareButton.gameObject.activeSelf && adButton.gameObject.activeSelf &&
+                    !Bounds(coachingDetails.rectTransform).Overlaps(retryBounds) && !retryBounds.Overlaps(menuBounds) &&
+                    !retryBounds.Overlaps(shareBounds) && !menuBounds.Overlaps(shareBounds) &&
+                    !menuBounds.Overlaps(adBounds) && !shareBounds.Overlaps(adBounds) &&
+                    cardBounds.Contains(adBounds.min) && cardBounds.Contains(adBounds.max),
+                    "result controls overlapped or the ad action exceeded the card");
                 screen.SetResult("挑战结束", "得分 100", "", "正在结算…", false, true, 0);
                 FindButton("Result retry").onClick.Invoke();
                 Require(retried == 1 && FindButton("Result share").gameObject.activeSelf, "result actions are not wired");
@@ -452,6 +587,35 @@ namespace SnakeClub.Tests.Editor
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
+        private static void TestBiteGuardVisual()
+        {
+            var root = new GameObject("Bite guard marker regression");
+            try
+            {
+                var renderer = root.AddComponent<ArenaRenderer>();
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                var state = new ArenaState { phase = "running" };
+                var me = new SnakeState { id = "you", segments = new System.Collections.Generic.List<Point> { new Point(0, 0), new Point(-1, 0), new Point(-2, 0) } };
+                var other = new SnakeState { id = "other", segments = new System.Collections.Generic.List<Point> { new Point(10, 0), new Point(9, 0) } };
+                state.snakes.Add(me); state.snakes.Add(other);
+                var diamond = (LineRenderer)typeof(ArenaRenderer).GetField("biteGuardMarker", flags).GetValue(renderer);
+                renderer.StrengthBodyVisual = true; renderer.ReducedEffects = true; renderer.BiteGuardVisual = true;
+                renderer.Draw(state, "you");
+                Require(diamond.enabled && diamond.positionCount == 4 && diamond.loop, "active guard diamond not visible in reduced effects");
+                var center = (diamond.GetPosition(0) + diamond.GetPosition(2)) * .5f;
+                Require(Mathf.Abs(center.x + 2f) < .01f && Mathf.Abs(center.z) < .01f, "guard diamond does not follow player's tail");
+                renderer.MotionPaused = true; renderer.Draw(state, "you");
+                Require(diamond.enabled && diamond.GetPosition(0) == center + Vector3.right * .95f, "paused or reduced guard marker moved");
+                renderer.BiteGuardVisual = false; renderer.Draw(state, "you"); Require(!diamond.enabled, "expired guard marker remained visible");
+                renderer.BiteGuardVisual = true; me.alive = false; renderer.Draw(state, "you"); Require(!diamond.enabled, "dead player retained guard marker");
+                me.alive = true; state.phase = "ended"; renderer.Draw(state, "you"); Require(!diamond.enabled, "finished round retained guard marker");
+                state.phase = "running"; renderer.StrengthBodyVisual = false; renderer.Draw(state, "you"); Require(!diamond.enabled, "legacy mode showed guard marker");
+                Debug.Log("PASS Unity bite guard diamond follows the live player and respects reduced effects");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
         private static void TestProtectionWarningVisual()
         {
             var root = new GameObject("Protection warning regression");
@@ -609,6 +773,107 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity strength impacts follow real bite positions");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestStrengthStreakImpactVisual()
+        {
+            var root = new GameObject("Strength streak impact regression");
+            try
+            {
+                var renderer = root.AddComponent<ArenaRenderer>();
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true;
+                var world = new PveFixedWorld(5, false, null, true, null, true, true, true, true, true, true, true, true,
+                    true, true, true, true, true, true, true, true);
+                var streak = new StrengthBiteStreak();
+                void Step()
+                {
+                    int tick = world.Tick;
+                    world.Step(tick % 200 < 100 ? (byte)128 : (byte)64, tick % 120 >= 90, true);
+                    streak.Observe(world.Tick, world.LastPlayerAttackTick, world.LastPlayerDamageTick, world.Fighters[0].alive);
+                }
+                while (world.Tick < 233) Step();
+                Require(world.LastPlayerAttackTick == 233, "streak visual fixture missed its first real bite");
+                renderer.Draw(world.RenderState(), "you");
+                var ring = (LineRenderer)typeof(ArenaRenderer).GetField("strengthAttackRing", flags).GetValue(renderer);
+                Require(ring.enabled && Mathf.Abs(ring.widthMultiplier - .20f) < .001f, "ordinary bite did not use normal impact");
+                Step();
+                Require(world.LastPlayerAttackTick == 234 && streak.VisibleCount(234, 234) == 2, "streak visual fixture missed its second real bite");
+                renderer.BiteStreakAttackTick = world.LastPlayerAttackTick;
+                renderer.Draw(world.RenderState(), "you");
+                Require(ring.enabled && Mathf.Abs(ring.widthMultiplier - .26f) < .001f &&
+                    Mathf.Abs(ring.GetPosition(0).x - world.LastPlayerAttackPoint.x / 1000f - .55f) < .01f,
+                    "streak impact did not grow at the real bite position");
+                var clock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
+                renderer.MotionPaused = true; Vector3 frozen = ring.GetPosition(0); float width = ring.widthMultiplier;
+                clock.Advance(1f, true); renderer.Draw(world.RenderState(), "you");
+                Require(ring.GetPosition(0) == frozen && ring.widthMultiplier == width, "streak impact did not freeze on pause");
+                renderer.ReducedEffects = true; renderer.Draw(world.RenderState(), "you");
+                Require(ring.enabled && Mathf.Abs(ring.widthMultiplier - .16f) < .001f &&
+                    Mathf.Abs(ring.GetPosition(0).x - world.LastPlayerAttackPoint.x / 1000f - .85f) < .01f,
+                    "reduced effects did not retain the ordinary static impact");
+                renderer.MotionPaused = false; clock.Advance(1f, false); renderer.Draw(world.RenderState(), "you");
+                Require(!ring.enabled, "expired streak impact replayed");
+                var next = new PveFixedWorld(6, false, null, true); renderer.Draw(next.RenderState(), "you");
+                Require(!ring.enabled, "streak impact leaked into a new match");
+                Debug.Log("PASS Unity real bite streak has bounded, pause-safe impact");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestStrengthStreakSound()
+        {
+            const string soundKey = "snake.v3.sound";
+            bool hadSound = PlayerPrefs.HasKey(soundKey); int savedSound = PlayerPrefs.GetInt(soundKey, 1);
+            var root = new GameObject("Strength streak sound regression");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var feedback = root.AddComponent<ArenaFeedback>(); feedback.Enabled = true;
+                typeof(ArenaFeedback).GetMethod("Initialize", flags).Invoke(feedback, null);
+                var played = new System.Collections.Generic.List<AudioClip>();
+                typeof(ArenaFeedback).GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(clip => played.Add(clip)));
+                var world = new PveFixedWorld(5, false, null, true, null, true, true, true, true, true, true, true, true,
+                    true, true, true, true, true, true, true, true);
+                var streak = new StrengthBiteStreak();
+                feedback.Observe(world.RenderState(), "you", world);
+                for (int tick = 1; tick <= 234; tick++)
+                {
+                    int previous = world.Tick;
+                    world.Step(previous % 200 < 100 ? (byte)128 : (byte)64, previous % 120 >= 90, true);
+                    streak.Observe(world.Tick, world.LastPlayerAttackTick, world.LastPlayerDamageTick, world.Fighters[0].alive);
+                    played.Clear();
+                    feedback.Observe(world.RenderState(), "you", world, streak.VisibleCount(world.Tick, world.LastPlayerAttackTick));
+                    if (tick == 233) Require(played.Count == 1 && played[0].name == "Body bite", "first real bite did not play ordinary bite sound");
+                    if (tick == 234)
+                    {
+                        Require(played.Count == 1 && played[0].name == "Body combo", "real second consecutive bite did not play combo sound");
+                        feedback.Observe(world.RenderState(), "you", world, streak.VisibleCount(world.Tick, world.LastPlayerAttackTick));
+                        Require(played.Count == 1, "combo sound repeated for the same event");
+                    }
+                }
+                feedback.SuspendAudio(); played.Clear(); feedback.RebaselineAfterSuspend(world.RenderState(), "you");
+                Require(played.Count == 0, "combo sound replayed after suspension");
+                feedback.Enabled = false; played.Clear();
+                var silent = new PveFixedWorld(5, false, null, true, null, true, true, true, true, true, true, true, true,
+                    true, true, true, true, true, true, true, true);
+                var silentStreak = new StrengthBiteStreak(); feedback.Observe(silent.RenderState(), "you", silent);
+                for (int tick = 0; tick < 234; tick++)
+                {
+                    int previous = silent.Tick; silent.Step(previous % 200 < 100 ? (byte)128 : (byte)64, previous % 120 >= 90, true);
+                    silentStreak.Observe(silent.Tick, silent.LastPlayerAttackTick, silent.LastPlayerDamageTick, silent.Fighters[0].alive);
+                    feedback.Observe(silent.RenderState(), "you", silent, silentStreak.VisibleCount(silent.Tick, silent.LastPlayerAttackTick));
+                }
+                Require(played.Count == 0, "muted sound setting did not suppress the combo effect");
+                Debug.Log("PASS Unity combo sound follows real consecutive bites and sound settings");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                if (hadSound) PlayerPrefs.SetInt(soundKey, savedSound); else PlayerPrefs.DeleteKey(soundKey);
+                PlayerPrefs.Save();
+            }
         }
 
         private static void TestOpeningFruitVisual()
@@ -892,6 +1157,16 @@ namespace SnakeClub.Tests.Editor
             }
             void Select(bool suspended) => select.Invoke(null, new object[] { projected, true, suspended, bounds, markerArea,
                 new Point(0, 0), project, obstacles, markers });
+            var addPower = typeof(SnakeGameApp).GetMethod("AppendRecoveryPowerObstacle", flags);
+            Require(addPower != null, "power obstruction fixture missing");
+            secondScreen = new Vector2(270, 793.5f);
+            Prepare(false); addPower.Invoke(null, new object[] { obstacles, false, safe, 540f, 960f }); Select(false);
+            Require(markers.Count == 0, "hidden power panel changed fruit visibility");
+            Prepare(false); addPower.Invoke(null, new object[] { obstacles, true, safe, 540f, 960f }); Select(false);
+            Require(markers.Count == 1 && markers[0] == firstScreen, "power-panel-hidden fruit suppressed the real recovery marker");
+            secondScreen = new Vector2(350, 600); Select(false);
+            Require(markers.Count == 0, "exposed fruit failed to suppress the power-panel marker");
+            secondScreen = new Vector2(270, 675);
             Prepare(false); Select(false);
             Require(markers.Count == 0, "negative control did not reproduce the hidden-panel suppression");
             Prepare(visible); Select(false);
@@ -910,6 +1185,11 @@ namespace SnakeClub.Tests.Editor
             bounds = new Rect(240, 645, 60, 60); Prepare(visible); Select(false);
             Require(markers.Count == 0, "recovery marker itself was drawn below the contact panel");
             Rect inset = new Rect(30, 60, 480, 800);
+            Rect projectedPower = (Rect)uiRect.Invoke(null, new object[] { new Rect(275, 285, 490, 96), inset, 540f, 960f });
+            obstacles.Clear(); addPower.Invoke(null, new object[] { obstacles, true, inset, 540f, 960f });
+            Require(obstacles.Count == 1 && obstacles[0].Contains(projectedPower.center) &&
+                obstacles[0].xMin < projectedPower.xMin && obstacles[0].yMax > projectedPower.yMax,
+                "power panel did not use inset UI projection and full marker clearance");
             Rect projectedContact = (Rect)uiRect.Invoke(null, new object[] { new Rect(area.x, area.y, area.width, area.height), inset, 540f, 960f });
             obstacles.Clear(); addContact.Invoke(null, new object[] { obstacles, true, area, inset, 540f, 960f });
             Require(obstacles.Count == 1 && obstacles[0].Contains(projectedContact.center) &&
@@ -918,6 +1198,38 @@ namespace SnakeClub.Tests.Editor
             var addGuidance = typeof(SnakeGameApp).GetMethod("AppendRecoveryGuidanceObstacle", flags);
             var guidanceChoice = typeof(SnakeGameApp).GetMethod("ResolveStrengthGuidance", flags);
             Require(addGuidance != null && guidanceChoice != null, "guidance obstruction fixture missing");
+            var firstBiteCoach = typeof(SnakeGameApp).GetMethod("FirstBiteCoachVisible", flags);
+            Require(firstBiteCoach != null, "first-bite coaching choice missing");
+            bool Coach(bool protection, bool recovery, string contact, string capture, string target) =>
+                (bool)firstBiteCoach.Invoke(null, new object[] { protection, recovery, contact, capture, target });
+            Require(Coach(false, false, "", "", "bot-1") && !Coach(false, false, "", "", "") &&
+                !Coach(true, false, "", "", "bot-1") && !Coach(false, true, "", "", "bot-1") &&
+                !Coach(false, false, "受伤", "", "bot-1") && !Coach(false, false, "", "围猎", "bot-1"),
+                "first-bite coaching ignored target or higher-priority feedback");
+            var recentChoice = typeof(SnakeGameApp).GetMethod("ShowRecentHeadWarning", flags);
+            Require(recentChoice != null, "recent head-threat presentation choice missing");
+            bool Recent(bool recent, bool protection, bool recovery, bool contact, bool capture, bool body) =>
+                (bool)recentChoice.Invoke(null, new object[] { recent, protection, recovery, contact, capture, body });
+            Require(Recent(true, false, false, false, false, false) && !Recent(false, false, false, false, false, false) &&
+                !Recent(true, true, false, false, false, false) && !Recent(true, false, true, false, false, false) &&
+                !Recent(true, false, false, true, false, false) && !Recent(true, false, false, false, true, false) &&
+                !Recent(true, false, false, false, false, true), "past head warning competed with urgent guidance");
+            var headDirection = typeof(SnakeGameApp).GetMethod("TryHeadThreatScreenDirection", flags);
+            Require(headDirection != null, "head-threat screen direction helper missing");
+            bool Direction(Vector3 from, Vector3 to, out Vector2 value)
+            {
+                object[] args = { from, to, Vector2.zero };
+                bool valid = (bool)headDirection.Invoke(null, args); value = (Vector2)args[2]; return valid;
+            }
+            var origin = new Vector3(100, 100, 1);
+            Require(Direction(origin, new Vector3(140, 130, 1), out var projectedDirection) && projectedDirection.x == 40 && projectedDirection.y == -30 &&
+                Direction(origin, new Vector3(80, 100, 1), out var leftDirection) && leftDirection.x < 0 && leftDirection.y == 0 &&
+                Direction(origin, new Vector3(120, 100, 1), out var rightDirection) && rightDirection.x > 0 && rightDirection.y == 0 &&
+                Direction(origin, new Vector3(100, 120, 1), out var upDirection) && upDirection.x == 0 && upDirection.y < 0 &&
+                Direction(origin, new Vector3(100, 80, 1), out var downDirection) && downDirection.x == 0 && downDirection.y > 0 &&
+                !Direction(origin, origin, out _) && !Direction(origin, new Vector3(100, 100, -1), out _) &&
+                !Direction(origin, new Vector3(float.NaN, 100, 1), out _) &&
+                !Direction(origin, new Vector3(float.MaxValue, 100, 1), out _), "head-threat GUI direction invalid");
             bool[] Choose(string protection, string contact, string capture, string recovery, bool intro, bool parallelExpiry = false)
             {
                 object[] args = { protection, contact, capture, recovery, intro, parallelExpiry, false, false, false };
@@ -1050,6 +1362,12 @@ namespace SnakeClub.Tests.Editor
             var escapeHeadlineActive = typeof(SnakeGameApp).GetMethod("EscapeHeadlineActive", flags);
             Require(escapeHeadlineActive != null && (bool)escapeHeadlineActive.Invoke(null, new object[] { squeezeWorld, squeezeState }),
                 "active escape did not keep headline layout during paused rendering");
+            var guardHeadline = typeof(SnakeGameApp).GetMethod("GuardHeadlineArea", flags);
+            var guarded = (Rect)guardHeadline.Invoke(null, new object[] { false, false, true });
+            Require(!guarded.Overlaps(new Rect(275, 390, 490, 80)) && !guarded.Overlaps(new Rect(190, 520, 700, 90)),
+                "guard status, headline and contact notice overlap");
+            var escapeGuarded = (Rect)guardHeadline.Invoke(null, new object[] { true, true, true });
+            Require(escapeGuarded.y == 1160, "guard displaced escape kill headline");
             var headlineMethod = typeof(SnakeGameApp).GetMethod("HeadlineNoticeArea", flags);
             var addHeadline = typeof(SnakeGameApp).GetMethod("AppendRecoveryHeadlineObstacle", flags);
             Require(headlineMethod != null && addHeadline != null, "headline layout helpers missing");
@@ -1289,6 +1607,20 @@ namespace SnakeClub.Tests.Editor
                 actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(20000, 0, 0, 40));
                 for (int i = 2; i < actors.Length; i++) actors[i].alive = false;
                 renderer.Draw(world.RenderState(), "you");
+                var priorityCoverage = typeof(SnakeGameApp).GetMethod("TopBarCoversPriorityCharacter", BindingFlags.Static | BindingFlags.NonPublic);
+                Require(priorityCoverage != null, "priority HUD coverage fixture missing");
+                if (renderer.TryCharacterScreenBounds("bot-1", out Rect priorityBounds) ||
+                    renderer.TryFallbackHeadScreenBounds(world.RenderState().snakes.Find(s => s.id == "bot-1").segments[0], out priorityBounds))
+                {
+                    var snapshot = world.RenderState();
+                    bool Priority(Rect panel, string weakId, string threatId) => (bool)priorityCoverage.Invoke(null, new object[] { snapshot, renderer, panel, weakId, threatId });
+                    Require(Priority(priorityBounds, "bot-1", "") && Priority(priorityBounds, "", "bot-1") &&
+                        !Priority(priorityBounds, "unknown", "") && !Priority(new Rect(-100000, -100000, 10, 10), "bot-1", ""),
+                        "top HUD did not isolate covered weak or dangerous opponents");
+                    var bot = snapshot.snakes.Find(s => s.id == "bot-1");
+                    bot.alive = false; Require(!Priority(priorityBounds, "bot-1", ""), "dead opponent faded the top HUD");
+                    bot.alive = true;
+                }
                 // Controlled projection: the head is outside the map but an
                 // actual marked body segment is under the map's opaque panel.
                 var markedState = new ArenaState();
@@ -1608,6 +1940,7 @@ namespace SnakeClub.Tests.Editor
                 Call("SetTutorialHints", true);
                 Field("paused").SetValue(app, true); Require(!IntroVisible() && ProtectionText(true) == "", "strength cue remained visible while paused");
                 Field("paused").SetValue(app, false); Require(IntroVisible(), "strength tutorial did not return after resuming");
+                Field("controlActions").SetValue(app, 1); // Simulate an intentional boost to start this countdown fixture.
                 for (int i = 1; i < world.Fighters.Count; i++) world.Fighters[i].shieldTicks = 2000;
                 for (int i = 0; i < 20; i++) Call("AdvanceFixedPve", .2f);
                 Require(world.Tick == 80 && world.Fighters[0].shieldTicks == 0 && ProtectionText().Contains("保护结束"),
@@ -1654,6 +1987,101 @@ namespace SnakeClub.Tests.Editor
             }
         }
 
+        private static void TestMusicDucking()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            string[] keys = { "snake.v3.music", "snake.v3.musicVolume", "snake.v3.sound", "snake.v3.effectsVolume" };
+            var existed = new bool[keys.Length]; var saved = new int[keys.Length];
+            for (int i = 0; i < keys.Length; i++) { existed[i] = PlayerPrefs.HasKey(keys[i]); saved[i] = PlayerPrefs.GetInt(keys[i], 0); }
+            var root = new GameObject("Music ducking regression");
+            try
+            {
+                var feedback = root.AddComponent<ArenaFeedback>();
+                feedback.MusicEnabled = true; feedback.MusicVolume = 100; feedback.Enabled = true; feedback.EffectsVolume = 100;
+                var type = typeof(ArenaFeedback); type.GetMethod("Initialize", flags).Invoke(feedback, null);
+                var music = (AudioSource)type.GetField("musicOutput", flags).GetValue(feedback);
+                var transition = (MusicTransition)type.GetField("musicTransition", flags).GetValue(feedback);
+                var ducking = (MusicDucking)type.GetField("musicDucking", flags).GetValue(feedback);
+                var clip = (AudioClip)type.GetField("strengthDamage", flags).GetValue(feedback);
+                Require(clip != null, "damage audio fixture missing");
+                music.clip = clip; transition.Advance(true, 0); transition.Advance(true, .1f); transition.Advance(true, .1f);
+                int sounds = 0; type.GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(_ => sounds++));
+                var play = type.GetMethod("PlayEffect", flags);
+                play.Invoke(feedback, new object[] { clip, false });
+                Require(sounds == 1 && ducking.Gain == 1f, "ordinary effects ducked music");
+                play.Invoke(feedback, new object[] { clip, true });
+                Require(sounds == 2 && Mathf.Abs(ducking.Gain - .62f) < .001f && Mathf.Abs(music.volume - .155f) < .001f, "audible important cue did not attenuate music");
+                feedback.MusicVolume = 40; Require(Mathf.Abs(music.volume - .062f) < .001f, "volume setting bypassed current ducking gain");
+                feedback.EffectsVolume = 0; Require(ducking.Gain == 1f && Mathf.Abs(music.volume - .1f) < .001f, "muting effects did not restore music");
+                play.Invoke(feedback, new object[] { clip, true }); Require(ducking.Gain == 1f, "silent effects ducked music");
+                feedback.EffectsVolume = 100; feedback.MusicVolume = 0;
+                play.Invoke(feedback, new object[] { clip, true }); Require(ducking.Gain == 1f, "muted music acquired stale ducking");
+                feedback.MusicVolume = 100; play.Invoke(feedback, new object[] { null, true }); Require(ducking.Gain == 1f, "missing cue ducked music");
+                type.GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(_ => throw new Exception("audio failure")));
+                play.Invoke(feedback, new object[] { clip, true }); Require(ducking.Gain == 1f, "failed cue ducked music");
+                type.GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(_ => sounds++));
+                play.Invoke(feedback, new object[] { clip, true }); feedback.SuspendAudio();
+                Require(ducking.Gain == 1f, "suspended music retained stale ducking");
+                play.Invoke(feedback, new object[] { clip, true }); feedback.Enabled = false;
+                Require(ducking.Gain == 1f && Mathf.Abs(music.volume - .25f) < .001f, "disabling effects did not restore music");
+                feedback.Enabled = true;
+                AudioClip last = null; type.GetField("soundPlayerOverride", flags).SetValue(feedback, new Action<AudioClip>(value => last = value));
+                var world = new PveFixedWorld(1, false, null, true, localAdvantage: true, localOpeningFood: true,
+                    localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
+                    localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
+                    localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true,
+                    localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: true);
+                var actors = (PveFixedFighter[])world.Fighters;
+                actors[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+                actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(-4500, 400, 16384, 80));
+                actors[2] = new PveFixedFighter("bot-2", new PveFixedMotion(-11700, -400, 49152, 80));
+                for (int i = 3; i < actors.Length; i++) actors[i].alive = false;
+                typeof(PveFixedWorld).GetProperty("LastBiteGuardAwardTick").GetSetMethod(true).Invoke(world, new object[] { 0 });
+                typeof(PveFixedWorld).GetProperty("BiteGuardUntilTick").GetSetMethod(true).Invoke(world, new object[] { 60 });
+                feedback.Observe(world.RenderState(), "you", world); world.Step(0, false, true); feedback.Observe(world.RenderState(), "you", world);
+                Require(world.LastPlayerDamageCount == 2 && last == clip && Mathf.Abs(ducking.Gain - .62f) < .001f,
+                    "real guarded damage did not play damage cue and duck music");
+                var loopWorld = new PveFixedWorld(3, false, null, strengthPreview: true);
+                var setTick = typeof(PveFixedWorld).GetProperty("Tick").GetSetMethod(true);
+                var loopTicks = (int[])typeof(PveFixedWorld).GetField("strengthLoopTicks", flags).GetValue(loopWorld);
+                feedback.SuspendAudio(); setTick.Invoke(loopWorld, new object[] { 10 });
+                feedback.Observe(loopWorld.RenderState(), "you", loopWorld);
+                setTick.Invoke(loopWorld, new object[] { 12 }); loopTicks[0] = 79;
+                var loopState = loopWorld.RenderState(); loopState.captureOwner = "bot-1"; loopState.captureTick = 12;
+                last = null; feedback.Observe(loopState, "you", loopWorld);
+                Require(last == (AudioClip)type.GetField("capture", flags).GetValue(feedback), "opponent event hid player loop sound");
+                last = null; feedback.Observe(loopState, "you", loopWorld); Require(last == null, "loop sound repeated without a new tick");
+                feedback.SuspendAudio(); setTick.Invoke(loopWorld, new object[] { 13 }); loopTicks[0] = 78;
+                feedback.RebaselineAfterSuspend(loopWorld.RenderState(), "you");
+                setTick.Invoke(loopWorld, new object[] { 14 }); loopTicks[0] = 77;
+                feedback.Observe(loopWorld.RenderState(), "you", loopWorld);
+                Require(last == null, "old loop sound replayed after suspension");
+                feedback.SuspendAudio(); last = null;
+                var timer = new ArenaState { tick = 1, phase = "running", remaining = 3.1f };
+                var player = new SnakeState { id = "you" }; player.segments.Add(new Point()); timer.snakes.Add(player);
+                feedback.Observe(timer, "you");
+                timer.tick++; timer.remaining = 3; feedback.Observe(timer, "you");
+                var countdownClip = (AudioClip)type.GetField("countdown", flags).GetValue(feedback);
+                Require(countdownClip != null && last == countdownClip, "last-three-second boundary did not play countdown");
+                last = null; feedback.Observe(timer, "you"); Require(last == null, "unchanged countdown repeated");
+                timer.tick++; timer.remaining = 2; player.kills++; feedback.Observe(timer, "you");
+                Require(last == (AudioClip)type.GetField("elimination", flags).GetValue(feedback), "countdown overrode elimination");
+                feedback.Enabled = false; last = null; timer.tick++; timer.remaining = 1; feedback.Observe(timer, "you");
+                feedback.Enabled = true; feedback.Observe(timer, "you"); Require(last == null, "muted countdown replayed on enable");
+                feedback.SuspendAudio(); timer.tick++; timer.remaining = .5f; feedback.RebaselineAfterSuspend(timer, "you");
+                Require(last == null, "countdown replayed after suspension");
+                timer.phase = "ended"; timer.tick++; timer.remaining = 0; feedback.Observe(timer, "you");
+                Require(last == (AudioClip)type.GetField("finish", flags).GetValue(feedback), "countdown overrode finish");
+                Debug.Log("PASS Unity countdown sound respects actual timer, combat priority and mute");
+                Debug.Log("PASS Unity important sound cues briefly duck music and respect independent preferences");
+            }
+            finally
+            {
+                for (int i = 0; i < keys.Length; i++) if (existed[i]) PlayerPrefs.SetInt(keys[i], saved[i]); else PlayerPrefs.DeleteKey(keys[i]);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
         private static void TestMusicLoadRecovery()
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -1695,6 +2123,119 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity music recovers transient errors with bounded independent retries");
             }
             finally { PlayerPrefs.SetInt("snake.v3.music", previous); UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestShareResultIsolation()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var root = new GameObject("Share result isolation");
+            var platformHook = typeof(GamePlatform).GetField("shareOverride", BindingFlags.Static | BindingFlags.NonPublic);
+            var savedHook = platformHook.GetValue(null);
+            try
+            {
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>();
+                var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                typeof(GameApiClient).GetProperty("Profile").SetValue(api, new PlayerProgress { playerId = "you" });
+                typeof(GameApiClient).GetField("session", flags).SetValue(api, "session");
+                typeof(GameApiClient).GetField("reachable", flags).SetValue(api, true);
+                Field("api").SetValue(app, api); Field("inGame").SetValue(app, true); Field("verifiedDaily").SetValue(app, true);
+                Field("activeRun").SetValue(app, new ApiReply { runId = "run-1" });
+                Field("verifiedShareToken").SetValue(app, "signed-token"); Field("state").SetValue(app, new ArenaState { phase = "ended" });
+                Field("resultNote").SetValue(app, "成绩已验证 · 奖励 35");
+                var callbacks = new System.Collections.Generic.List<Action<string>>();
+                platformHook.SetValue(null, new Action<string, int, Action<string>>((token, score, callback) => callbacks.Add(callback)));
+                var share = type.GetMethod("ShareCurrentChallenge", flags);
+                share.Invoke(app, null); callbacks[0]("分享暂不可用");
+                Require((string)Field("shareNotice").GetValue(app) == "分享暂不可用" && (string)Field("resultNote").GetValue(app) == "成绩已验证 · 奖励 35",
+                    "share failure overwrote settlement details");
+                share.Invoke(app, null); callbacks[1](""); callbacks[0]("已取消分享");
+                Require((string)Field("shareNotice").GetValue(app) == "", "successful retry retained an old share error");
+                share.Invoke(app, null); Field("state").SetValue(app, new ArenaState { phase = "ended" }); callbacks[2]("分享暂不可用");
+                Require((string)Field("shareNotice").GetValue(app) == "", "late share callback changed another match");
+                Debug.Log("PASS Unity share retries preserve settlement and ignore stale callbacks");
+            }
+            finally { platformHook.SetValue(null, savedHook); UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestShareFailureIsolation()
+        {
+            var run = typeof(GamePlatform).GetMethod("RunShare", BindingFlags.Static | BindingFlags.NonPublic);
+            Require(run != null, "missing platform share wrapper");
+            var messages = new System.Collections.Generic.List<string>();
+            void Start(Action<Action, Action, Action> action) => run.Invoke(null, new object[] { action, new Action<string>(messages.Add) });
+            Action late = null;
+            Start((success, failure, cancel) => { late = success; throw new Exception("simulated SDK error"); });
+            Require(messages.Count == 1 && messages[0] == "分享暂不可用", "SDK exception was not reported");
+            late(); Require(messages.Count == 1, "late SDK callback completed share twice");
+            messages.Clear(); Start((success, failure, cancel) => { success(); failure(); cancel(); });
+            Require(messages.Count == 1 && messages[0] == "", "duplicate callbacks changed successful share");
+            messages.Clear(); Start((success, failure, cancel) => cancel());
+            Require(messages.Count == 1 && messages[0] == "已取消分享", "share cancellation not reported");
+            messages.Clear(); Start((success, failure, cancel) => failure());
+            Require(messages.Count == 1 && messages[0] == "分享暂不可用", "share failure not reported");
+            Debug.Log("PASS Unity platform share handles SDK errors and duplicate callbacks");
+        }
+
+        private static void TestMusicPlaybackRecovery()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            int previous = PlayerPrefs.GetInt("snake.v3.music", 1);
+            var root = new GameObject("Music playback recovery");
+            try
+            {
+                PlayerPrefs.SetInt("snake.v3.music", 1);
+                var feedback = root.AddComponent<ArenaFeedback>();
+                var type = typeof(ArenaFeedback);
+                type.GetMethod("Initialize", flags).Invoke(feedback, null);
+                var retry = (MusicLoadRetry)type.GetField("playbackRetry", flags).GetValue(feedback);
+                var player = type.GetField("musicPlayerOverride", flags);
+                int calls = 0;
+                player.SetValue(feedback, new Action(() => { calls++; throw new Exception("simulated playback failure"); }));
+                void Update(bool battle = false, bool focused = true) => feedback.UpdateMusic(battle, focused, false, false, true);
+                void Elapse() { for (int i = 0; i < 21; i++) retry.Advance(.1f); }
+                Update(); Require(calls == 1, "playback failure not exercised");
+                for (int i = 0; i < 10; i++) Update();
+                Update(false, false);
+                Require(calls == 1 && !retry.Ready, "playback retried without delay or in background");
+                for (int i = 0; i < 2; i++) { Elapse(); Update(); }
+                Elapse(); Update(); Require(calls == 3, "playback exceeded retry limit");
+                Update(true); Require(calls == 4, "scene change did not restore playback retry");
+                feedback.MusicEnabled = false; feedback.MusicEnabled = true;
+                player.SetValue(feedback, new Action(() => calls++));
+                Update(true);
+                Require(calls == 5 && !(bool)type.GetField("playbackFailed", flags).GetValue(feedback), "playback did not recover after enabling music");
+                Debug.Log("PASS Unity music playback failures are isolated and retried with a limit");
+            }
+            finally { PlayerPrefs.SetInt("snake.v3.music", previous); UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestSoundEffectFailureIsolation()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var root = new GameObject("Sound effect failure isolation");
+            try
+            {
+                var feedback = root.AddComponent<ArenaFeedback>();
+                var type = typeof(ArenaFeedback);
+                int calls = 0;
+                type.GetField("soundClipLoaderOverride", flags).SetValue(feedback,
+                    new Func<string, float, float, float, AudioClip>((name, from, to, seconds) => {
+                        calls++;
+                        if (name == "Growth") throw new Exception("simulated unavailable clip");
+                        if (name == "Rebound") return null;
+                        return AudioClip.Create(name, 128, 1, 22050, false);
+                    }));
+                type.GetMethod("Initialize", flags).Invoke(feedback, null);
+                Require(calls == 12 && (bool)type.GetField("initialized", flags).GetValue(feedback),
+                    "a failed effect interrupted initialization or caused a retry loop");
+                Require(type.GetField("growth", flags).GetValue(feedback) == null && type.GetField("rebound", flags).GetValue(feedback) == null &&
+                    type.GetField("strengthBite", flags).GetValue(feedback) != null && type.GetField("strengthPickup", flags).GetValue(feedback) != null &&
+                    type.GetField("musicOutput", flags).GetValue(feedback) != null, "failed effect suppressed another sound or music source");
+                type.GetMethod("PlayEffect", flags).Invoke(feedback, new object[] { null, false });
+                Debug.Log("PASS Unity failed sound effects do not interrupt other audio setup");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void TestStrengthViewVisibility()
@@ -1750,7 +2291,44 @@ namespace SnakeClub.Tests.Editor
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
-        private static void TestStrengthViewSimulationIsolation()
+        private static void TestGrowthAndShrinkCamera()
+        {
+            var root = new GameObject("Growth and shrink camera regression");
+            try
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                var type = typeof(ArenaRenderer);
+                type.GetMethod("Initialize", flags).Invoke(renderer, null);
+                var view = (Camera)type.GetField("view", flags).GetValue(renderer);
+                var advance = type.GetMethod("AdvanceCameraZoom", flags);
+                var remove = typeof(PveFixedMotion).GetMethod("RemoveBodySegments", flags);
+                renderer.StrengthBodyVisual = true; renderer.Visible = true; renderer.MotionPaused = false;
+                foreach (int preference in new[] { -1, 0, 1 })
+                {
+                    var world = new PveFixedWorld(58, false, null, true, localAdvantage: true);
+                    var player = world.Fighters[0].motion;
+                    renderer.ViewPreference = preference; renderer.Draw(world.RenderState(), "you");
+                    float original = view.orthographicSize;
+                    Require(Mathf.Abs(original - GrowthView.CameraSize(player.Length, false, preference)) < .01f, "initial growth camera was incorrect");
+                    player.Grow(64); renderer.Draw(world.RenderState(), "you");
+                    Require(player.Length == 80, "growth fixture did not reach maximum length");
+                    float expandedTarget = GrowthView.CameraSize(player.Length, false, preference);
+                    for (int i = 0; i < 120; i++) advance.Invoke(renderer, new object[] { expandedTarget, false, .016f });
+                    Require(view.orthographicSize > original && Mathf.Abs(view.orthographicSize - expandedTarget) < .1f, "grown camera did not zoom out");
+                    float expanded = view.orthographicSize;
+                    remove.Invoke(player, new object[] { 1, 80 }); renderer.Draw(world.RenderState(), "you");
+                    Require(player.Length == PveFixedMotion.MinimumLength, "damage fixture did not shrink the body");
+                    float reducedTarget = GrowthView.CameraSize(player.Length, false, preference);
+                    for (int i = 0; i < 120; i++) advance.Invoke(renderer, new object[] { reducedTarget, false, .016f });
+                    Require(view.orthographicSize < expanded && Mathf.Abs(view.orthographicSize - reducedTarget) < .1f, "shrunk camera did not zoom back in");
+                }
+                Debug.Log("PASS Unity camera adapts to controlled growth and loss at all view preferences");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestStrengthViewSimulationIsolation(bool currentRules)
         {
             // Exercise the client stepping path with exactly the same injected controls;
             // this is not a real-device touch test.
@@ -1759,6 +2337,7 @@ namespace SnakeClub.Tests.Editor
             int oldTutorial = PlayerPrefs.GetInt(tutorialKey, 0), oldView = PlayerPrefs.GetInt(viewKey, 0);
             var roots = new GameObject[3]; var apps = new SnakeGameApp[3];
             var worlds = new PveFixedWorld[3]; var renderers = new ArenaRenderer[3];
+            int seed = currentRules ? 5 : 58;
             var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
             FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
             void Call(SnakeGameApp app, string name, params object[] args) => type.GetMethod(name, flags).Invoke(app, args);
@@ -1798,7 +2377,12 @@ namespace SnakeClub.Tests.Editor
                     Field("connection").SetValue(apps[i], roots[i].AddComponent<RoomConnection>());
                     Field("feedback").SetValue(apps[i], roots[i].AddComponent<ArenaFeedback>());
                     Call(apps[i], "LoadPreferences"); Call(apps[i], "StartMain");
-                    worlds[i] = new PveFixedWorld(58, false, null, true, null, true, true, true, true, true, true, true, true);
+                    worlds[i] = new PveFixedWorld(seed, false, null, strengthPreview: true, localAdvantage: true,
+                        localOpeningFood: true, localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true,
+                        localAlignedStart: true, localCappedStart: true, localStableBlocked: true,
+                        localRecoveryPriority: currentRules, localSqueezeEscape: currentRules, localMultiBite: currentRules,
+                        localHeadTieAfterBite: currentRules, localOpeningBoost: currentRules, localFreeBoost: currentRules,
+                        localOpeningDefense: currentRules, localOpeningFruit: currentRules);
                     Field("fixedPve").SetValue(apps[i], worlds[i]); Field("state").SetValue(apps[i], worlds[i].RenderState());
                     Field("viewPreference").SetValue(apps[i], i - 1);
                     rendererType.GetMethod("Initialize", flags).Invoke(renderers[i], null);
@@ -1808,7 +2392,7 @@ namespace SnakeClub.Tests.Editor
                     zoom[i] = ((Camera)rendererType.GetField("view", flags).GetValue(renderers[i])).orthographicSize;
                 }
                 Require(zoom[0] < zoom[1] && zoom[1] < zoom[2], "three view preferences did not change actual camera size");
-                bool sawBoost = false, sawSteering = false, sawLeft = false, sawUp = false; int attacks = 0, damage = 0, blocks = 0;
+                bool sawBoost = false, sawSteering = false, sawLeft = false, sawUp = false, sawStreak = false; int attacks = 0, damage = 0, blocks = 0;
                 while (!worlds[0].Finished)
                 {
                     int tick = worlds[0].Tick;
@@ -1856,16 +2440,43 @@ namespace SnakeClub.Tests.Editor
                     if (worlds[0].LastPlayerAttackTick == worlds[0].Tick) attacks++;
                     if (worlds[0].LastPlayerDamageTick == worlds[0].Tick) damage++;
                     if (worlds[0].LastPlayerBlockedTick == worlds[0].Tick) blocks++;
+                    if (currentRules)
+                    {
+                        var streak = (StrengthBiteStreak)Field("biteStreak").GetValue(apps[0]);
+                        int visible = streak.VisibleCount(worlds[0].Tick, worlds[0].LastPlayerAttackTick);
+                        if (visible == 2) sawStreak = true;
+                        if (worlds[0].Tick == 234)
+                        {
+                            Require(visible == 2, "fixture did not reach its real two-bite milestone");
+                            Field("paused").SetValue(apps[0], true);
+                            for (int pauseFrame = 0; pauseFrame < 20; pauseFrame++) Call(apps[0], "AdvanceFixedPve", .2f);
+                            Require(worlds[0].Tick == 234 && streak.VisibleCount(234, worlds[0].LastPlayerAttackTick) == 2,
+                                "paused streak expired or simulation advanced");
+                            Field("paused").SetValue(apps[0], false);
+                        }
+                        if (worlds[0].LastPlayerDamageTick == worlds[0].Tick) Require(visible == 0, "actual damage did not clear bite streak");
+                        for (int i = 1; i < 3; i++)
+                            Require(((StrengthBiteStreak)Field("biteStreak").GetValue(apps[i])).VisibleCount(worlds[i].Tick, worlds[i].LastPlayerAttackTick) == visible,
+                                "view setting changed streak presentation");
+                    }
                 }
-                Require(worlds[0].Tick > 100 && sawBoost && sawSteering && sawLeft && sawUp && attacks + damage + blocks > 0, "fixture missed pause, directions, boost or contact");
+                Require(worlds[0].Tick > 100 && sawBoost && sawSteering && sawLeft && sawUp && attacks + damage + blocks > 0,
+                    "fixture missed pause, directions, boost or contact: " + worlds[0].Tick + "/" + sawBoost + "/" + sawSteering + "/" + sawLeft + "/" + sawUp + "/" + attacks + "/" + damage + "/" + blocks);
+                Require(!currentRules || sawStreak, "current fixture missed a real two-bite streak");
                 for (int i = 0; i < 3; i++)
                 {
                     var inputs = (System.Collections.Generic.List<byte>)Field("runInputs").GetValue(apps[i]);
-                    Require(PveFixedRecording.TryReplayStrength(58, false, inputs.ToArray(), out var replay,
-                        true, true, true, true, true, true, true, true), "view recording could not replay");
+                    string rules = currentRules ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthStableBlockedRules;
+                    Require(PveFixedRecording.TryReplayLocalStrength(rules, seed, false, inputs.ToArray(), out var replay), "view recording could not replay " + rules);
                     Require(replay.Finished && Diagnostic(replay) == Diagnostic(worlds[i]), "view recording replay ended with a different state");
                 }
-                Debug.Log("PASS Unity view settings preserve scripted client inputs, per-step state and replay through " + worlds[0].Tick + " ticks; attack/damage/block ticks=" + attacks + "/" + damage + "/" + blocks);
+                if (currentRules)
+                {
+                    Call(apps[0], "BeginFixedPve");
+                    var resetStreak = (StrengthBiteStreak)Field("biteStreak").GetValue(apps[0]);
+                    Require(resetStreak.VisibleCount(234, 234) == 0, "restarting carried over a prior streak");
+                }
+                Debug.Log("PASS Unity " + (currentRules ? "v16" : "v8") + " seed " + seed + " view settings preserve scripted client inputs, per-step state and replay through " + worlds[0].Tick + " ticks; attack/damage/block ticks=" + attacks + "/" + damage + "/" + blocks);
             }
             finally
             {
@@ -1917,6 +2528,43 @@ namespace SnakeClub.Tests.Editor
             }
         }
 
+        private static void TestConnectedStrengthCosmeticTrial()
+        {
+            var root = new GameObject("Connected strength cosmetic trial regression");
+            try
+            {
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>();
+                api.Configure(new GameConfiguration { apiUrl = "https://example.invalid", serverUrl = "", allowDevLogin = false });
+                var renderer = root.AddComponent<ArenaRenderer>(); var connection = root.AddComponent<RoomConnection>();
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name, params object[] args) => type.GetMethod(name, flags).Invoke(app, args);
+                int Visual() => (int)type.GetProperty("StrengthPracticeVisualSkin", flags).GetValue(app);
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, renderer); Field("connection").SetValue(app, connection);
+                var account = new PlayerProgress { playerId = "cosmetic-account", coins = 123, experience = 200 };
+                typeof(GameApiClient).GetProperty("Profile").SetValue(api, account);
+                typeof(GameApiClient).GetField("session", flags).SetValue(api, "session");
+                typeof(GameApiClient).GetField("reachable", flags).SetValue(api, true);
+                Field("previewSkin").SetValue(app, 24); Call("TrialPreviewSkin");
+                Require(Visual() == 24 && account.selectedSkin == 0 && !account.ownedSkins.Contains(24) && account.coins == 123 && account.experience == 200,
+                    "connected cosmetic trial changed account or failed to select visual");
+                Call("BeginDefaultStrengthPractice");
+                var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(renderer.SelectedSkin == 24 && world.StrengthBasePower == 120 && world.StrengthHardness == 80,
+                    "connected cosmetic trial did not render in strength practice or changed strength");
+                Call("BeginPve", new object[] { null });
+                Require(renderer.SelectedSkin == 0, "connected cosmetic trial leaked into legacy practice");
+                typeof(GameApiClient).GetProperty("Profile").SetValue(api, new PlayerProgress { playerId = "different-account" });
+                Require(Visual() == 0, "cosmetic trial leaked across accounts");
+                typeof(GameApiClient).GetProperty("Profile").SetValue(api, account);
+                Require(Visual() == 24, "same account lost session cosmetic trial");
+                Call("TrialPreviewSkin");
+                Require(Visual() == 0 && !account.ownedSkins.Contains(24), "ending trial did not restore account visual");
+                Debug.Log("PASS Unity connected strength cosmetic trial is account-bound and visual-only");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
         private static void TestDefaultStrengthMain()
         {
             const string key = "snake.v033.strengthPracticeTutorial";
@@ -1945,20 +2593,37 @@ namespace SnakeClub.Tests.Editor
                     (bool)Field("defaultStrengthPractice").GetValue(app), "default entry did not start local strength rules");
                 Require((bool)Field("firstRun").GetValue(app) && world.RenderState().remaining == 60 && world.OpeningBoostRemaining == 300, "account tutorial changed local first run or opening boost");
                 var tape = (System.Collections.Generic.List<byte>)Field("runInputs").GetValue(app);
-                Call("AdvanceFixedPve", .05f);
-                Require(world.Tick == 1 && tape.Count == 2 && tape[1] == 0 && !world.OpeningSteeringSeen,
-                    "automatic initial movement was recorded as real steering");
+                int initialX = world.Fighters[0].motion.X, initialY = world.Fighters[0].motion.Y;
+                for (int i = 0; i < 100; i++) Call("AdvanceFixedPve", .2f);
+                Require(world.Tick == 0 && tape.Count == 0 && world.Fighters[0].motion.X == initialX && world.Fighters[0].motion.Y == initialY &&
+                    world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160,
+                    "waiting for first input consumed movement, opening protection or recording time");
+                Field("tutorialHints").SetValue(app, false);
+                var waiting = type.GetProperty("WaitingForInitialControl", flags);
+                Require(waiting != null && (bool)waiting.GetValue(app), "disabling tutorial hints removed the first-input gate");
+                foreach (var lifecycle in new[] { "OnApplicationPause", "OnApplicationFocus", "OnPlatformVisibilityChanged" })
+                {
+                    var recent = (RecentHeadThreatNotice)Field("recentHeadThreat").GetValue(app);
+                    recent.Observe(10, true, true);
+                    bool hiddenValue = lifecycle == "OnApplicationPause";
+                    Call(lifecycle, hiddenValue); Call("AdvanceFixedPve", .2f);
+                    Call(lifecycle, !hiddenValue); Call("AdvanceFixedPve", .2f);
+                    Require(!recent.Observe(11, false, true), lifecycle + " retained a pre-suspension threat notice");
+                    Require(world.Tick == 0 && tape.Count == 0 && (bool)Field("paused").GetValue(app) && (bool)waiting.GetValue(app),
+                        lifecycle + " advanced or dismissed the waiting first practice");
+                    Field("paused").SetValue(app, false);
+                }
                 Field("hasSteered").SetValue(app, true); Field("direction").SetValue(app, new Point(-1, 0));
                 Field("paused").SetValue(app, true); Call("AdvanceFixedPve", 1f);
-                Require(world.Tick == 1 && tape.Count == 2 && !world.OpeningSteeringSeen && world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160, "pause consumed an opening window or boost time");
+                Require(world.Tick == 0 && tape.Count == 0 && !world.OpeningSteeringSeen && world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160, "pause consumed an opening window or boost time");
                 var motion = world.Fighters[0].motion; int beforeX = motion.X, beforeY = motion.Y;
                 Field("paused").SetValue(app, false); Call("AdvanceFixedPve", .05f);
                 const int cappedLeftAngle = 65536 - 16384 - 1982;
-                Require(world.Tick == 2 && tape.Count == 4 && tape[3] == 2 && world.OpeningSteeringSeen && world.OpeningTurnAssistUsed &&
-                    motion.Angle == cappedLeftAngle && motion.X < beforeX && motion.Y < beforeY && world.OpeningBoostRemaining == 299,
+                Require(world.Tick == 1 && tape.Count == 2 && tape[1] == 2 && world.OpeningSteeringSeen && world.OpeningTurnAssistUsed &&
+                    motion.Angle == cappedLeftAngle && motion.X < beforeX && motion.Y < beforeY && world.OpeningBoostRemaining == 300,
                     "resumed steering did not record input and turn left with the bounded assist");
                 Field("pointerBoost").SetValue(app, true); Call("AdvanceFixedPve", .05f);
-                Require(world.Tick == 3 && tape.Count == 6 && tape[5] == 3 && motion.Angle == cappedLeftAngle - 1982 && world.FreeBoostRemaining == 159,
+                Require(world.Tick == 2 && tape.Count == 4 && tape[3] == 3 && motion.Angle == cappedLeftAngle - 1982 && world.FreeBoostRemaining == 159,
                     "boost, steering recording or one-time capped turn was wrong");
                 world.Fighters[0].alive = false; world.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
                 Require(account.coins == 123 && account.experience == 200 && account.completedMatches == 0 &&
@@ -1970,13 +2635,105 @@ namespace SnakeClub.Tests.Editor
                 Field("busy").SetValue(app, false); Call("RetryMatch"); world = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(world.StrengthPreview && world.LocalStrengthAdvantage && world.LocalOpeningFood && world.LocalOpeningEncounter && world.LocalRecoverySupply && world.LocalSafeRecovery && world.LocalAlignedStart && world.LocalCappedStart && world.LocalStableBlocked && world.LocalRecoveryPriority && world.LocalSqueezeEscape && world.LocalMultiBite && world.LocalHeadTieAfterBite && world.LocalOpeningBoost && world.LocalFreeBoost && world.LocalOpeningDefense && world.LocalOpeningFruit && world.FreeBoostRemaining == 160 && world.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules && Field("activeRun").GetValue(app) == null && !(bool)Field("firstRun").GetValue(app) &&
                     world.RenderState().remaining == 90, "retry did not remain in local strength practice");
+                Call("AdvanceFixedPve", 1f);
+                Require(world.Tick == 0 && (bool)waiting.GetValue(app) && world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160,
+                    "ordinary retry consumed the opening before intentional input");
+                Field("hasSteered").SetValue(app, true); Field("direction").SetValue(app, new Point(0, 1));
+                Call("AdvanceFixedPve", .05f);
+                Require(world.Tick == 1 && world.OpeningSteeringSeen, "ordinary retry did not start on steering");
                 Call("BackToMenu"); Require(!(bool)Field("defaultStrengthPractice").GetValue(app), "main mode leaked after returning home");
+                Field("strengthPracticeTutorialComplete").SetValue(app, false); Call("StartMain");
+                world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Field("controlActions").SetValue(app, 1); Field("pointerBoost").SetValue(app, true);
+                Call("AdvanceFixedPve", .05f);
+                var boostTape = (System.Collections.Generic.List<byte>)Field("runInputs").GetValue(app);
+                Require(world.Tick == 1 && boostTape.Count == 2 && boostTape[1] == 1 && world.FreeBoostRemaining == 159,
+                    "intentional boost did not start the first practice or preserve recorded input");
+                Call("BackToMenu");
                 Debug.Log("PASS Unity default entry and retry use isolated strength rules");
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(root);
                 if (hadKey) PlayerPrefs.SetInt(key, original); else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
+        }
+
+        private static void TestGuardComparisonFlow()
+        {
+            const string tutorial = "snake.v033.strengthPracticeTutorial", best16 = "snake.v3.bestBites.v16", best17 = "snake.v3.bestBites.v17";
+            string[] keys = { tutorial, best16, best17 };
+            bool[] present = Array.ConvertAll(keys, PlayerPrefs.HasKey);
+            int[] saved = Array.ConvertAll(keys, key => PlayerPrefs.GetInt(key, 0));
+            var root = new GameObject("Guard comparison regression");
+            try
+            {
+                foreach (var key in keys) PlayerPrefs.DeleteKey(key);
+                var config = new GameConfiguration { experimentalGuardComparison = true };
+                Require(config.GuardComparisonPreview, "isolated comparison was not available");
+                config.apiUrl = "https://example.invalid"; Require(!config.GuardComparisonPreview, "comparison allowed account backend");
+                config.apiUrl = ""; config.allowDevLogin = true; Require(!config.GuardComparisonPreview, "comparison allowed development login");
+                config.allowDevLogin = false; config.experimentalLocalStrengthPveV17 = true;
+                Require(!config.GuardComparisonPreview, "comparison allowed a server experiment flag");
+                config.experimentalLocalStrengthPveV17 = false;
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>(); api.Configure(config);
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name, params object[] args) => type.GetMethod(name, flags).Invoke(app, args);
+                string InitialWorld(PveFixedWorld world)
+                {
+                    var result = new System.Text.StringBuilder();
+                    foreach (var actor in world.Fighters)
+                    {
+                        result.Append(actor.id).Append(':').Append(actor.motion.Angle).Append(':').Append(actor.shieldTicks).Append(';');
+                        foreach (var part in actor.motion.Segments) result.Append(part.x).Append(',').Append(part.y).Append(';');
+                    }
+                    foreach (var item in world.Fruit) result.Append(item.position.x).Append(',').Append(item.position.y).Append(',').Append(item.color).Append(';');
+                    return result.ToString();
+                }
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
+                Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
+                Call("LoadPreferences"); Call("StartMain");
+                Require((string)Field("frontPage").GetValue(app) == "guard-comparison", "comparison chooser did not open");
+                Call("BeginGuardComparison", 0);
+                var a = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(a.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules && !a.LocalBiteGuard && (bool)Field("firstRun").GetValue(app), "A did not start v16 first practice");
+                string initialWorld = InitialWorld(a);
+                int x = a.Fighters[0].motion.X, y = a.Fighters[0].motion.Y;
+                var fruit = a.Fruit[0].position;
+                a.Fighters[0].alive = false; a.Step(0, false);
+                typeof(PveFixedWorld).GetProperty("PlayerSegmentsEaten").SetValue(a, 7);
+                typeof(PveFixedWorld).GetProperty("PlayerSegmentsLostToBites").SetValue(a, 3);
+                Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                var results = (string[])Field("guardComparisonResults").GetValue(app);
+                Require(!PlayerPrefs.HasKey(tutorial) && !PlayerPrefs.HasKey(best16) && !PlayerPrefs.HasKey(best17) &&
+                    ((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励") &&
+                    results[0] == "吃 " + a.PlayerSegmentsEaten + " 节 · 失 " + a.PlayerSegmentsLostToBites + " 节 · 存活 " + (a.Tick / PveFixedWorld.TickRate) + " 秒" && string.IsNullOrEmpty(results[1]),
+                    "comparison wrote progression, invented a result, or did not disclose its status: finished=" + a.Finished + " result=" + results[0]);
+                Call("BackToMenu"); Require((string)Field("frontPage").GetValue(app) == "guard-comparison", "return did not reopen comparison");
+                Call("BeginGuardComparison", 1);
+                var b = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(b.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules && b.LocalBiteGuard && (bool)Field("firstRun").GetValue(app) &&
+                    b.Fighters[0].motion.X == x && b.Fighters[0].motion.Y == y && b.Fruit[0].position.x == fruit.x && b.Fruit[0].position.y == fruit.y && InitialWorld(b) == initialWorld,
+                    "B did not retain the same initial setup with v17 guard");
+                b.Fighters[0].alive = false; b.Step(0, false); Field("controlActions").SetValue(app, 0); Call("RecordResult");
+                Require(string.IsNullOrEmpty(results[1]), "unattended match produced a comparison result");
+                Call("RetryMatch"); var retry = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(retry != b && retry.LocalBiteGuard && retry.Fighters[0].motion.X == x && retry.Fruit[0].position.x == fruit.x,
+                    "retry did not retain the selected variant and initial setup");
+                retry.Fighters[0].alive = false; retry.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                Require(!PlayerPrefs.HasKey(tutorial) && !PlayerPrefs.HasKey(best16) && !PlayerPrefs.HasKey(best17) &&
+                    results[1] == "吃 " + retry.PlayerSegmentsEaten + " 节 · 失 " + retry.PlayerSegmentsLostToBites + " 节 · 存活 " + (retry.Tick / PveFixedWorld.TickRate) + " 秒",
+                    "B comparison wrote local progression or reported incorrect totals");
+                Call("BackToMenu"); Call("StartMain");
+                Require(string.IsNullOrEmpty(results[0]) && string.IsNullOrEmpty(results[1]), "new comparison session retained stale results");
+                Debug.Log("PASS Unity guard comparison isolates v16/v17 with a shared initial setup");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                for (int i = 0; i < keys.Length; i++) if (present[i]) PlayerPrefs.SetInt(keys[i], saved[i]); else PlayerPrefs.DeleteKey(keys[i]);
                 PlayerPrefs.Save();
             }
         }
@@ -2130,6 +2887,58 @@ namespace SnakeClub.Tests.Editor
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
+        private static void TestAmbientFloorGlints()
+        {
+            var root = new GameObject("Ambient floor glints regression");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true;
+                var world = new PveFixedWorld(7, false, null, true); var state = world.RenderState();
+                string Snapshot()
+                {
+                    var values = new System.Collections.Generic.List<int>();
+                    typeof(PveFixedWorld).GetMethod("AppendReplayDiagnostics", flags).Invoke(world, new object[] { new Action<int>(values.Add) });
+                    return string.Join(",", values);
+                }
+                string before = Snapshot();
+                renderer.Draw(state, "you");
+                var type = typeof(ArenaRenderer);
+                var mesh = (Mesh)type.GetField("ambientMesh", flags).GetValue(renderer);
+                var clock = (ArenaVisualClock)type.GetField("visualClock", flags).GetValue(renderer);
+                Require((bool)type.GetField("ambientVisible", flags).GetValue(renderer) && mesh.vertexCount == 392,
+                    "ambient effect did not use its bounded shared mesh");
+                var initial = mesh.vertices;
+                Require(Array.TrueForAll(initial, v => v.y >= 0 && v.y < .1f), "ambient glints rose into fruit or body geometry");
+                clock.Advance(1f, false); renderer.Draw(state, "you");
+                var animated = mesh.vertices; bool changed = false;
+                for (int i = 0; i < initial.Length; i++) if ((animated[i] - initial[i]).sqrMagnitude > .000001f) { changed = true; break; }
+                Require(changed, "ambient glints did not animate");
+                renderer.MotionPaused = true; clock.Advance(2f, true); renderer.Draw(state, "you");
+                var frozen = mesh.vertices;
+                for (int i = 0; i < animated.Length; i++) Require((animated[i] - frozen[i]).sqrMagnitude < .000001f, "ambient animation did not freeze on pause");
+                renderer.ReducedEffects = true; renderer.Draw(state, "you");
+                Require(!(bool)type.GetField("ambientVisible", flags).GetValue(renderer), "reduced effects retained ambient decoration");
+                renderer.ReducedEffects = false; renderer.Draw(state, "you");
+                var restored = mesh.vertices;
+                for (int i = 0; i < animated.Length; i++) Require((animated[i] - restored[i]).sqrMagnitude < .000001f, "restored ambient pattern changed while paused");
+                state.snakes[0].segments[0] = new Point(-109, -109); renderer.Draw(state, "you");
+                var edge = mesh.vertices;
+                for (int i = 0; i < edge.Length; i += 4)
+                {
+                    var center = (edge[i] + edge[i + 2]) * .5f;
+                    if ((edge[i] - edge[i + 2]).sqrMagnitude > .000001f)
+                        Require(Mathf.Abs(center.x) < Arena.WorldHalfSize && Mathf.Abs(center.z) < Arena.WorldHalfSize,
+                            "ambient glint appeared outside the playable floor");
+                }
+                Require(before == Snapshot(), "ambient rendering changed simulation diagnostics");
+                Debug.Log("PASS Unity ambient floor glints are bounded, pause-safe and visual-only");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
         private static void TestStrengthLevelVisual()
         {
             var root = new GameObject("Strength level feedback regression");
@@ -2146,26 +2955,155 @@ namespace SnakeClub.Tests.Editor
                     actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(50000, 0, 0, 16));
                     for (int i = 2; i < actors.Length; i++) actors[i].alive = false;
                     var fruit = (System.Collections.Generic.List<PveFixedFruit>)world.Fruit; fruit.Clear();
-                    for (int i = 0; i < 5; i++) fruit.Add(new PveFixedFruit(new CapturePoint(300, 0), 0));
+                    for (int i = 0; i < 5; i++) fruit.Add(new PveFixedFruit(new CapturePoint(100 + i * 100, 0), 0));
                     return world;
                 }
                 var ring = (LineRenderer)typeof(ArenaRenderer).GetField("strengthLevelRing", flags).GetValue(renderer);
+                var fruitRing = (LineRenderer)typeof(ArenaRenderer).GetField("strengthFruitRing", flags).GetValue(renderer);
                 var match = World(); renderer.Draw(match.RenderState(), "you");
-                Require(!ring.enabled, "level effect appeared without an upgrade");
+                Require(!ring.enabled && !fruitRing.enabled, "level or fruit effect appeared without an event");
                 match.Step(0, false); renderer.Draw(match.RenderState(), "you");
                 Require(match.LastPlayerLevelUpTick == 1 && ring.enabled &&
                     Mathf.Abs(ring.GetPosition(0).x - match.Fighters[0].motion.X / 1000f - 1.1f) < .01f,
                     "level effect did not follow a real upgrade at the player");
+                Require(match.LastPlayerFruitTick == 1 && fruitRing.enabled &&
+                    Mathf.Abs(fruitRing.GetPosition(0).x - .85f) < .01f && Mathf.Abs(fruitRing.GetPosition(0).z) < .01f,
+                    "fruit feedback did not follow the actual consumed fruit position");
+                var fruitRings = (LineRenderer[])typeof(ArenaRenderer).GetField("additionalFruitRings", flags).GetValue(renderer);
+                Require(match.LastPlayerFruitPoints.Count == 3 && fruitRings[0] != null && fruitRings[1] != null &&
+                    fruitRings[0].enabled && fruitRings[1].enabled && Mathf.Abs(fruitRings[0].GetPosition(0).x - .65f) < .01f &&
+                    Mathf.Abs(fruitRings[1].GetPosition(0).x - .75f) < .01f, "simultaneous pickup cues missed actual positions or their bound");
                 renderer.ReducedEffects = true; renderer.Draw(match.RenderState(), "you");
-                Require(ring.enabled && ring.widthMultiplier > 0, "reduced effects hid the level cue");
+                Require(ring.enabled && ring.widthMultiplier > 0 && fruitRing.enabled && fruitRing.widthMultiplier > 0, "reduced effects hid a pickup or level cue");
+                var nextFruit = (System.Collections.Generic.List<PveFixedFruit>)match.Fruit;
+                nextFruit.Clear(); nextFruit.Add(new PveFixedFruit(new CapturePoint(600, 0), 0));
+                match.Step(0, false); renderer.Draw(match.RenderState(), "you");
+                Require(match.LastPlayerFruitPoints.Count == 1 && fruitRing.enabled && !fruitRings[0].enabled && !fruitRings[1].enabled,
+                    "a later single pickup retained stale burst positions");
                 var clock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
                 clock.Advance(1f, false); renderer.Draw(match.RenderState(), "you");
-                Require(!ring.enabled, "an expired level effect replayed");
+                Require(!ring.enabled && !fruitRing.enabled && !fruitRings[0].enabled && !fruitRings[1].enabled, "an expired level or pickup effect replayed");
                 renderer.MotionPaused = true;
                 var pausedMatch = World(); pausedMatch.Step(0, false); renderer.Draw(pausedMatch.RenderState(), "you");
                 renderer.MotionPaused = false; renderer.Draw(pausedMatch.RenderState(), "you");
-                Require(!ring.enabled, "an upgrade observed during suspension replayed");
-                Debug.Log("PASS Unity level effect follows real upgrades and suspension");
+                Require(!ring.enabled && !fruitRing.enabled && !fruitRings[0].enabled && !fruitRings[1].enabled, "an event observed during suspension replayed");
+                var aiMatch = World();
+                var actors = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(aiMatch);
+                actors[0] = new PveFixedFighter("you", new PveFixedMotion(-50000, 0, 0, 16));
+                actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(0, 0, 0, 16));
+                aiMatch.Step(0, false); renderer.Draw(aiMatch.RenderState(), "you");
+                Require(aiMatch.LastPlayerFruitTick == -1 && !fruitRing.enabled, "AI fruit pickup produced player feedback");
+                Debug.Log("PASS Unity level and fruit effects follow real events and suspension");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestFirstBiteGuidanceVisual()
+        {
+            var root = new GameObject("Nearby first bite guidance regression");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true; renderer.GuideFirstBite = true; renderer.ReducedEffects = true;
+                var world = new PveFixedWorld(7, false, null, true, localAdvantage: true, localOpeningFood: true,
+                    localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
+                    localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
+                    localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true);
+                var fighters = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(world);
+                fighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+                fighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(5000, 0, 0, 16));
+                for (int i = 2; i < fighters.Length; i++) fighters[i].alive = false;
+                var state = world.RenderState(); renderer.Draw(state, "you");
+                var ring = (LineRenderer)typeof(ArenaRenderer).GetField("firstBiteRing", flags).GetValue(renderer);
+                Require(ring.enabled, "nearby actual weak body was not highlighted");
+                Vector3 center = (ring.GetPosition(0) + ring.GetPosition(ring.positionCount / 2)) * .5f;
+                var target = state.snakes[1];
+                var marks = (System.Collections.Generic.List<bool>)typeof(SnakeState).GetField("strengthWeakSegments", flags).GetValue(target);
+                bool marked = false; float closest = 100f;
+                for (int i = 1; i < target.segments.Count && i < marks.Count; i++)
+                {
+                    if (!marks[i]) continue;
+                    var point = target.segments[i]; float distance = point.x * point.x + point.y * point.y;
+                    if (distance >= 4f) closest = Mathf.Min(closest, distance);
+                    if (Mathf.Abs(point.x - center.x) < .01f && Mathf.Abs(point.y - center.z) < .01f) marked = true;
+                }
+                Require(marked && Mathf.Abs(center.x * center.x + center.z * center.z - closest) < .01f,
+                    "guidance did not follow the nearest currently eligible body segment");
+                Require(renderer.FirstBiteTarget(state) == "bot-1" && renderer.FirstBiteTarget(new ArenaState()) == "",
+                    "guide ownership leaked to a different world");
+                var candidates = new System.Collections.Generic.List<int>();
+                for (int i = 1; i < marks.Count; i++) if (marks[i]) { candidates.Add(i); target.segments[i] = new Point(20, 20); }
+                Require(candidates.Count >= 2, "weak body fixture needs two eligible segments");
+                int a = candidates[0], b = candidates[1];
+                target.segments[a] = new Point(4f, 0); target.segments[b] = new Point(4.1f, 0);
+                renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                renderer.GuideFirstBite = true; renderer.Draw(state, "you");
+                var selected = typeof(ArenaRenderer).GetField("firstBiteSegment", flags);
+                Require((int)selected.GetValue(renderer) == a, "guide did not initially select closest segment");
+                target.segments[a] = new Point(4.1f, 0); target.segments[b] = new Point(4f, 0); renderer.Draw(state, "you");
+                Require((int)selected.GetValue(renderer) == a, "guide flickered when similar targets exchanged distance order");
+                target.segments[a] = new Point(11f, 0); renderer.Draw(state, "you");
+                Require((int)selected.GetValue(renderer) == b, "guide retained an out-of-range segment");
+                var screenCheck = typeof(ArenaRenderer).GetMethod("FirstBitePointOnScreen", BindingFlags.Static | BindingFlags.NonPublic);
+                bool OnScreen(Vector3 p, Rect safe, bool previous = false) => (bool)screenCheck.Invoke(null, new object[] { p, safe, 200f, 400f, previous });
+                var inset = new Rect(10, 20, 180, 350);
+                Require(OnScreen(new Vector3(20, 30, 1), inset) && !OnScreen(new Vector3(5, 30, 1), inset) &&
+                    !OnScreen(new Vector3(20, 30, -1), inset) && !OnScreen(new Vector3(float.NaN, 30, 1), inset) &&
+                    OnScreen(new Vector3(10, 10, 1), new Rect()) &&
+                    !OnScreen(new Vector3(12, 30, 1), inset) && OnScreen(new Vector3(12, 30, 1), inset, true) &&
+                    !OnScreen(new Vector3(9, 30, 1), inset, true), "first-bite safe-area hysteresis failed");
+                if (Screen.width > 0 && Screen.height > 0)
+                {
+                    var view = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
+                    var oldPosition = view.transform.position; float oldSize = view.orthographicSize;
+                    renderer.MotionPaused = true;
+                    view.orthographicSize = 1f; view.transform.position = new Vector3(4.5f, oldPosition.y, oldPosition.z);
+                    target.segments[a] = new Point(-3f, 0); target.segments[b] = new Point(4.5f, 0);
+                    renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                    renderer.GuideFirstBite = true; renderer.Draw(state, "you");
+                    Require(ring.enabled && (int)selected.GetValue(renderer) == b, "guide chose an offscreen segment over a visible one");
+                    Rect safe = Screen.safeArea;
+                    if (safe.width <= 0 || safe.height <= 0) safe = new Rect(0, 0, Screen.width, Screen.height);
+                    float edgeMargin = Mathf.Min(safe.width, safe.height) * .025f;
+                    Vector3 bPixel = view.WorldToScreenPoint(new Vector3(4.5f, .49f, 0));
+                    float shift = (bPixel.x - (safe.xMin + edgeMargin * .5f)) * 2f * view.orthographicSize / Screen.height;
+                    view.transform.position += new Vector3(shift, 0, 0); renderer.Draw(state, "you");
+                    Require(ring.enabled && (int)selected.GetValue(renderer) == b, "existing guide flickered in edge margin");
+                    renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                    renderer.GuideFirstBite = true; renderer.Draw(state, "you");
+                    Require(!ring.enabled, "new guide entered before reaching the inner margin");
+                    view.transform.position = new Vector3(4.5f, oldPosition.y, oldPosition.z); renderer.Draw(state, "you");
+                    Require(ring.enabled && (int)selected.GetValue(renderer) == b, "guide did not enter inside the margin");
+                    target.segments[b] = new Point(-4f, 0); renderer.Draw(state, "you");
+                    Require(!ring.enabled && renderer.FirstBiteTarget(state) == "", "offscreen-only target retained nearby guide");
+                    view.orthographicSize = oldSize; view.transform.position = oldPosition; renderer.MotionPaused = false;
+                    target.segments[a] = new Point(11f, 0); target.segments[b] = new Point(4f, 0); renderer.Draw(state, "you");
+                    Require(ring.enabled && (int)selected.GetValue(renderer) == b, "guide did not return when a target became visible");
+                }
+                fighters[1].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
+                Require(!ring.enabled, "guidance highlighted a protected opponent");
+                Require(renderer.FirstBiteTarget(state) == "", "protected target retained a misleading owner label");
+                fighters[1].shieldTicks = 0; fighters[1].alive = false; renderer.Draw(world.RenderState(), "you");
+                Require(!ring.enabled && renderer.FirstBiteTarget(state) == "", "guidance retained an eliminated opponent");
+                fighters[1].alive = true; renderer.Draw(world.RenderState(), "you");
+                Require(ring.enabled && renderer.FirstBiteTarget(state) == "bot-1", "guidance failed to return when a valid target reappeared");
+                fighters[1].shieldTicks = 0; fighters[0].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
+                Require(!ring.enabled, "guidance appeared while the player was protected");
+                fighters[0].shieldTicks = 0; state = world.RenderState();
+                renderer.LegacyDangerWarning = false;
+                typeof(ArenaState).GetField("strengthHeadThreat", flags).SetValue(state, "bot-1"); renderer.Draw(state, "you");
+                Require(!ring.enabled, "first-bite guidance competed with a nearby lethal head warning");
+                var danger = (LineRenderer)typeof(ArenaRenderer).GetField("dangerArrow", flags).GetValue(renderer);
+                var overlay = (Material)typeof(ArenaRenderer).GetField("damageImpactMaterial", flags).GetValue(renderer);
+                var fallback = (Material)typeof(ArenaRenderer).GetField("trailLineMaterial", flags).GetValue(renderer);
+                Require(danger.enabled && Mathf.Abs(danger.widthMultiplier - .25f) < .001f &&
+                    danger.startColor.r > danger.startColor.g && danger.sharedMaterial == (overlay != null ? overlay : fallback),
+                    "head-threat arrow did not use its visible strength-mode presentation");
+                state = world.RenderState(); renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                Require(!ring.enabled, "disabled guidance remained visible");
+                Debug.Log("PASS Unity first-bite guide follows eligible nearby body and respects protection");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
@@ -2213,6 +3151,47 @@ namespace SnakeClub.Tests.Editor
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
+        private static void TestLocalStrengthBest()
+        {
+            string[] keys = { "snake.v3.bestBites.v16", "snake.v3.bestBites.v17" };
+            bool[] present = { PlayerPrefs.HasKey(keys[0]), PlayerPrefs.HasKey(keys[1]) };
+            int[] saved = { PlayerPrefs.GetInt(keys[0], 0), PlayerPrefs.GetInt(keys[1], 0) };
+            try
+            {
+                foreach (string key in keys) PlayerPrefs.DeleteKey(key);
+                var method = typeof(SnakeGameApp).GetMethod("SaveStrengthPracticeBest", BindingFlags.Static | BindingFlags.NonPublic);
+                Require(method != null, "local best handler missing");
+                PveFixedWorld World(bool guard) => new PveFixedWorld(1, false, null, true, localAdvantage: true, localOpeningFood: true,
+                    localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
+                    localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
+                    localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true,
+                    localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: guard);
+                string Save(PveFixedWorld world, bool first, int actions, bool offline) =>
+                    (string)method.Invoke(null, new object[] { world, first, actions, offline });
+                void Set(PveFixedWorld world, string property, object value) =>
+                    typeof(PveFixedWorld).GetProperty(property).GetSetMethod(true).Invoke(world, new[] { value });
+                var v16 = World(false); var v17 = World(true);
+                Set(v16, "PlayerSegmentsEaten", 7);
+                Require(Save(v16, false, 1, true) == "" && !PlayerPrefs.HasKey(keys[0]), "unfinished practice saved a record");
+                Set(v16, "Finished", true);
+                Require(Save(v16, true, 1, true) == "" && Save(v16, false, 0, true) == "" && Save(v16, false, 1, false) == "",
+                    "tutorial, unattended or server run saved a local best");
+                Require(Save(v16, false, 1, true) == "新纪录 · 本机普通局最高吞食 7 节" && PlayerPrefs.GetInt(keys[0]) == 7, "completed local best missing");
+                Require(Save(v16, false, 1, true) == "本机普通局最高吞食 7 节", "equal result was incorrectly called a new record");
+                Set(v16, "PlayerSegmentsEaten", 2);
+                Require(Save(v16, false, 1, true) == "本机普通局最高吞食 7 节" && PlayerPrefs.GetInt(keys[0]) == 7, "lower result overwrote local best");
+                Set(v17, "Finished", true); Set(v17, "PlayerSegmentsEaten", 4);
+                Require(Save(v17, false, 1, true) == "新纪录 · 本机普通局最高吞食 4 节" && PlayerPrefs.GetInt(keys[1]) == 4 && PlayerPrefs.GetInt(keys[0]) == 7,
+                    "guard and ordinary rule records were mixed");
+                Debug.Log("PASS Unity local strength best is isolated by rule and only records completed active practice");
+            }
+            finally
+            {
+                for (int i = 0; i < keys.Length; i++) if (present[i]) PlayerPrefs.SetInt(keys[i], saved[i]); else PlayerPrefs.DeleteKey(keys[i]);
+                PlayerPrefs.Save();
+            }
+        }
+
         private static void TestPendingStorageProtection()
         {
             const string key = "snake.v3.pending";
@@ -2226,7 +3205,13 @@ namespace SnakeClub.Tests.Editor
                 Require(read.Invoke(null, null) != null, "missing queue should be readable");
                 PlayerPrefs.SetString(key, "{\"entries\":[]}");
                 Require(read.Invoke(null, null) != null, "valid empty queue was rejected");
-                foreach (string damaged in new[] { "", "{", "{}", "{\"entries\":null}" })
+                PlayerPrefs.SetString(key, "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\",\"mode\":\"pve\"},{\"playerId\":\"p\",\"runId\":\"d\",\"token\":\"t\",\"mode\":\"daily\",\"inputs\":\"AQ==\"}]}");
+                Require(read.Invoke(null, null) != null, "legacy PvE and daily entries were rejected");
+                foreach (string damaged in new[] { "", "{", "{}", "{\"entries\":null}", "{\"entries\":[{}]}",
+                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\"}]}",
+                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\"}]}",
+                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\",\"mode\":\"daily\"}]}",
+                    "{\"entries\":[{\"playerId\":\"p\",\"runId\":\"r\",\"token\":\"t\",\"mode\":\"pve\"},{}]}" })
                 {
                     PlayerPrefs.SetString(key, damaged);
                     Require(read.Invoke(null, null) == null, "damaged queue was treated as empty: " + damaged);
@@ -2252,6 +3237,42 @@ namespace SnakeClub.Tests.Editor
                 if (hadKey) PlayerPrefs.SetString(key, original); else PlayerPrefs.DeleteKey(key);
                 PlayerPrefs.Save();
             }
+        }
+
+        private static void TestBiteGuardPreviewFlow()
+        {
+            var root = new GameObject("Offline bite guard preview flow");
+            try
+            {
+                var app = root.AddComponent<SnakeGameApp>();
+                var api = root.AddComponent<GameApiClient>();
+                api.Configure(new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
+                    experimentalBiteGuard = true, apiUrl = "", serverUrl = "", allowDevLogin = false });
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name) => type.GetMethod(name, flags).Invoke(app, null);
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
+                Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
+                string pendingBefore = PlayerPrefs.GetString("snake.v3.pending", "");
+                Call("OpenBoard");
+                Require((string)Field("frontPage").GetValue(app) == "leaderboard" && (string)Field("frontNotice").GetValue(app) == "试玩版暂不开放排行榜", "offline-only board advertised unavailable connection");
+                api.Configure(new GameConfiguration { apiUrl = "https://example.invalid", serverUrl = "", allowDevLogin = false });
+                Call("OpenBoard");
+                Require((string)Field("frontNotice").GetValue(app) == "连接后可查看真人排行", "configured disconnected board lost reconnect guidance");
+                api.Configure(new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
+                    experimentalBiteGuard = true, apiUrl = "", serverUrl = "", allowDevLogin = false });
+                Call("StartMain");
+                var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(world != null && world.LocalBiteGuard && world.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules &&
+                    Field("activeRun").GetValue(app) == null && !(bool)Field("online").GetValue(app), "offline main did not start v17");
+                Call("RetryMatch");
+                var retry = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(retry != world && retry.LocalBiteGuard && retry.LastBiteGuardAwardTick == -1 &&
+                    PlayerPrefs.GetString("snake.v3.pending", "") == pendingBefore, "retry did not reset offline guard or created settlement");
+                Debug.Log("PASS Unity offline bite guard preview starts and retries without settlement");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void TestFixedPvePreviewFlow()
@@ -2361,7 +3382,7 @@ namespace SnakeClub.Tests.Editor
                 Require(bodyLines.ContainsKey("you") && bodyLines["you"][0].positionCount == strengthWorld.Fighters[0].motion.Length - 1,
                     "strength preview did not show the first collidable body segment");
                 Call("RecordResult");
-                Require(((string)Field("resultNote").GetValue(app)).Contains("强弱吞食试玩") && PlayerPrefs.GetString("snake.v3.pending", "") == pendingBefore,
+                Require(((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励") && PlayerPrefs.GetString("snake.v3.pending", "") == pendingBefore,
                     "strength practice changed a settlement or was not labelled");
                 Call("BackToMenu");
                 api.Configure(new GameConfiguration { experimentalFixedPveServer = true, apiUrl = "http://127.0.0.1:2568", serverUrl = "", allowDevLogin = true });
@@ -2419,6 +3440,12 @@ namespace SnakeClub.Tests.Editor
             config.experimentalComparison = false; config.experimentalFixedPve = true;
             Require(!config.LocalStrengthPveServerPreview && !config.FixedPvePreview, "v13 verifier allowed offline preview");
             config.experimentalFixedPve = false;
+            config.experimentalLocalStrengthPveV17 = true;
+            Require(config.LocalStrengthPveV17ServerPreview && !config.LocalStrengthPveV16ServerPreview, "v17 verifier rejected explicit loopback");
+            config.experimentalLocalStrengthPveV16 = true;
+            Require(!config.LocalStrengthPveServerPreview && !config.LocalStrengthPveV17ServerPreview && !config.LocalStrengthPveV16ServerPreview,
+                "conflicting local versions were accepted");
+            config.experimentalLocalStrengthPveV16 = false; config.experimentalLocalStrengthPveV17 = false;
             var startCheck = typeof(SnakeGameApp).GetMethod("ValidLocalStrengthStart", BindingFlags.Static | BindingFlags.NonPublic);
             var receiptCheck = typeof(SnakeGameApp).GetMethod("LocalStrengthReceiptMatches", BindingFlags.Static | BindingFlags.NonPublic);
             Require(startCheck != null && receiptCheck != null, "missing local v13 validation helpers");
@@ -2500,11 +3527,42 @@ namespace SnakeClub.Tests.Editor
                 Require(!(bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }), "v16 receipt missing extended digest accepted");
                 v16Receipt.stateDigestV2 = "s2-0000000000000000";
                 Require(!(bool)v16ReceiptCheck.Invoke(null, new object[] { v16Receipt, v16World }), "incorrect extended digest accepted");
+                Call("BackToMenu");
+                var v17StartCheck = type.GetMethod("ValidLocalStrengthV17Start", BindingFlags.Static | BindingFlags.NonPublic);
+                var v17ReceiptCheck = type.GetMethod("LocalStrengthV17ReceiptMatches", BindingFlags.Static | BindingFlags.NonPublic);
+                var v17 = JsonUtility.FromJson<ApiReply>("{\"ok\":true,\"runId\":\"v17\",\"token\":\"token\",\"mode\":\"strength-local-eval\",\"rules\":\"strength-local-advantage-17\",\"seed\":73,\"localStrengthStartConfig\":{\"version\":\"local-strength-eval-setup-1\",\"firstRun\":true,\"firstRunCode\":1}}");
+                Require((bool)v17StartCheck.Invoke(null, new object[] { v17 }) && !(bool)v16StartCheck.Invoke(null, new object[] { v17 }) && !ValidStart(v17), "v17 start was not version isolated");
+                config.experimentalLocalStrengthPveV17 = true;
+                Call("BeginFixedPveWithRun", v17);
+                var v17World = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(v17World.LocalBiteGuard && v17World.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules && v17World.LocalOpeningFruit,
+                    "v17 snapshot did not start guard rules");
+                while (!v17World.Finished) v17World.Step(0, false, false);
+                var v17Receipt = new ApiReply { ok = true, verified = true, experimental = true, rules = v17World.RulesVersion,
+                    rewards = 0, ticks = v17World.Tick, winner = v17World.Winner, kills = v17World.Fighters[0].kills,
+                    length = v17World.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(v17World),
+                    stateDigestV2 = StrengthStateDigest.ComputeV2(v17World) };
+                Require((bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }) && !(bool)v16ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }),
+                    "v17 receipt was not version isolated");
+                v17Receipt.rules = PveFixedRecording.LocalStrengthOpeningBoostRules;
+                Require(!ValidReceipt(v17Receipt, v17World), "v13 receipt accepted a v17 world even with its matching digest");
+                v17Receipt.rules = PveFixedRecording.LocalStrengthBiteGuardRules;
+                v17Receipt.stateDigestV2 = "s2-0000000000000000";
+                Require(!(bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }), "wrong v17 extended digest accepted");
+                v17Receipt.stateDigestV2 = StrengthStateDigest.ComputeV2(v17World); v17Receipt.experimental = false;
+                Require(!(bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }), "non-experimental v17 receipt accepted");
+                v17Receipt.experimental = true; v17Receipt.rewards = 1;
+                Require(!(bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }), "reward-bearing v17 receipt accepted");
+                Call("BackToMenu"); Call("RequestPve");
+                var guardFallback = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(guardFallback != null && guardFallback.LocalBiteGuard && Field("activeRun").GetValue(app) == null &&
+                    ((string)Field("resultNote").GetValue(app)).Contains("离线试玩"), "unavailable v17 verifier did not preserve offline v17 rules");
+                config.experimentalLocalStrengthPveV17 = false;
                 Call("BackToMenu"); Call("RequestPve");
                 var fallback = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(fallback != null && fallback.LocalOpeningBoost && Field("activeRun").GetValue(app) == null &&
                     ((string)Field("resultNote").GetValue(app)).Contains("离线试玩"), "unavailable v13 verifier did not fall back to local practice");
-                Debug.Log("PASS Unity v13 server experiment is isolated, snapshot-bound and verifies receipts");
+                Debug.Log("PASS Unity local v13/v16/v17 experiments are isolated, snapshot-bound and verify receipts");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

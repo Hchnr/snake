@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn, execFileSync } = require('node:child_process');
+const { spawn, spawnSync, execFileSync } = require('node:child_process');
 const { createHash, createHmac } = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -48,6 +48,50 @@ function chunkedStatus(endpoint, body) {
   });
 }
 
+test('invalid environment values cannot silently disable production protections', () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-environment-config-'));
+  try {
+    const database = path.join(temp, 'state.sqlite');
+    const base = { ...process.env, SNAKE_HOST: '127.0.0.1', SNAKE_PORT: '0', SNAKE_SESSION_KEY: key,
+      SNAKE_SQLITE_FILE: database, SNAKE_DATA_FILE: path.join(temp, 'legacy.json'), SNAKE_DEV_AUTH: '0', SNAKE_DEV_ADS: '0',
+      SNAKE_DOUYIN_APPID: 'test-app-id', SNAKE_DOUYIN_SECRET: 'test-app-secret' };
+    for (const value of [undefined, 'prod', 'production ', ' production', '', '   ', 'testing']) {
+      const env = { ...base, SNAKE_ENV: value };
+      if (value === undefined) delete env.SNAKE_ENV;
+      const result = spawnSync('dotnet', [serverDll], { cwd: root, encoding: 'utf8', timeout: 15000,
+        env });
+      assert.equal(result.error, undefined, 'invalid-environment check did not finish');
+      assert.notEqual(result.status, 0, 'invalid environment started successfully');
+      assert.match((result.stdout || '') + (result.stderr || ''), /SNAKE_ENV must be development or production/);
+      assert.ok(!fs.existsSync(database), 'invalid environment opened storage');
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('production refuses missing Douyin login configuration before opening storage', () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-production-auth-config-'));
+  try {
+    const database = path.join(temp, 'state.sqlite');
+    const base = { ...process.env, SNAKE_ENV: 'production', SNAKE_HOST: '127.0.0.1', SNAKE_PORT: '0',
+      SNAKE_SESSION_KEY: key, SNAKE_SQLITE_FILE: database, SNAKE_DATA_FILE: path.join(temp, 'legacy.json'),
+      SNAKE_DEV_AUTH: '0', SNAKE_DEV_ADS: '0' };
+    for (const [appId, secret] of [['', 'valid-test-secret'], ['valid-test-app', ''], ['  ', 'valid-test-secret'], ['valid-test-app', '  ']]) {
+      const result = spawnSync('dotnet', [serverDll], { cwd: root, encoding: 'utf8', timeout: 15000,
+        env: { ...base, SNAKE_DOUYIN_APPID: appId, SNAKE_DOUYIN_SECRET: secret } });
+      assert.equal(result.error, undefined, 'startup check did not finish');
+      assert.notEqual(result.status, 0, 'incomplete Douyin configuration started successfully');
+      const output = (result.stdout || '') + (result.stderr || '');
+      assert.match(output, /Production requires SNAKE_DOUYIN_APPID and SNAKE_DOUYIN_SECRET/);
+      assert.ok(!output.includes('valid-test-secret'), 'startup error disclosed credential value');
+      assert.ok(!fs.existsSync(database), 'invalid configuration opened storage');
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test('production disables development rooms and unverified PvE while preserving daily and receipts', async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-production-pve-'));
   let child;
@@ -59,13 +103,14 @@ test('production disables development rooms and unverified PvE while preserving 
     const completed = { ...base, id: 'completed', completed: true, expiresAt: Date.now() - 60000, coins: 35, experience: 20 };
     const daily = { ...base, id: 'daily', mode: 'daily', rules: 'daily-4', completed: false };
     const fixture = path.join(temp, 'legacy.json');
-    fs.writeFileSync(fixture, JSON.stringify({ players: { [playerId]: { playerId, dailyKey: date, coins: 73, experience: 29 } }, runs: { pending, completed, daily } }));
+    const legacyAd = { id: 'legacy-ad', playerId, kind: 'trial', skin: 1, day: date, createdAt: Date.now() };
+    fs.writeFileSync(fixture, JSON.stringify({ players: { [playerId]: { playerId, dailyKey: date, coins: 73, experience: 29 } }, runs: { pending, completed, daily }, ads: { 'legacy-ad': legacyAd } }));
     const port = await new Promise((resolve, reject) => {
       const socket = net.createServer(); socket.once('error', reject);
       socket.listen(0, '127.0.0.1', () => { const value = socket.address().port; socket.close(() => resolve(value)); });
     });
-    const env = { ...process.env, SNAKE_ENV: 'production', SNAKE_HOST: '127.0.0.1', SNAKE_PORT: String(port), SNAKE_SESSION_KEY: key,
-      SNAKE_DATA_FILE: fixture, SNAKE_SQLITE_FILE: path.join(temp, 'state.sqlite'), SNAKE_DEV_AUTH: '0', SNAKE_DEV_ADS: '0', SNAKE_FIXED_PVE_EVAL: '1', SNAKE_STRENGTH_EVAL: '1', SNAKE_LOCAL_STRENGTH_EVAL: '1', SNAKE_RATE_LIMIT_PER_MIN: '10000', SNAKE_DOUYIN_APPID: '', SNAKE_DOUYIN_SECRET: '' };
+    const env = { ...process.env, SNAKE_ENV: 'PRODUCTION', SNAKE_HOST: '127.0.0.1', SNAKE_PORT: String(port), SNAKE_SESSION_KEY: key,
+      SNAKE_DATA_FILE: fixture, SNAKE_SQLITE_FILE: path.join(temp, 'state.sqlite'), SNAKE_DEV_AUTH: '0', SNAKE_DEV_ADS: '0', SNAKE_FIXED_PVE_EVAL: '1', SNAKE_STRENGTH_EVAL: '1', SNAKE_LOCAL_STRENGTH_EVAL: '1', SNAKE_RATE_LIMIT_PER_MIN: '10000', SNAKE_DOUYIN_APPID: 'test-app-id', SNAKE_DOUYIN_SECRET: 'test-app-secret' };
     child = spawn('dotnet', [serverDll], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = ''; child.stdout.on('data', chunk => output += chunk); child.stderr.on('data', chunk => output += chunk);
     const endpoint = `http://127.0.0.1:${port}`;
@@ -90,8 +135,8 @@ test('production disables development rooms and unverified PvE while preserving 
     const chunkedWithin = minimal + ' '.repeat(bodyLimit - 1024 - minimal.length);
     assert.equal(await chunkedStatus(endpoint, chunkedWithin), 401, 'bounded chunked body should reach authentication');
     assert.equal(await chunkedStatus(endpoint, atLimit + ' '), 413, 'oversized chunked body must be rejected');
-    const escapedAuth = '{"code":"' + '\\u0041'.repeat(4096) + '","anonymousCode":"' + '\\u0042'.repeat(4096) + '"}';
-    assert.equal((await postRaw('auth/douyin', escapedAuth)).status, 503, 'bounded escaped login payload should reach the handler');
+    const escapedAuth = '{"code":"' + '\\u0041'.repeat(4097) + '","anonymousCode":"' + '\\u0042'.repeat(4096) + '"}';
+    assert.equal((await postRaw('auth/douyin', escapedAuth)).status, 400, 'bounded escaped login payload should reach credential length validation');
     assert.ok((await fetch(`${endpoint}/health`)).ok, 'oversized requests must not make health unavailable');
     assert.equal(await upgradeStatus(endpoint), 404, 'production accepted an unsupported realtime room connection');
     const session = sign(`${playerId}:${Math.floor(Date.now() / 1000) + 3600}`);
@@ -101,13 +146,17 @@ test('production disables development rooms and unverified PvE while preserving 
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       return { status: response.status, data: await response.json() };
     }
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/fixed-pve/start`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/strength-pve/start`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/strength-pve/verify`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/start`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/verify`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/v16/start`, { method: 'POST' })).status, 404);
-    assert.equal((await fetch(`${endpoint}/api/v3/internal/local-strength-pve/v16/verify`, { method: 'POST' })).status, 404);
+    for (const path of [
+      'fixed-pve/start', 'fixed-pve/verify', 'strength-pve/start', 'strength-pve/verify',
+      'local-strength-pve/start', 'local-strength-pve/verify',
+      'local-strength-pve/v16/start', 'local-strength-pve/v16/verify',
+      'local-strength-pve/v17/start', 'local-strength-pve/v17/verify'
+    ]) {
+      const response = await fetch(`${endpoint}/api/v3/internal/${path}`, {
+        method: 'POST', headers: { Authorization: `Bearer ${session}`, 'Content-Type': 'application/json' }, body: '{}'
+      });
+      assert.equal(response.status, 404, `production registered experimental route ${path}`);
+    }
     assert.equal((await request('match/start', {})).status, 503);
     const finish = run => ({ runId: run.id, token: tokenFor(run), seconds: 3, actions: 1 });
     assert.equal((await request('match/finish', finish(pending))).status, 503);
@@ -116,6 +165,16 @@ test('production disables development rooms and unverified PvE while preserving 
     assert.equal(receipt.status, 200); assert.equal(receipt.data.coins, 35);
     const profile = await request('bootstrap');
     assert.equal(profile.data.profile.coins, 73); assert.equal(profile.data.profile.experience, 29);
+    const adCount = () => Number(execFileSync('python3', ['-c', 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM ads").fetchone()[0])', env.SNAKE_SQLITE_FILE], { encoding: 'utf8' }).trim());
+    assert.equal(adCount(), 1, 'fixture should retain the old ad record');
+    for (let i = 0; i < 5; i++) {
+      const prepared = await request('ad/prepare', { kind: 'trial', index: 1 });
+      assert.equal(prepared.status, 503); assert.match(prepared.data.error, /尚未接入/);
+    }
+    assert.equal((await request('ad/complete', { id: 'legacy-ad' })).status, 503);
+    assert.equal(adCount(), 1, 'disabled production ad requests created or removed records');
+    const afterAds = await request('bootstrap');
+    assert.equal(afterAds.data.profile.coins, 73); assert.equal(afterAds.data.profile.experience, 29);
     assert.equal((await request('challenge/start?rules=daily-4', {})).status, 200);
     assert.equal((await request('match/start', {}, 'invalid')).status, 401);
     const oversized = await request('challenge/submit', { runId: daily.id, token: tokenFor(daily), score: 0, inputs: 'A'.repeat(12804), actions: 1 });

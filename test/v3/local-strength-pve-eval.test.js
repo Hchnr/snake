@@ -58,7 +58,7 @@ function rowCounts(database) {
     'import sqlite3,sys,json; c=sqlite3.connect(sys.argv[1]); print(json.dumps([c.execute("SELECT COUNT(*) FROM rewards").fetchone()[0], c.execute("SELECT COUNT(*) FROM runs WHERE mode=\'daily\' AND completed=1").fetchone()[0]]))', database], { encoding: 'utf8' }));
 }
 
-test('v13 local verifier binds snapshot and signed time, enforces complete recording, and leaves progress unchanged', async () => {
+test('local v13/v16/v17 verifiers bind snapshots, isolate versions and leave progress unchanged', async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-local-strength-eval-'));
   const processes = [];
   try {
@@ -69,6 +69,9 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
       startedAt: Date.now() - 120000, expiresAt: Date.now() + 300000, completed: false, localStrengthStartConfig: snapshot };
     const valid = { ...base, id: 'valid' }, normal = { ...base, id: 'normal', localStrengthStartConfig: { ...snapshot, firstRun: false } };
     const v16 = { ...base, id: 'v16', rules: 'strength-local-advantage-16' };
+    const v17 = { ...base, id: 'v17', rules: 'strength-local-advantage-17', seed: 3 };
+    const v17Fast = { ...v17, id: 'v17-fast', startedAt: Date.now() + 120000 };
+    const v17Invalid = { ...v17, id: 'v17-invalid' };
     const fast = { ...base, id: 'fast', startedAt: Date.now() + 120000 };
     const unknown = { ...base, id: 'unknown', rules: 'strength-local-advantage-12' };
     const missing = { ...base, id: 'missing', localStrengthStartConfig: null };
@@ -82,7 +85,7 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     const legacy = { ...base, id: 'legacy', mode: 'strength-eval', rules: 'strength-pve-dev-4' };
     const tamperedFirst = { ...base, id: 'tampered-first', localStrengthStartConfig: { ...snapshot, firstRun: false } };
     const tamperedTime = { ...base, id: 'tampered-time', startedAt: base.startedAt - 1000 };
-    const runs = Object.fromEntries([valid, normal, v16, fast, unknown, missing, missingVersion, missingFirst, badVersion, expired, receipt, v16LegacyReceipt, legacy, tamperedFirst, tamperedTime].map(run => [run.id, run]));
+    const runs = Object.fromEntries([valid, normal, v16, v17, v17Fast, v17Invalid, fast, unknown, missing, missingVersion, missingFirst, badVersion, expired, receipt, v16LegacyReceipt, legacy, tamperedFirst, tamperedTime].map(run => [run.id, run]));
     const fixture = path.join(temp, 'fixture.json');
     fs.writeFileSync(fixture, JSON.stringify({ players: {
       [playerId]: { playerId, dailyKey: '2000-01-01', coins: 73, experience: 29, tutorialComplete: true, completedMatches: 0, dailyMatches: 3, revision: 37 },
@@ -93,12 +96,16 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/verify`, { method: 'POST' })).status, 404);
     assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/v16/start`, { method: 'POST' })).status, 404);
     assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/v16/verify`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/v17/start`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/v17/verify`, { method: 'POST' })).status, 404);
     await stopServer(disabled.child);
     const server = await startServer(temp, fixture, true); processes.push(server.child);
     const before = profile(server.database, playerId);
     const beforeCounts = rowCounts(server.database);
     const firstTape = replay(73, true), normalTape = replay(73, false);
     const v16Tape = replay(73, true, 16);
+    const v17Tape = replay(3, true, 17);
+    assert.ok(v17Tape.guardAwards > 0 && v17Tape.guardUses > 0, 'v17 fixture must actually award and consume guard');
     assert.equal(v16Tape.stateDigestV2, 's2-13736027dceed4ad', 'v16 extended receipt format must stay stable');
     assert.notEqual(firstTape.ticks, normalTape.ticks, 'fixture must distinguish server first-run state');
     const session = sign(`${playerId}:${Math.floor(Date.now() / 1000) + 3600}`);
@@ -110,6 +117,24 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     const payload = (run, inputs = firstTape.inputs) => ({ runId: run.id, token: tokenFor(run), inputs });
     const verify = (run, inputs) => request('internal/local-strength-pve/verify', payload(run, inputs));
     const verify16 = (run, inputs = v16Tape.inputs) => request('internal/local-strength-pve/v16/verify', payload(run, inputs));
+    const verify17 = (run, inputs = v17Tape.inputs) => request('internal/local-strength-pve/v17/verify', payload(run, inputs));
+    assert.equal((await verify17(v16, v16Tape.inputs)).status, 400, 'v16 cannot enter v17 endpoint');
+    assert.equal((await verify16(v17, v17Tape.inputs)).status, 400, 'v17 cannot enter v16 endpoint');
+    assert.equal((await verify(v17, v17Tape.inputs)).status, 400, 'v17 cannot enter v13 endpoint');
+    assert.equal((await verify17(v17, '!invalid!')).status, 400);
+    const early17 = await verify17(v17Fast);
+    assert.equal(early17.status, 400, 'v17 cannot finish before elapsed time');
+    assert.equal(early17.data.error, '本机强弱试玩对局时长无效');
+    assert.equal((await verify17(v17Invalid, 'AA==')).status, 400, 'v17 rejects incomplete input');
+    assert.equal((await request('internal/local-strength-pve/v17/verify', { ...payload(v17Invalid, v17Tape.inputs), token: 'invalid' })).status, 400, 'v17 rejects invalid signatures');
+    const wrongOwner = sign(`${otherId}:${Math.floor(Date.now() / 1000) + 3600}`);
+    assert.equal((await request('internal/local-strength-pve/v17/verify', payload(v17Invalid, v17Tape.inputs), wrongOwner)).status, 400, 'v17 rejects another account');
+    const done17 = await verify17(v17);
+    assert.equal(done17.status, 200);
+    assert.deepEqual(done17.data, { ok: true, verified: true, experimental: true, rules: v17.rules,
+      ticks: v17Tape.ticks, winner: v17Tape.winner, kills: v17Tape.kills, length: v17Tape.length,
+      stateDigest: v17Tape.stateDigest, stateDigestV2: v17Tape.stateDigestV2, rewards: 0 });
+    assert.deepEqual((await verify17(v17, 'bad')).data, done17.data, 'v17 receipt is idempotent');
     assert.equal((await verify(v16, v16Tape.inputs)).status, 400, 'v16 run cannot enter v13 endpoint');
     assert.equal((await verify16(valid, firstTape.inputs)).status, 400, 'v13 run cannot enter v16 endpoint');
     assert.equal((await verify16(v16, '!invalid!')).status, 400);
@@ -160,6 +185,9 @@ test('v13 local verifier binds snapshot and signed time, enforces complete recor
     const created16 = await request('internal/local-strength-pve/v16/start', {});
     assert.equal(created16.status, 200); assert.equal(created16.data.mode, base.mode); assert.equal(created16.data.rules, v16.rules);
     assert.equal(created16.data.localStrengthStartConfig.firstRun, false);
+    const created17 = await request('internal/local-strength-pve/v17/start', {});
+    assert.equal(created17.status, 200); assert.equal(created17.data.mode, base.mode); assert.equal(created17.data.rules, v17.rules);
+    assert.equal(created17.data.localStrengthStartConfig.firstRun, false);
     const createdFirst = await request('internal/local-strength-pve/start', {}, otherSession);
     assert.equal(createdFirst.status, 200); assert.equal(createdFirst.data.localStrengthStartConfig.firstRun, true);
     assert.equal(createdFirst.data.localStrengthStartConfig.firstRunCode, 1);

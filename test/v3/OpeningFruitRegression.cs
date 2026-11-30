@@ -93,7 +93,7 @@ namespace SnakeClub.Tests
                 }
                 Check(PveFixedRecording.TryReplayLocalStrength(PveFixedRecording.LocalStrengthOpeningFruitRules, seed, first, inputs.ToArray(), out var replay) &&
                     world.Tick == replay.Tick && StrengthStateDigest.Compute(world) == StrengthStateDigest.Compute(replay), "v16 replay mismatch " + seed);
-                Check(!PveFixedRecording.TryReplayLocalStrength("strength-local-advantage-17", seed, first, inputs.ToArray(), out _), "unknown rules accepted");
+                Check(!PveFixedRecording.TryReplayLocalStrength("strength-local-advantage-18", seed, first, inputs.ToArray(), out _), "unknown rules accepted");
             }
         }
     }

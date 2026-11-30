@@ -21,17 +21,19 @@ if ((args.Length == 3 && args[0] == "strength-replay") || (args.Length == 4 && a
 }
 
 // Deterministic development fixture matching v13's recorded steering semantics.
-if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "strength-local-v16-replay"))
+if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "strength-local-v16-replay" || args[0] == "strength-local-v17-replay"))
 {
     int seed = int.Parse(args[1]); bool first = args[2] == "1";
-    bool v16 = args[0] == "strength-local-v16-replay";
+    bool v17 = args[0] == "strength-local-v17-replay";
+    bool v16 = args[0] == "strength-local-v16-replay" || v17;
     var world = new PveFixedWorld(seed, first, null, strengthPreview: true,
         localAdvantage: true, localOpeningFood: true, localOpeningEncounter: true,
         localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
         localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true,
         localSqueezeEscape: true, localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true,
-        localFreeBoost: v16, localOpeningDefense: v16, localOpeningFruit: v16);
+        localFreeBoost: v16, localOpeningDefense: v16, localOpeningFruit: v16, localBiteGuard: v17);
     var inputs = new List<byte>();
+    int guardAwards = 0, guardUses = 0;
     while (!world.Finished)
     {
         bool steered = world.Tick >= 3;
@@ -39,9 +41,11 @@ if (args.Length == 3 && (args[0] == "strength-local-v13-replay" || args[0] == "s
         bool boost = world.Tick % 120 >= 95;
         inputs.Add(heading); inputs.Add((byte)((boost ? 1 : 0) | (steered ? 2 : 0)));
         world.Step(heading, boost, steered);
+        if (world.LastBiteGuardAwardTick == world.Tick) guardAwards++;
+        if (world.LastBiteGuardConsumedTick == world.Tick) guardUses++;
     }
     Console.WriteLine(JsonSerializer.Serialize(new { ticks = world.Tick, winner = world.Winner, kills = world.Fighters[0].kills,
-        length = world.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(world), stateDigestV2 = StrengthStateDigest.ComputeV2(world), inputs = Convert.ToBase64String(inputs.ToArray()) }));
+        length = world.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(world), stateDigestV2 = StrengthStateDigest.ComputeV2(world), guardAwards, guardUses, inputs = Convert.ToBase64String(inputs.ToArray()) }));
     return;
 }
 
@@ -70,6 +74,12 @@ if (args.Length == 4 && (args[0] == "strength-replay-terminal" || args[0] == "st
 if (args.Length == 1 && args[0] == "strength-current-matches-vector")
 {
     Console.WriteLine(SnakeClub.Tests.StrengthPveReplayVector.ComputeCurrent());
+    return;
+}
+
+if (args.Length == 1 && args[0] == "strength-bite-guard-vector")
+{
+    Console.WriteLine(SnakeClub.Tests.BiteGuardVector.Compute());
     return;
 }
 
@@ -220,6 +230,7 @@ var cases = new (string name, Action run)[]
     ("late-round timer follows live match state", RoundTimerCases),
     ("arena visual clock freezes across suspension", ArenaVisualClockCases),
     ("minimap fades on overlap and returns without flicker", MinimapOcclusionCases),
+    ("recent head-threat cue follows actual events and clears on suspension", RecentHeadThreatCases),
     ("drag steering works at any screen position and tracks one finger", FullScreenDrag),
     ("drag steering recovers missing touch ends and transfers control", TouchRecovery),
     ("audio feedback rebases after interruption without replaying old events", AudioFeedbackCursorCases),
@@ -233,6 +244,8 @@ var cases = new (string name, Action run)[]
     ("strength appearance follows real defense and temporary effects", StrengthAppearanceCases),
     ("growth view follows current length and bounded preferences", GrowthViewCases),
     ("multi-bite retains snapshot ordering, event totals and replay", StrengthMultiBiteRegression.Run),
+    ("bite guard caps real damage and preserves offline replays", BiteGuardRegression.Run),
+    ("body bounds preserve precise and blocked contact boundaries", BodyBoundsRegression.Run),
     ("head tie handles simultaneous bites and safe separation", StrengthHeadTieRegression.Run),
     ("opening boost expires, reports correctly and replays by version", SnakeClub.Tests.OpeningBoostRegression.Run),
     ("limited free boost preserves movement, charges only actual use, and replays", SnakeClub.Tests.FreeBoostRegression.Run),
@@ -264,8 +277,10 @@ var cases = new (string name, Action run)[]
     ("strength bots seek fruit near protected opponents", StrengthBotForagingCases),
     ("strength bots avoid ineligible body targets", StrengthBotTargetEligibilityCases),
     ("strength contact feedback reports the latest real outcomes", StrengthNoticeCases),
+    ("bite streak reflects actual attack ticks and resets on damage", StrengthBiteStreakCases),
     ("strength protection cue follows actual shield and expiry", StrengthProtectionNoticeCases),
     ("minimum-length strength boost explains why movement cannot accelerate", StrengthBoostNoticeCases),
+    ("pickup announcement remains visible with other strength buffs", StrengthPowerNoticeCases),
     ("strength growth snapshots are bounded, frozen and affect combat", StrengthGrowthCases),
     ("strength replay diagnostics detect hidden-state divergence", StrengthHiddenDiagnosticsCases),
     ("strength preview complete recordings reproduce the match", StrengthRecordingCases),
@@ -391,6 +406,24 @@ static void DouyinExchangeCases()
     var slow = new FakeHttpHandler(async (_, token) => { await Task.Delay(Timeout.Infinite, token); return new HttpResponseMessage(); });
     result = new DouyinSessionExchange(new HttpClient(slow), TimeSpan.FromMilliseconds(20)).Exchange("app", "do-not-leak", "code", null).GetAwaiter().GetResult();
     Check(result.Status == 503 && !result.Error.Contains("do-not-leak"), "timeout was not safe or exposed credentials");
+    using (var disconnected = new CancellationTokenSource())
+    {
+        var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingHandler = new FakeHttpHandler(async (_, token) =>
+        {
+            entered.TrySetResult(true);
+            try { await Task.Delay(Timeout.Infinite, token); }
+            catch (OperationCanceledException) { stopped.TrySetResult(true); throw; }
+            return new HttpResponseMessage();
+        });
+        var pending = new DouyinSessionExchange(new HttpClient(pendingHandler), TimeSpan.FromSeconds(30))
+            .Exchange("app", "secret", "code", null, disconnected.Token);
+        Check(entered.Task.Wait(TimeSpan.FromSeconds(2)), "upstream exchange did not start");
+        disconnected.Cancel();
+        Check(stopped.Task.Wait(TimeSpan.FromSeconds(2)) && pending.Wait(TimeSpan.FromSeconds(2)) && pending.Result.Status == 503,
+            "client disconnect did not promptly cancel the upstream exchange");
+    }
     var failed = new FakeHttpHandler((_, _) => Task.FromException<HttpResponseMessage>(new HttpRequestException("secret do-not-leak")));
     result = new DouyinSessionExchange(new HttpClient(failed)).Exchange("app", "do-not-leak", "code", null).GetAwaiter().GetResult();
     Check(result.Status == 503 && !result.Error.Contains("do-not-leak"), "network exception exposed credentials or did not degrade gracefully");
@@ -490,6 +523,10 @@ static void PendingRetries()
 
 static void AudioFeedbackCursorCases()
 {
+    var combo = StrengthComboAudio.Create();
+    Check(combo.Length == 5292 && combo[0] == 0 && Math.Abs(combo[^1]) < .0001 &&
+        combo.All(value => !float.IsNaN(value) && !float.IsInfinity(value) && Math.Abs(value) <= .84f) &&
+        combo.Any(value => Math.Abs(value) > .1f), "combo sound must be finite, bounded and fade to silence");
     var cursor = new FeedbackCursor();
     Check(cursor.PendingBaseline && cursor.Observe(0), "first observed state was not baselined");
     Check(!cursor.PendingBaseline && !cursor.Observe(1), "new event after the baseline was suppressed");
@@ -517,6 +554,11 @@ static void AudioFeedbackCursorCases()
         StrengthSoundFeedback.Select(true, cursor.LastTick, 201, 201, -1) == StrengthSoundCue.Bite,
         "resume replayed an old bite or suppressed a new bite");
     Check(StrengthSoundFeedback.CaptureHaptic(true, 10, 11, 11, "you", "you", 0), "actual strength loop lacked haptic feedback");
+    Check(StrengthSoundFeedback.OwnLoopSince(10, 12, 79) && StrengthSoundFeedback.OwnLoopSince(10, 11, 80),
+        "active loop award was lost across observed simulation steps");
+    Check(!StrengthSoundFeedback.OwnLoopSince(11, 12, 79) && !StrengthSoundFeedback.OwnLoopSince(-1, 1, 80) &&
+        !StrengthSoundFeedback.OwnLoopSince(10, 12, 0) && !StrengthSoundFeedback.OwnLoopSince(10, 12, 81) &&
+        !StrengthSoundFeedback.OwnLoopSince(12, 12, 80), "stale, baseline or invalid loop produced feedback");
     Check(!StrengthSoundFeedback.CaptureHaptic(false, 10, 11, 11, "you", "you", 0) &&
         StrengthSoundFeedback.CaptureHaptic(false, 10, 11, 11, "you", "you", 1), "legacy loop haptic changed");
     Check(!StrengthSoundFeedback.CaptureHaptic(true, 10, 11, 11, "other", "you", 0) &&
@@ -535,6 +577,15 @@ static void MusicBehavior()
     Check(!MusicPolicy.ShouldPlay(true, true, false, false, false), "music continued in background");
     Check(!MusicPolicy.ShouldPlay(true, true, true, true, false), "music continued while paused");
     Check(!MusicPolicy.ShouldPlay(true, true, true, false, true), "music continued during an ad");
+    var duck = new MusicDucking();
+    Check(duck.Gain == 1f, "music duck starts attenuated");
+    duck.Trigger(); Check(Math.Abs(duck.Gain - .62f) < .001f, "music duck onset");
+    duck.Advance(.1f); Check(Math.Abs(duck.Gain - .62f) < .001f, "music duck did not hold");
+    duck.Advance(.1f); Check(duck.Gain > .62f && duck.Gain < 1f, "music duck did not release smoothly");
+    duck.Trigger(); duck.Advance(float.NaN); duck.Advance(-1f); Check(Math.Abs(duck.Gain - .62f) < .001f, "invalid time changed ducking");
+    for (int i = 0; i < 6; i++) duck.Advance(.1f);
+    Check(Math.Abs(duck.Gain - 1f) < .001f, "music duck did not recover");
+    duck.Trigger(); duck.Reset(); Check(duck.Gain == 1f, "music duck did not reset on suspension");
     var fade = new MusicTransition();
     Check(fade.Advance(false, .016f) && fade.Gain == 0, "first music clip did not start at silence");
     Check(!fade.Advance(false, .1f) && Math.Abs(fade.Gain - .5f) < .001f, "first clip did not fade in");
@@ -765,6 +816,21 @@ static void MinimapOcclusionCases()
     map.Advance(12, false, .01f, false, true); Check(map.Visibility == 1f, "reduced mode did not restore the clear map");
 }
 
+static void RecentHeadThreatCases()
+{
+    var notice = new RecentHeadThreatNotice();
+    Check(!notice.Observe(0, false, true), "invented a recent threat");
+    Check(!notice.Observe(10, true, true) && !notice.Observe(12, true, true), "active threat was presented as past");
+    Check(notice.Observe(13, false, true) && notice.Observe(24, false, true), "recent threat did not survive its short window");
+    Check(!notice.Observe(25, false, true), "recent threat exceeded its window");
+    notice.Observe(30, true, true);
+    Check(!notice.Observe(30, false, false) && !notice.Observe(31, false, true), "suspension retained a stale warning");
+    notice.Observe(100, true, true);
+    Check(!notice.Observe(1, false, true), "new match retained the prior warning");
+    notice.Observe(2, true, true); notice.Reset();
+    Check(!notice.Observe(3, false, true), "explicit reset retained the warning");
+}
+
 static void ArenaVisualClockCases()
 {
     var clock = new ArenaVisualClock();
@@ -846,12 +912,27 @@ static void RoundTimerCases()
     Check(!RoundTimerPresentation.IsUrgent(state), "urgency started too early");
     state.remaining = 10;
     Check(RoundTimerPresentation.IsUrgent(state), "final ten seconds not highlighted");
+    Check(RoundTimerPresentation.UrgentFraction(state) == 1f, "countdown bar did not begin full");
+    state.remaining = 5; Check(Math.Abs(RoundTimerPresentation.UrgentFraction(state) - .5f) < .001f, "countdown bar did not follow the clock");
     state.remaining = .1f;
     Check(RoundTimerPresentation.IsUrgent(state), "last fraction was not highlighted");
     state.remaining = 0;
     Check(!RoundTimerPresentation.IsUrgent(state), "zero time remained urgent");
     state.phase = "ended"; state.remaining = 5;
     Check(!RoundTimerPresentation.IsUrgent(state), "ended match appeared urgent");
+    Check(RoundTimerPresentation.UrgentFraction(state) == 0f, "ended round retained countdown bar");
+    state.phase = "running"; state.remaining = 3;
+    Check(RoundTimerPresentation.FinalSecondCrossed(3.05f, state), "three-second countdown missed");
+    Check(!RoundTimerPresentation.FinalSecondCrossed(3f, state), "unchanged timer repeated the cue");
+    state.remaining = 2.1f;
+    Check(!RoundTimerPresentation.FinalSecondCrossed(2.9f, state), "countdown sounded inside the same second");
+    state.remaining = 1.9f;
+    Check(RoundTimerPresentation.FinalSecondCrossed(3f, state), "slow frame lost the latest countdown boundary");
+    state.remaining = 0; Check(!RoundTimerPresentation.FinalSecondCrossed(1f, state), "countdown replaced the finish cue");
+    state.remaining = 1; state.phase = "ended";
+    Check(!RoundTimerPresentation.FinalSecondCrossed(2f, state), "ended round produced a countdown cue");
+    state.phase = "running";
+    Check(!RoundTimerPresentation.FinalSecondCrossed(float.NaN, state) && !RoundTimerPresentation.FinalSecondCrossed(0, state), "invalid countdown baseline accepted");
 }
 
 static void FirstRunHintsCases()
@@ -1153,7 +1234,7 @@ static void ResultMotionCases()
     Check(StrengthMatchOutcome.Explain(world, "you") == "你赢得了本局", "early victory was described as a timeout");
     world.remaining = 0; player.alive = false; player.eliminationReason = "strength_head";
     Check(!StrengthMatchOutcome.IsVictory(world, "you"), "eliminated player was called shared first");
-    Check(StrengthMatchOutcome.Explain(world, "you").Contains("强度较弱"), "elimination reason was lost");
+    Check(StrengthMatchOutcome.Explain(world, "you") == "正面攻防较弱，被淘汰", "elimination reason was lost");
     player.eliminationReason = ""; world.winner = "you";
     player.alive = false; Check(!MatchOutcome.IsVictory(world, "you"), "eliminated player was called a winner");
     player.alive = true; world.winner = "other";
@@ -1575,7 +1656,12 @@ static void CaptureNoticeCases()
     world.captureCount = 2;
     Check(CaptureNotice.Text(world, "you", false).Contains("2"), "own capture count missing");
     world.captureOwner = "bot";
+    Check(CaptureNotice.Text(world, "", true).StartsWith("AI"), "opponent notice requires a player id");
     Check(CaptureNotice.Text(world, "you", true).StartsWith("AI") && CaptureNotice.Text(world, "you", false) == "", "bot ownership or visibility incorrect");
+    Check(CaptureNotice.Text(world, "you", false, true, 79) == "围住对手 · 攻防提升！", "later opponent loop hid the player's fresh strength bonus");
+    Check(CaptureNotice.Text(world, "you", false, true, 69) == "围住对手 · 攻防提升！" &&
+        CaptureNotice.Text(world, "you", false, true, 68) == "", "player strength loop notice duration was incorrect");
+    Check(CaptureNotice.Text(world, "you", false, false, 79) == "", "strength loop bonus leaked into legacy notices");
     bot.bot = false; Check(CaptureNotice.Text(world, "you", true).StartsWith("玩家"), "human capture attributed to AI");
     world.captureCount = 0; Check(CaptureNotice.Text(world, "you", true) == "", "empty opponent loop announced a capture");
     world.captureCount = 1; world.captureOwner = "missing"; Check(CaptureNotice.Text(world, "you", true) == "", "unknown owner announced");
@@ -2247,6 +2333,15 @@ static void StrengthProtectionNoticeCases()
         state = legacy.RenderState(); notice.Observe(legacy, state, "you");
         Check(notice.Text(legacy, state, "you", false) == "", "protection cue leaked into legacy rules");
     }
+}
+
+static void StrengthPowerNoticeCases()
+{
+    Check(StrengthPowerNotice.Text(0, 0, false, 0, false) == "", "inactive power notice");
+    Check(StrengthPowerNotice.Text(0, 21, false, 0, true) == "围猎 +10% 2秒\n能量出现 · 拾取后攻防强化", "pickup hidden by loop buff");
+    Check(StrengthPowerNotice.Text(1, 20, true, 2, false) == "能量 +12% 1秒 · 围猎 +10% 1秒\n能量 2秒后出现", "buffs or pending pickup lost");
+    Check(StrengthPowerNotice.Text(1, 0, false, 0, false) == "能量 +12% 1秒", "expired pickup left a notice");
+    Check(StrengthPowerNotice.Text(0, 0, false, 0, true) == "能量出现 · 拾取后攻防强化", "uncontested pickup notice changed");
 }
 
 static void StrengthBoostNoticeCases()
@@ -3352,6 +3447,42 @@ static void StrengthOpeningFoodCases()
     }
 }
 
+static void StrengthBiteStreakCases()
+{
+    var streak = new StrengthBiteStreak();
+    streak.Observe(1, 1, -1, true);
+    Check(streak.VisibleCount(1, 1) == 0, "first bite claimed a streak");
+    streak.Observe(1, 1, -1, true);
+    Check(streak.VisibleCount(1, 1) == 0, "repeated observation counted the same bite twice");
+    streak.Observe(61, 61, -1, true);
+    Check(streak.VisibleCount(61, 61) == 2 && streak.VisibleCount(80, 61) == 2 && streak.VisibleCount(81, 61) == 0,
+        "second bite at the exact window or notice lifetime was wrong");
+    streak.Observe(62, 62, -1, true);
+    Check(streak.VisibleCount(62, 62) == 3 && streak.VisibleCount(62, 61) == 0, "third bite or actual-event binding was wrong");
+    streak.Observe(63, 63, -1, true);
+    Check(streak.VisibleCount(63, 63) == 0, "non-milestone bite produced noise");
+    streak.Observe(64, 64, -1, true);
+    Check(streak.VisibleCount(64, 64) == 5, "fifth bite milestone missing");
+    streak.Observe(65, 65, 65, true);
+    Check(streak.VisibleCount(65, 65) == 0, "simultaneous damage retained a streak");
+    streak.Observe(66, 66, 65, true);
+    Check(streak.VisibleCount(66, 66) == 0, "first bite after damage retained a streak");
+    streak.Observe(127, 127, 65, true);
+    Check(streak.VisibleCount(127, 127) == 0, "expired streak was extended");
+    streak.Observe(128, 128, 65, true);
+    Check(streak.VisibleCount(128, 128) == 2, "new streak after expiry did not start");
+    streak.Observe(129, 128, 129, true);
+    Check(streak.VisibleCount(129, 128) == 0, "damage did not clear visible streak");
+    streak.Observe(2, 2, -1, true);
+    streak.Observe(3, 3, -1, true);
+    Check(streak.VisibleCount(3, 3) == 2, "rewound world did not start a fresh streak");
+    streak.Observe(4, 3, -1, false);
+    Check(streak.VisibleCount(4, 3) == 0, "eliminated player retained a streak");
+    streak.Observe(5, 5, -1, true); streak.Observe(6, 6, -1, true);
+    streak.Reset();
+    Check(streak.VisibleCount(6, 6) == 0, "explicit match reset retained a streak");
+}
+
 static void StrengthNoticeCases()
 {
     var flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -3401,6 +3532,17 @@ static void StrengthNoticeCases()
     Check(reversed.PlayerSegmentsEaten == 4 && reversed.PlayerSegmentsLostToBites == 2, "body-bite totals did not accumulate actual segments");
     typeof(PveFixedWorld).GetProperty("Finished").SetValue(reversed, true);
     Check(StrengthMatchSummary.Text(reversed) == "吃到 4 节 · 被吃 2 节", "finished summary did not report actual totals");
+    Check(StrengthMatchSummary.Coaching(reversed, false) == "", "coaching ignored an actual successful bite");
+    var headLoss = new PveFixedWorld(42, false, null, strengthPreview: true);
+    var headActors = (PveFixedFighter[])headLoss.Fighters;
+    headActors[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
+    headActors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(0, 0, 0, 80));
+    for (int i = 2; i < headActors.Length; i++) headActors[i].alive = false;
+    record.Invoke(headLoss, new object[] { new BodyBite("you", "bot-1", 1, 2, 100, 50) });
+    headLoss.Step(0, false);
+    Check(headLoss.Finished && !headActors[0].alive && headActors[0].eliminationReason == "strength_head" &&
+        StrengthMatchSummary.Coaching(headLoss, false).Contains("避开正面") && StrengthMatchSummary.Coaching(headLoss, true) == "",
+        "actual head defeat after a bite did not receive the right coaching");
     Check(StrengthMatchSummary.Text(null) == "" && StrengthMatchSummary.Text(new PveFixedWorld(1, false, null)) == "", "summary leaked into other modes");
     var boostOnly = new PveFixedWorld(99, false, null, strengthPreview: true);
     foreach (var fighter in boostOnly.Fighters) fighter.shieldTicks = 1000;
@@ -3408,6 +3550,11 @@ static void StrengthNoticeCases()
     for (int i = 0; i < 60; i++) boostOnly.Step(0, true);
     Check(boostOnly.Fighters[0].motion.Length < 16 && boostOnly.PlayerSegmentsLostToBites == 0 && boostOnly.PlayerSegmentsEaten == 0,
         "boost consumption was counted as body damage");
+    Check(StrengthMatchSummary.Coaching(boostOnly, false) == "", "coaching appeared before the match ended");
+    typeof(PveFixedWorld).GetProperty("Finished").SetValue(boostOnly, true);
+    Check(StrengthMatchSummary.Coaching(boostOnly, false).Contains("金点") && StrengthMatchSummary.Coaching(boostOnly, true) == "" &&
+        StrengthMatchSummary.Coaching(null, false) == "" && StrengthMatchSummary.Coaching(new PveFixedWorld(1, false, null), false) == "",
+        "no-bite coaching leaked into wins, live games or legacy mode");
 }
 
 static void StrengthFairnessCases()
@@ -3570,6 +3717,10 @@ static void StrengthLoopCases()
     Check(match.Fighters[1].alive && match.StrengthLoopTicks("you") == 80 && match.TryGetStrength("you", out var powered, out _) &&
         powered.effectFactor == 1100 && match.RenderState().capturePolygon.Count > 2 && match.RenderState().captureCount == 0,
         "real closure did not grant visible operation strength without elimination");
+    var overwrittenNotice = match.RenderState();
+    overwrittenNotice.captureOwner = "bot-1"; overwrittenNotice.captureTick = overwrittenNotice.tick; overwrittenNotice.captureCount = 0;
+    Check(CaptureNotice.Text(overwrittenNotice, "you", false, true, match.StrengthLoopTicks("you")) == "围住对手 · 攻防提升！",
+        "a later opponent event suppressed a real player loop bonus");
     var energyTicks = (int[])typeof(PveFixedWorld).GetField("strengthBuffTicks", flags).GetValue(match);
     energyTicks[0] = 120;
     Check(match.TryGetStrength("you", out var combined, out _) && combined.effectFactor == 1232,
@@ -3607,6 +3758,23 @@ static void StrengthLoopCases()
     detect.Invoke(aiMatch, null); apply.Invoke(aiMatch, null);
     Check(aiFighters[0].alive && aiMatch.StrengthLoopTicks("bot-1") == 80 && aiMatch.TryGetStrength("bot-1", out var aiPower, out _) &&
         aiPower.effectFactor == 1100, "AI did not receive the same loop reward");
+    // Real geometry for both events; the fighter motions are deliberately
+    // exchanged between applications to create a controlled overlap case.
+    var consecutive = MakeWorld(); consecutive.Step((byte)(foundStep * foundTurn), false);
+    var actors = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(consecutive);
+    var playerLoop = actors[0].motion; var enclosed = actors[1].motion;
+    Check(consecutive.RenderState().captureOwner == "you" && consecutive.StrengthLoopTicks("you") == 80,
+        "player closure did not establish the first event");
+    actors[0] = new PveFixedFighter("you", enclosed);
+    actors[1] = new PveFixedFighter("bot-1", playerLoop);
+    detect.Invoke(consecutive, null); apply.Invoke(consecutive, null);
+    var latest = consecutive.RenderState();
+    Check(latest.captureOwner == "bot-1" && consecutive.StrengthLoopTicks("bot-1") == 80 && consecutive.StrengthLoopTicks("you") == 79,
+        "controlled second closure did not produce the AI event");
+    Check(CaptureNotice.Text(latest, "you", false, true, consecutive.StrengthLoopTicks("you")) == "围住对手 · 攻防提升！",
+        "actual AI closure hid the player's active loop notice");
+    Check(StrengthSoundFeedback.OwnLoopSince(consecutive.Tick - 1, consecutive.Tick + 1, consecutive.StrengthLoopTicks("you")),
+        "actual AI closure hid the player's loop feedback");
     var legacy = new PveFixedWorld(52, false, null);
     Check(legacy.StrengthLoopTicks("you") == 0, "operation bonus leaked into legacy rules");
 }
@@ -3955,6 +4123,24 @@ static void BodyStrengthCases()
     Check(!BodyStrength.TryCalculate(baseline, 16, out _) && !BodyStrength.TryCalculate(baseline, -1, out _), "invalid body segment accepted");
     baseline.baseSpeed = 0; Check(!BodyStrength.TryCalculate(baseline, 0, out _), "zero reference speed accepted");
     Check(BodyStrength.CanEat(int.MaxValue, 0) && !BodyStrength.CanEat(-1, 0), "comparison overflowed or accepted negative power");
+    var random = new Random(330317);
+    for (int sample = 0; sample < 10000; sample++)
+    {
+        var input = new StrengthInputs { length = random.Next(1, 81), basePower = random.Next(-100, 401),
+            matchLevel = random.Next(-10, 31), hardness = random.Next(-100, 401), speed = random.Next(0, 3001),
+            baseSpeed = random.Next(1, 3001), boosting = random.Next(2) == 0,
+            randomFactor = random.Next(500, 1501), operationFactor = random.Next(500, 1501) };
+        int attack = random.Next(-1, 501), expected = input.length, last = int.MaxValue;
+        for (int i = 1; i < input.length; i++)
+        {
+            Check(BodyStrength.TryCalculate(input, i, out var part) && part.defense <= last, "random body defense increased toward tail");
+            last = part.defense;
+            if (expected == input.length && BodyStrength.CanEat(attack, part.defense)) expected = i;
+        }
+        Check(BodyStrength.FirstEdibleBodySegment(input, attack) == expected, "weak segment search differs from exhaustive calculation");
+    }
+    baseline.baseSpeed = 0;
+    Check(BodyStrength.FirstEdibleBodySegment(baseline, int.MaxValue) == baseline.length, "invalid strength produced a weak segment");
 }
 
 static void CompletedPveRecordingCases()

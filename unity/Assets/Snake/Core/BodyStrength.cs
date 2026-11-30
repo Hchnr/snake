@@ -53,5 +53,24 @@ namespace SnakeClub.Core
         // protection, body loss and head-on outcomes are not implemented here.
         public static bool CanEat(int attack, int defense)
             => attack >= 0 && defense >= 0 && (long)attack * 100 > (long)defense * 105;
+
+        // Defense never increases from head to tail: bodyFactor decreases,
+        // while strength, hardness and effect are constant for this body.
+        // Return length when no body segment can be eaten (or input is invalid).
+        public static int FirstEdibleBodySegment(StrengthInputs input, int attack)
+        {
+            int length = input.length;
+            if (length < 2 || length > 80 ||
+                !TryCalculate(input, length - 1, out var tail) || !CanEat(attack, tail.defense)) return length;
+            int low = 1, high = length - 1;
+            while (low < high)
+            {
+                int middle = low + (high - low) / 2;
+                TryCalculate(input, middle, out var part);
+                if (CanEat(attack, part.defense)) high = middle;
+                else low = middle + 1;
+            }
+            return low;
+        }
     }
 }
