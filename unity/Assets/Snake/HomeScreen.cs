@@ -35,7 +35,9 @@ namespace SnakeClub
         private Font font;
         private Action onStart, onSkins, onCaves, onMore, onSound;
         private Action onSkinBack, onSkinTrial;
-        private Action onResultRetry, onResultMenu, onResultShare, onResultAd, onReconnect, onEffects, onHaptics, onMusic, onMusicVolume, onEffectsVolume, onTutorial, onView;
+        private Action onResultRetry, onResultMenu, onResultShare, onResultAd, onReconnect, onEffects, onHaptics, onMusic, onMusicVolume, onEffectsVolume, onTutorial, onView, onProtectedFirstReplay;
+        private Button protectedFirstReplay;
+        private Text protectedFirstReplayText, settingsControls;
         private Action<int> onSkinSelect, onSkinEquip;
         private int selectedPreview, skinPageIndex;
         private Rect lastSafe;
@@ -137,8 +139,8 @@ namespace SnakeClub
         }
 
         public void SetupReconnect(Action reconnectAction) => onReconnect = reconnectAction;
-        public void SetupPreferences(Action effects, Action haptics, Action music, Action musicVolume, Action effectsVolume, Action tutorial = null, Action view = null)
-        { onEffects = effects; onHaptics = haptics; onMusic = music; onMusicVolume = musicVolume; onEffectsVolume = effectsVolume; onTutorial = tutorial; onView = view; }
+        public void SetupPreferences(Action effects, Action haptics, Action music, Action musicVolume, Action effectsVolume, Action tutorial = null, Action view = null, Action protectedFirstReplayAction = null)
+        { onProtectedFirstReplay = protectedFirstReplayAction; onEffects = effects; onHaptics = haptics; onMusic = music; onMusicVolume = musicVolume; onEffectsVolume = effectsVolume; onTutorial = tutorial; onView = view; }
 
         public void SetPage(bool skins, bool results = false)
         {
@@ -168,10 +170,13 @@ namespace SnakeClub
 
         public void SetState(PlayerProgress profile, Texture character, string message, bool busy, bool connected, bool sound,
             int equipped, int preview, bool referencesEnabled, bool trialAvailable, bool friendChallenge = false,
-            bool reduce = false, bool haptics = false, bool hapticsSupported = false, bool music = true, int musicVolume = 100, int effectsVolume = 100, int friendScore = 0, string friendRules = "", string friendDate = "", bool tutorialHints = true, bool fixedPvePreview = false, bool tutorialReady = false, bool strengthPvePreview = false, bool strengthServerPreview = false, bool offlineCosmeticPreview = false, int viewPreference = 0, bool strengthTrialAvailable = false, int strengthTrialSkin = -1, bool accountServiceAvailable = true, bool localGrowthPreview = false, bool multiOpeningPreview = false, bool protectedBitePreview = false)
+            bool reduce = false, bool haptics = false, bool hapticsSupported = false, bool music = true, int musicVolume = 100, int effectsVolume = 100, int friendScore = 0, string friendRules = "", string friendDate = "", bool tutorialHints = true, bool fixedPvePreview = false, bool tutorialReady = false, bool strengthPvePreview = false, bool strengthServerPreview = false, bool offlineCosmeticPreview = false, int viewPreference = 0, bool strengthTrialAvailable = false, int strengthTrialSkin = -1, bool accountServiceAvailable = true, bool localGrowthPreview = false, bool multiOpeningPreview = false, bool protectedBitePreview = false, bool protectedFirstReplayArmed = false)
         {
             if (canvas == null || profile == null) return;
             reducedEffects = reduce;
+            if (protectedFirstReplay != null && protectedFirstReplay.gameObject.activeSelf != protectedBitePreview) protectedFirstReplay.gameObject.SetActive(protectedBitePreview);
+            if (settingsControls != null && settingsControls.gameObject.activeSelf == protectedBitePreview) settingsControls.gameObject.SetActive(!protectedBitePreview);
+            Set(protectedFirstReplayText, protectedFirstReplayArmed ? "已选首局 · 不加经验 · 点此取消" : "下局体验首局 · 不增加经验");
             tutorialReady = tutorialReady || profile.tutorialComplete;
             Set(level, accountServiceAvailable ? "等级 " + Progression.Level(profile.experience) : "试玩模式");
             Set(coins, accountServiceAvailable ? "金币  " + profile.coins : "不计奖励");
@@ -263,7 +268,10 @@ namespace SnakeClub
             settingsMusicVolume = MakeText("Settings music volume label", musicVolumeButton.transform, new Rect(0, 0, 320, 105), "音量 100%", 25, Color.white, TextAnchor.MiddleCenter, true);
             hapticsButton = MakeButton("Settings haptics", settingsModal, new Rect(220, 790, 640, 105), new Color(.12f, .35f, .40f, .98f), () => onHaptics?.Invoke());
             settingsHaptics = MakeText("Settings haptics label", hapticsButton.transform, new Rect(0, 0, 640, 105), "震动：关", 28, Color.white, TextAnchor.MiddleCenter, true);
-            MakeText("Settings controls label", settingsModal, new Rect(220, 1260, 640, 85), "控制：全屏拖动 · 双指加速", 28, Color.white, TextAnchor.MiddleCenter, true);
+            settingsControls = MakeText("Settings controls label", settingsModal, new Rect(220, 1260, 640, 85), "控制：全屏拖动 · 双指加速", 28, Color.white, TextAnchor.MiddleCenter, true);
+            protectedFirstReplay = MakeButton("Settings protected first replay", settingsModal, new Rect(220, 1255, 640, 90), new Color(.12f, .35f, .40f, .98f), () => onProtectedFirstReplay?.Invoke());
+            protectedFirstReplayText = MakeText("Settings protected first replay label", protectedFirstReplay.transform, new Rect(0, 0, 640, 90), "下局体验首局 · 不增加经验", 26, Color.white, TextAnchor.MiddleCenter, true);
+            protectedFirstReplay.gameObject.SetActive(false);
             var tutorial = MakeButton("Settings tutorial", settingsModal, new Rect(220, 1030, 640, 100), new Color(.12f, .35f, .40f, .98f), () => onTutorial?.Invoke());
             settingsTutorial = MakeText("Settings tutorial label", tutorial.transform, new Rect(0, 0, 640, 100), "新手提示：开", 28, Color.white, TextAnchor.MiddleCenter, true);
             var effects = MakeButton("Settings effects", settingsModal, new Rect(220, 910, 640, 105), new Color(.12f, .35f, .40f, .98f), () => onEffects?.Invoke());
