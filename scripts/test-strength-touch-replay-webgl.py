@@ -4,6 +4,8 @@
 Temporary instrumentation records actual simulation inputs in a disposable build.
 By default an upward first drag and a fixed seed exercise recovery. Set
 SNAKE_STRENGTH_OPENING_LEFT=1 to check the capped leftward opening.
+Set SNAKE_STRENGTH_CAPTURE_TIMER=1 and SNAKE_STRENGTH_CAPTURE_DIR to
+inspect an actual five-second timer and count any countdown sound events.
 This does not replace device, Douyin or multitouch hardware validation.
 """
 from functools import partial
@@ -97,6 +99,19 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private int strengthDiagnosticSeed;\n' + before
     code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_STRENGTH_CAPTURE_TIMER') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool strengthDiagnosticTimer;\n' + before)
+        before = '            bool urgent = RoundTimerPresentation.IsUrgent(state);'
+        after = '''            if (!strengthDiagnosticTimer && state != null && state.phase == "running" && state.remaining <= 5f && state.remaining > 4f && Event.current.type == EventType.Repaint)
+            { strengthDiagnosticTimer = true; Debug.Log("SNAKE_TOUCH_REAL_TIMER " + state.tick + " " + state.remaining); }
+''' + before
+        code = inject_once(code, before, after)
+        feedback_path = project / 'Assets/Snake/ArenaFeedback.cs'
+        feedback = feedback_path.read_text()
+        before = '            if (output == null || clip == null) return;'
+        after = before + '\n            if (clip == countdown) Debug.Log("SNAKE_TOUCH_COUNTDOWN " + cursor.LastTick);'
+        feedback_path.write_text(inject_once(feedback, before, after))
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool strengthDiagnosticOpeningLogged;\n' + before
     code = inject_once(code, before, after)

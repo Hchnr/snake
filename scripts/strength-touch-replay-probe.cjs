@@ -208,7 +208,18 @@ async function main() {
   } else {
     console.log('SKIP recovery assertion: this run verifies steering and replay only');
   }
+  if (process.env.SNAKE_STRENGTH_CAPTURE_TIMER === '1') {
+    const timer = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_REAL_TIMER ')) || events.find(e => e.includes('SNAKE_STRENGTH_E2E ')), 'real timer or match end', matchTimeoutSeconds * 1000);
+    if (!timer.includes('SNAKE_TOUCH_REAL_TIMER ')) throw Error('Match ended before the real five-second timer');
+    await capture('real-five-second-timer');
+    console.log('PASS actual timer display: ' + timer);
+  }
   await waitFor(() => hasSince(0, 'SNAKE_STRENGTH_E2E '), 'complete actual-touch match and local replay', matchTimeoutSeconds * 1000);
+  if (process.env.SNAKE_STRENGTH_CAPTURE_TIMER === '1') {
+    const sounds = events.filter(e => e.includes('SNAKE_TOUCH_COUNTDOWN '));
+    if (!sounds.length || sounds.length > 3) throw Error('Unexpected countdown cue count: ' + sounds.length);
+    console.log('PASS actual countdown cue count: ' + sounds.length);
+  }
   await delay(1000); await capture('result');
   const line = events.find(e => e.includes('SNAKE_STRENGTH_E2E '));
   const match = line.match(/SNAKE_STRENGTH_E2E (?:MATCH|FAIL) -?\d+ [01] \d+ s1-[0-9a-f]{16} [A-Za-z0-9+/=]+/);
