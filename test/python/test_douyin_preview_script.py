@@ -81,7 +81,7 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
     def tearDown(self):
         self.temp.cleanup()
 
-    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False):
+    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False):
         capture = self.root / 'capture.json'
         output = self.root / ('internal' if include_reference else 'normal')
         command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
@@ -94,6 +94,8 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
             command.append('--strength-pve-preview')
         if guard:
             command.append('--bite-guard-preview')
+        if guard_comparison:
+            command.append('--guard-comparison-preview')
         if no_graphics:
             command.append('--no-graphics')
         if graphics:
@@ -114,6 +116,7 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertFalse(result['config']['allowDevLogin'])
         self.assertFalse(result['config']['experimentalFixedPve'])
         self.assertFalse(result['config']['experimentalBiteGuard'])
+        self.assertFalse(result['config']['experimentalGuardComparison'])
         self.assertFalse(result['config']['allowReferenceSkinPreview'])
         self.assertFalse(result['referencePresent'])
         self.assertEqual(result['referenceOptIn'], '0')
@@ -132,6 +135,16 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         result = self.build(strength=True)
         self.assertTrue(result['config']['experimentalStrengthPve'])
         self.assertFalse(result['config']['experimentalBiteGuard'])
+
+    def test_guard_comparison_is_explicit_and_exclusive(self):
+        config = self.build(guard_comparison=True)['config']
+        self.assertTrue(config['experimentalGuardComparison'])
+        self.assertFalse(config['experimentalBiteGuard'])
+        self.assertFalse(config['allowDevLogin'])
+        self.assertEqual(config['apiUrl'], '')
+        command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'), '--appid', 'test-appid',
+                   '--output', str(self.root / 'conflict'), '--guard-comparison-preview', '--strength-pve-preview']
+        self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
 
     def test_guard_preview_requires_explicit_offline_strength_mode(self):
         result = self.build(strength=True, guard=True)

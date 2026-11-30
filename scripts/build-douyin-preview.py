@@ -33,6 +33,7 @@ parser.add_argument('--include-reference-skins', action='store_true', help='incl
 parser.add_argument('--fixed-pve-preview', action='store_true', help='enable experimental integer PvE in this offline preview')
 parser.add_argument('--strength-pve-preview', action='store_true', help='enable experimental strength body-eating in this offline preview')
 parser.add_argument('--bite-guard-preview', action='store_true', help='enable offline v17 bite guard experiment; requires --strength-pve-preview')
+parser.add_argument('--guard-comparison-preview', action='store_true', help='offer isolated v16/v17 comparison with a shared initial seed')
 graphics = parser.add_mutually_exclusive_group()
 graphics.add_argument('--no-graphics', dest='no_graphics', action='store_true', help='run Unity without graphics (default)')
 graphics.add_argument('--graphics', dest='no_graphics', action='store_false', help='allow graphics if the installed TTSDK needs them')
@@ -40,6 +41,8 @@ parser.set_defaults(no_graphics=True)
 args = parser.parse_args()
 if args.bite_guard_preview and not args.strength_pve_preview:
     parser.error('--bite-guard-preview requires --strength-pve-preview')
+if args.guard_comparison_preview and (args.fixed_pve_preview or args.strength_pve_preview or args.bite_guard_preview):
+    parser.error('--guard-comparison-preview cannot be combined with other gameplay preview flags')
 if not args.appid or args.appid != args.appid.strip():
     parser.error('--appid must be non-empty and have no surrounding whitespace')
 editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/6000.0.85f2/Unity.app/Contents/MacOS/Unity'))
@@ -74,6 +77,7 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
     config = dict(serverUrl='', apiUrl='', rewardedAdUnitId='', allowDevLogin=False, allowReferenceSkinPreview=args.include_reference_skins,
                   experimentalFixedPve=args.fixed_pve_preview or args.strength_pve_preview, experimentalStrengthPve=args.strength_pve_preview,
                   experimentalBiteGuard=args.bite_guard_preview,
+                  experimentalGuardComparison=args.guard_comparison_preview,
                   experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalLocalStrengthPveServer=False, experimentalLocalStrengthPveV16=False, experimentalLocalStrengthPveV17=False, experimentalComparison=False)
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     shutil.copy2(root / 'scripts/DouyinPreviewBuild.cs', project / 'Assets/Snake/Editor/DouyinPreviewBuild.cs')

@@ -30,6 +30,7 @@ Set SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT for a controlled two-attacker hit.
 Set SNAKE_TOUCH_MUSIC_DUCK=1 alongside it to inspect real damage ducking.
 Set SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT to inspect offline account messaging.
 Set SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT to inspect offline practice and ranking.
+Set SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT to exercise both comparison choices.
 Set SNAKE_TOUCH_STYLE_AUDIT=1 to check label style reuse during IMGUI drawing.
 """
 from functools import partial
@@ -82,6 +83,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         config['experimentalBiteGuard'] = True
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
+    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+        config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalGuardComparison=True)
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
         api_path = project / 'Assets/Snake/GameApiClient.cs'
@@ -138,6 +141,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         front = inject_once(front, before, after)
         before = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); return; }'
         after = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); Debug.Log("SNAKE_TOUCH_OFFLINE_DAILY practice=" + (daily != null && activeRun == null) + " | " + resultNote); return; }'
+        front_path.write_text(inject_once(front, before, after))
+    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '            guardComparisonVariant = variant;\n            BeginDefaultStrengthPractice();'
+        after = before + '\n            Debug.Log("SNAKE_TOUCH_GUARD_CHOICE " + variant + " " + guardComparisonSeed + " " + firstRun + " " + fixedPve.RulesVersion + " " + fixedPve.Fighters[0].motion.X + " " + fixedPve.Fruit[0].position.x);'
         front_path.write_text(inject_once(front, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
@@ -316,7 +325,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
     if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
         shield_override += '''            var diagnosticHeadFighters = (PveFixedFighter[])fixedPve.Fighters;
             diagnosticHeadFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
@@ -376,6 +385,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 40) { fixedPve.Fighters[0].motion.Grow(32); Debug.Log("SNAKE_TOUCH_GROWN"); }
                 if (fixedPve.Tick == 1 || fixedPve.Tick == 100) Debug.Log("SNAKE_TOUCH_GROWTH_ZOOM " + fixedPve.Tick + " " + Camera.main.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
                 runInputs.Add(heading);''')
+    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 1)
+                {
+                    fixedPve.Fighters[0].alive = false;
+                    typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
+                }
+                runInputs.Add(heading);''')
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
@@ -384,6 +400,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
         after = '                        Debug.Log("SNAKE_TOUCH_HEAD_LOSS " + outcome + " | " + details.Replace("\\n", " | "));\n' + before
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '                        Debug.Log("SNAKE_TOUCH_GUARD_RESULT " + title + " | " + details.Replace("\\n", " | "));\n' + before
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'

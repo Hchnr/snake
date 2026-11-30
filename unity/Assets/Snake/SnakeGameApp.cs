@@ -263,9 +263,11 @@ namespace SnakeClub
             bool localStrengthV16Run = localStrengthRun && (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || localStrengthV17Run);
             firstRun = run == null ? ((defaultStrength || api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview) ? !strengthPracticeTutorialComplete : !practiceProfile.tutorialComplete) :
                 localStrengthRun ? run.localStrengthStartConfig.firstRun : strengthRun ? run.strengthStartConfig.firstRun : run.startConfig.firstRun;
+            bool guardComparison = run == null && defaultStrength && api.Config.GuardComparisonPreview && guardComparisonVariant >= 0;
+            if (guardComparison) firstRun = guardComparisonFirstRun;
             var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;
             bool localStrength = localStrengthRun || (run == null && (defaultStrength || api.Config.StrengthRulesPreview));
-            fixedPve = new PveFixedWorld(run != null ? run.seed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,
+            fixedPve = new PveFixedWorld(run != null ? run.seed : guardComparison ? guardComparisonSeed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,
                 strengthRun || localStrength, strengthRun ? run.strengthStartConfig : null,
                 localAdvantage: localStrength, localOpeningFood: localStrength, localOpeningEncounter: localStrength,
                 localRecoverySupply: localStrength, localSafeRecovery: localStrength, localAlignedStart: localStrength,
@@ -273,7 +275,7 @@ namespace SnakeClub
                 localSqueezeEscape: localStrength, localMultiBite: localStrength, localHeadTieAfterBite: localStrength, localOpeningBoost: localStrength,
                 localFreeBoost: localStrength && (!localStrengthRun || localStrengthV16Run), localOpeningDefense: localStrength && (!localStrengthRun || localStrengthV16Run),
                 localOpeningFruit: localStrength && (!localStrengthRun || localStrengthV16Run),
-                localBiteGuard: localStrengthV17Run || (run == null && (api.Config.BiteGuardPreview || api.Config.LocalStrengthPveV17ServerPreview)));
+                localBiteGuard: localStrengthV17Run || (run == null && (api.Config.BiteGuardPreview || api.Config.LocalStrengthPveV17ServerPreview || (guardComparison && guardComparisonVariant == 1))));
             state = fixedPve.RenderState();
             strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);
             matchHighlights.Reset(); matchHighlights.Observe(state, playerId);
@@ -365,7 +367,8 @@ namespace SnakeClub
             fixedPve = null;
             defaultStrengthPractice = false;
             activeRun = null;
-            frontPage = api.Config.ComparisonPreview && comparisonVariant >= 0 ? "comparison" : "home";
+            frontPage = api.Config.GuardComparisonPreview && guardComparisonVariant >= 0 ? "guard-comparison" : api.Config.ComparisonPreview && comparisonVariant >= 0 ? "comparison" : "home";
+            guardComparisonVariant = -1;
             comparisonVariant = -1;
             arenaRenderer.SelectedSkin = EffectiveSkin;
             Demo();
@@ -404,7 +407,7 @@ namespace SnakeClub
                     if (resultVisible)
                     {
                         SnakeState own = state.snakes.Find(s => s.id == playerId);
-                        string title = comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照 " + (char)('A' + comparisonVariant) + " · 结束" : daily != null ? "挑战结束" : fixedPve != null && fixedPve.StrengthPreview ? (StrengthMatchOutcome.IsSharedFirst(state, playerId) ? "并列第一" : resultWon ? "吞食胜利" : "吞食结束") : state.winner == playerId ? "围猎胜利" : "围猎结束";
+                        string title = guardComparisonVariant >= 0 && api.Config.GuardComparisonPreview ? "方案 " + (char)('A' + guardComparisonVariant) + " · 结束" : comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照 " + (char)('A' + comparisonVariant) + " · 结束" : daily != null ? "挑战结束" : fixedPve != null && fixedPve.StrengthPreview ? (StrengthMatchOutcome.IsSharedFirst(state, playerId) ? "并列第一" : resultWon ? "吞食胜利" : "吞食结束") : state.winner == playerId ? "围猎胜利" : "围猎结束";
                         string stats = comparisonVariant >= 0 && api.Config.ComparisonPreview ?
                             "最长 " + daily.PeakLength + "   ·   淘汰 " + (own != null ? own.kills : 0) :
                             daily != null ? "挑战得分 " + daily.Score + "   ·   淘汰 " + (own != null ? own.kills : 0) + "\n最长 " + daily.PeakLength :

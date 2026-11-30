@@ -46,6 +46,20 @@ pathlib.Path(os.environ['SNAKE_BUILD_STAMP']).write_text('ok')
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_guard_comparison_requires_offline_and_exclusive_flags(self):
+        base = [sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl', '--output', str(self.root / 'out'), '--guard-comparison-preview']
+        self.assertNotEqual(subprocess.run(base, capture_output=True).returncode, 0)
+        self.assertNotEqual(subprocess.run(base + ['--offline-practice', '--fixed-pve-preview'], capture_output=True).returncode, 0)
+        capture = self.root / 'guard-comparison.json'
+        env = {**os.environ, 'UNITY_EDITOR': str(self.editor), 'SNAKE_TEST_CAPTURE': str(capture)}
+        result = subprocess.run(base + ['--offline-practice', '--no-graphics'], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = json.loads(capture.read_text())['config']
+        self.assertTrue(config['experimentalGuardComparison'])
+        self.assertEqual(config['apiUrl'], '')
+        self.assertFalse(config['allowDevLogin'])
+        self.assertFalse(config['experimentalBiteGuard'])
+
     def test_fixed_preview_requires_offline_practice(self):
         result = subprocess.run([sys.executable, str(self.root / 'scripts/build-unity-isolated.py'), 'webgl',
                                  '--output', str(self.root / 'out'), '--fixed-pve-preview'], capture_output=True, text=True)

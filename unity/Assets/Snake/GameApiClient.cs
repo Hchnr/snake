@@ -30,6 +30,7 @@ namespace SnakeClub
         public bool experimentalLocalStrengthPveV16;
         public bool experimentalLocalStrengthPveV17;
         public bool experimentalComparison;
+        public bool experimentalGuardComparison;
         // Platform credentials and session tokens must only go to an explicit
         // HTTPS origin; query/fragment and embedded credentials are ambiguous
         // when the API path is appended.
@@ -107,6 +108,10 @@ namespace SnakeClub
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthPvePreview => experimentalStrengthPve && FixedPvePreview && !experimentalFixedPveServer && !experimentalComparison;
         public bool BiteGuardPreview => experimentalBiteGuard && StrengthPvePreview;
+        public bool GuardComparisonPreview => experimentalGuardComparison && !experimentalComparison && !experimentalFixedPve &&
+            !experimentalStrengthPve && !experimentalBiteGuard && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
+            !experimentalLocalStrengthPveServer && !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 &&
+            !allowDevLogin && string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthRulesPreview => StrengthPvePreview || StrengthPveServerPreview || LocalStrengthPveServerPreview;
     }
 

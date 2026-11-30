@@ -92,6 +92,7 @@ namespace SnakeClub.Tests.Editor
                 TestOfflineCosmeticTrial();
                 TestConnectedStrengthCosmeticTrial();
                 TestDefaultStrengthMain();
+                TestGuardComparisonFlow();
                 TestGameplayComparison();
                 TestPracticeTutorialAccess();
                 TestDepthPracticeIsolation();
@@ -2499,6 +2500,72 @@ namespace SnakeClub.Tests.Editor
             {
                 UnityEngine.Object.DestroyImmediate(root);
                 if (hadKey) PlayerPrefs.SetInt(key, original); else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
+        }
+
+        private static void TestGuardComparisonFlow()
+        {
+            const string tutorial = "snake.v033.strengthPracticeTutorial", best16 = "snake.v3.bestBites.v16", best17 = "snake.v3.bestBites.v17";
+            string[] keys = { tutorial, best16, best17 };
+            bool[] present = Array.ConvertAll(keys, PlayerPrefs.HasKey);
+            int[] saved = Array.ConvertAll(keys, key => PlayerPrefs.GetInt(key, 0));
+            var root = new GameObject("Guard comparison regression");
+            try
+            {
+                foreach (var key in keys) PlayerPrefs.DeleteKey(key);
+                var config = new GameConfiguration { experimentalGuardComparison = true };
+                Require(config.GuardComparisonPreview, "isolated comparison was not available");
+                config.apiUrl = "https://example.invalid"; Require(!config.GuardComparisonPreview, "comparison allowed account backend");
+                config.apiUrl = ""; config.allowDevLogin = true; Require(!config.GuardComparisonPreview, "comparison allowed development login");
+                config.allowDevLogin = false; config.experimentalLocalStrengthPveV17 = true;
+                Require(!config.GuardComparisonPreview, "comparison allowed a server experiment flag");
+                config.experimentalLocalStrengthPveV17 = false;
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>(); api.Configure(config);
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name, params object[] args) => type.GetMethod(name, flags).Invoke(app, args);
+                string InitialWorld(PveFixedWorld world)
+                {
+                    var result = new System.Text.StringBuilder();
+                    foreach (var actor in world.Fighters)
+                    {
+                        result.Append(actor.id).Append(':').Append(actor.motion.Angle).Append(':').Append(actor.shieldTicks).Append(';');
+                        foreach (var part in actor.motion.Segments) result.Append(part.x).Append(',').Append(part.y).Append(';');
+                    }
+                    foreach (var item in world.Fruit) result.Append(item.position.x).Append(',').Append(item.position.y).Append(',').Append(item.color).Append(';');
+                    return result.ToString();
+                }
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
+                Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
+                Call("LoadPreferences"); Call("StartMain");
+                Require((string)Field("frontPage").GetValue(app) == "guard-comparison", "comparison chooser did not open");
+                Call("BeginGuardComparison", 0);
+                var a = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(a.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules && !a.LocalBiteGuard && (bool)Field("firstRun").GetValue(app), "A did not start v16 first practice");
+                string initialWorld = InitialWorld(a);
+                int x = a.Fighters[0].motion.X, y = a.Fighters[0].motion.Y;
+                var fruit = a.Fruit[0].position;
+                a.Fighters[0].alive = false; a.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                Require(!PlayerPrefs.HasKey(tutorial) && !PlayerPrefs.HasKey(best16) && !PlayerPrefs.HasKey(best17) &&
+                    ((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励"), "comparison wrote progression or did not disclose its status");
+                Call("BackToMenu"); Require((string)Field("frontPage").GetValue(app) == "guard-comparison", "return did not reopen comparison");
+                Call("BeginGuardComparison", 1);
+                var b = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(b.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules && b.LocalBiteGuard && (bool)Field("firstRun").GetValue(app) &&
+                    b.Fighters[0].motion.X == x && b.Fighters[0].motion.Y == y && b.Fruit[0].position.x == fruit.x && b.Fruit[0].position.y == fruit.y && InitialWorld(b) == initialWorld,
+                    "B did not retain the same initial setup with v17 guard");
+                Call("RetryMatch"); var retry = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(retry != b && retry.LocalBiteGuard && retry.Fighters[0].motion.X == x && retry.Fruit[0].position.x == fruit.x,
+                    "retry did not retain the selected variant and initial setup");
+                retry.Fighters[0].alive = false; retry.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                Require(!PlayerPrefs.HasKey(tutorial) && !PlayerPrefs.HasKey(best16) && !PlayerPrefs.HasKey(best17), "B comparison wrote local progression");
+                Debug.Log("PASS Unity guard comparison isolates v16/v17 with a shared initial setup");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                for (int i = 0; i < keys.Length; i++) if (present[i]) PlayerPrefs.SetInt(keys[i], saved[i]); else PlayerPrefs.DeleteKey(keys[i]);
                 PlayerPrefs.Save();
             }
         }
