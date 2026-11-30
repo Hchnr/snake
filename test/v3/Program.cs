@@ -240,6 +240,7 @@ var cases = new (string name, Action run)[]
     ("growth view follows current length and bounded preferences", GrowthViewCases),
     ("multi-bite retains snapshot ordering, event totals and replay", StrengthMultiBiteRegression.Run),
     ("bite guard caps real damage and preserves offline replays", BiteGuardRegression.Run),
+    ("body bounds preserve precise and blocked contact boundaries", BodyBoundsRegression.Run),
     ("head tie handles simultaneous bites and safe separation", StrengthHeadTieRegression.Run),
     ("opening boost expires, reports correctly and replays by version", SnakeClub.Tests.OpeningBoostRegression.Run),
     ("limited free boost preserves movement, charges only actual use, and replays", SnakeClub.Tests.FreeBoostRegression.Run),
