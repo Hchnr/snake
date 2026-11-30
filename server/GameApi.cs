@@ -464,14 +464,20 @@ sealed class GameApi
         byte[] recording;
         try { recording = Convert.FromBase64String(request.inputs ?? ""); } catch (FormatException) { return Fail("回放格式无效"); }
         if (recording.Length == 0 || recording.Length > DailyMatch.MaxTicks * 2 || recording.Length % 2 != 0) return Fail("回放长度无效");
+        for (int i = 1; i < recording.Length; i += 2)
+            if (recording[i] > 1) return Fail("回放内容无效");
+        // Every input pair represents one fixed 50 ms step. Reject recordings
+        // that could not yet have elapsed before running the expensive replay.
+        // This remains a retryable timing failure, never a completed receipt.
+        if (now.ToUnixTimeMilliseconds() - run.startedAt + 2000 < recording.Length / 2L * 50L)
+            return Fail("挑战时长无效");
         var match = new DailyMatch(run.seed, run.rules);
         for (int i = 0; i < recording.Length; i += 2)
         {
-            if (match.Finished || recording[i + 1] > 1) return Fail("回放内容无效");
+            if (match.Finished) return Fail("回放内容无效");
             match.Step(recording[i], recording[i + 1] == 1);
         }
         if (!match.Finished || match.Score != request.score || match.Score < 0 || match.Score > DailyMatch.MaxScoreFor(run.rules)) return Fail("成绩与回放不一致");
-        if (now.ToUnixTimeMilliseconds() - run.startedAt + 2000 < match.State.tick * 50L) return Fail("挑战时长无效");
         run.completed = true; run.score = match.Score; run.finishedAt = now.ToUnixTimeMilliseconds(); run.coins = p.dailyRewardedMatches < 20 ? 35 : 0;
         if (run.coins > 0) p.dailyRewardedMatches++;
         p.coins += run.coins; RecordCompletion(p, run);

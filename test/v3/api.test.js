@@ -168,6 +168,17 @@ test('daily replay bounds Base64 before decoding while retaining formatted input
   }
 });
 
+test('daily replay rejects impossible elapsed time before simulation', async () => {
+  const player = await login('v3-replay-too-early');
+  const start = (await request('challenge/start?rules=daily-4', { token: player.session, body: {} })).data;
+  const body = { runId: start.runId, token: start.token, inputs: Buffer.alloc(2400).toString('base64'), score: 0, actions: 1 };
+  for (let i = 0; i < 2; i++) {
+    const result = await request('challenge/submit', { token: player.session, body });
+    assert.equal(result.status, 400);
+    assert.equal(result.data.error, '挑战时长无效');
+  }
+});
+
 test('authentication, skin inventory and talent points use server authority', async () => {
   assert.equal((await request('bootstrap')).status, 401);
   const bootstrap = await request('bootstrap', { token: alice.session });
@@ -395,9 +406,11 @@ test('daily replay rejects tampering, records real users once and ranks equal sc
   const badInput = await request('challenge/submit', { token: alice.session, body: { ...payload(challengeA), inputs: malformed.toString('base64') } });
   assert.equal(badInput.status, 400); assert.match(badInput.data.error, /回放/);
   const badScore = await request('challenge/submit', { token: alice.session, body: { ...payload(challengeA), score: recording.score + 1 } });
-  assert.equal(badScore.status, 400); assert.match(badScore.data.error, /成绩与回放/);
+  assert.equal(badScore.status, 400); assert.match(badScore.data.error, /成绩与回放|挑战时长无效/);
   const until = challengeA.serverTime + recording.ticks * 50 - 1700 - Date.now();
   if (until > 0) await sleep(until);
+  const matureBadScore = await request('challenge/submit', { token: alice.session, body: { ...payload(challengeA), score: recording.score + 1 } });
+  assert.equal(matureBadScore.status, 400); assert.match(matureBadScore.data.error, /成绩与回放/);
   const a = await request('challenge/submit', { token: alice.session, body: payload(challengeA) });
   assert.equal(a.status, 200); assert.equal(a.data.verified, true); assert.equal(a.data.score, recording.score);
   const duplicate = await request('challenge/submit', { token: alice.session, body: payload(challengeA) });
