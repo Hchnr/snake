@@ -25,6 +25,7 @@ namespace SnakeClub
         public bool experimentalStrengthPve;
         public bool experimentalBiteGuard;
         public bool experimentalOpportunitySpawn;
+        public bool experimentalMultiOpening;
         public bool experimentalLocalGrowth;
         public bool experimentalFixedPveServer;
         public bool experimentalStrengthPveServer;
@@ -109,11 +110,12 @@ namespace SnakeClub
         public bool FixedPvePreview => experimentalFixedPve && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer && !allowDevLogin &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthPvePreview => experimentalStrengthPve && FixedPvePreview && !experimentalFixedPveServer && !experimentalComparison;
-        public bool BiteGuardPreview => experimentalBiteGuard && StrengthPvePreview && !experimentalLocalGrowth;
-        public bool OpportunitySpawnPreview => experimentalOpportunitySpawn && StrengthPvePreview && !experimentalBiteGuard && !experimentalGuardComparison && !experimentalLocalGrowth;
-        public bool LocalGrowthPreview => experimentalLocalGrowth && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison;
+        public bool BiteGuardPreview => experimentalBiteGuard && StrengthPvePreview && !experimentalLocalGrowth && !experimentalMultiOpening;
+        public bool OpportunitySpawnPreview => experimentalOpportunitySpawn && StrengthPvePreview && !experimentalBiteGuard && !experimentalGuardComparison && !experimentalLocalGrowth && !experimentalMultiOpening;
+        public bool LocalGrowthPreview => experimentalLocalGrowth && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison && !experimentalMultiOpening;
+        public bool MultiOpeningPreview => experimentalMultiOpening && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison && !experimentalLocalGrowth;
         public bool GuardComparisonPreview => experimentalGuardComparison && !experimentalComparison && !experimentalFixedPve &&
-            !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalLocalGrowth && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
+            !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalLocalGrowth && !experimentalMultiOpening && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
             !experimentalLocalStrengthPveServer && !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 &&
             !allowDevLogin && string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthRulesPreview => StrengthPvePreview || StrengthPveServerPreview || LocalStrengthPveServerPreview;

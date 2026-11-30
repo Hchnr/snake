@@ -88,6 +88,7 @@ namespace SnakeClub.Tests.Editor
                 TestFixedPvePreviewFlow();
                 TestBiteGuardPreviewFlow();
                 TestOpportunitySpawnPreviewFlow();
+                TestMultiOpeningPreviewFlow();
                 TestLocalGrowthPreviewFlow();
                 TestStrengthPracticeFirstRun();
                 TestStrengthViewSimulationIsolation(false);
@@ -3445,6 +3446,45 @@ namespace SnakeClub.Tests.Editor
                 Call("StartMain");
                 Require(!(bool)Field("firstRun").GetValue(app), "candidate did not advance to ordinary round in session");
                 Debug.Log("PASS Unity isolated opening opportunity preview");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestMultiOpeningPreviewFlow()
+        {
+            var config = new GameConfiguration { experimentalFixedPve = true, experimentalStrengthPve = true,
+                experimentalMultiOpening = true, apiUrl = "", serverUrl = "", allowDevLogin = false };
+            Require(config.MultiOpeningPreview, "isolated multi-opening unavailable");
+            config.experimentalBiteGuard = true; Require(!config.MultiOpeningPreview && !config.BiteGuardPreview, "multi-opening combined with guard");
+            config.experimentalBiteGuard = false; config.experimentalOpportunitySpawn = true;
+            Require(!config.MultiOpeningPreview && !config.OpportunitySpawnPreview, "opening candidates combined");
+            config.experimentalOpportunitySpawn = false; config.experimentalLocalGrowth = true;
+            Require(!config.MultiOpeningPreview && !config.LocalGrowthPreview, "opening and growth candidates combined");
+            config.experimentalLocalGrowth = false; config.apiUrl = "https://example.invalid";
+            Require(!config.MultiOpeningPreview, "multi-opening allowed a server"); config.apiUrl = "";
+            var root = new GameObject("Offline multi-opening preview flow");
+            try
+            {
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>(); api.Configure(config);
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name) => type.GetMethod(name, flags).Invoke(app, null);
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
+                Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
+                string pending = PlayerPrefs.GetString("snake.v3.pending", "");
+                int tutorial = PlayerPrefs.GetInt("snake.v033.strengthPracticeTutorial", 0);
+                Call("StartMain"); var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(world != null && world.LocalMultiOpening && world.RulesVersion == PveFixedRecording.LocalStrengthMultiOpeningRules &&
+                    Field("activeRun").GetValue(app) == null && !(bool)Field("online").GetValue(app), "multi-opening not isolated");
+                world.Fighters[0].alive = false; world.Step(0, false); Field("controlActions").SetValue(app, 1);
+                Call("VerifyFixedPreview");
+                Require((bool)Field("opportunityPracticeCompleted").GetValue(app) &&
+                    PlayerPrefs.GetInt("snake.v033.strengthPracticeTutorial", 0) == tutorial &&
+                    PlayerPrefs.GetString("snake.v3.pending", "") == pending &&
+                    ((string)Field("resultNote").GetValue(app)).Contains("开局候选试玩"), "candidate altered progress or label");
+                Call("RetryMatch");
+                Require(((PveFixedWorld)Field("fixedPve").GetValue(app)).LocalMultiOpening && !(bool)Field("firstRun").GetValue(app),
+                    "candidate did not retain rule and advance within session");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

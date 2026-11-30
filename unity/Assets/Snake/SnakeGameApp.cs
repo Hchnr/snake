@@ -271,7 +271,7 @@ namespace SnakeClub
             bool localStrengthV16Run = localStrengthRun && (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || localStrengthV17Run);
             firstRun = run == null ? ((defaultStrength || api.Config.StrengthPvePreview || api.Config.LocalStrengthPveServerPreview) ? !strengthPracticeTutorialComplete : !practiceProfile.tutorialComplete) :
                 localStrengthRun ? run.localStrengthStartConfig.firstRun : strengthRun ? run.strengthStartConfig.firstRun : run.startConfig.firstRun;
-            if (run == null && api.Config.OpportunitySpawnPreview) firstRun = !strengthPracticeTutorialComplete && !opportunityPracticeCompleted;
+            if (run == null && (api.Config.OpportunitySpawnPreview || api.Config.MultiOpeningPreview)) firstRun = !strengthPracticeTutorialComplete && !opportunityPracticeCompleted;
             if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete; }
             bool guardComparison = run == null && defaultStrength && api.Config.GuardComparisonPreview && guardComparisonVariant >= 0;
             if (guardComparison) firstRun = guardComparisonFirstRun;
@@ -287,7 +287,8 @@ namespace SnakeClub
                 localOpeningFruit: localStrength && (!localStrengthRun || localStrengthV16Run),
                 localBiteGuard: localStrengthV17Run || (run == null && (api.Config.BiteGuardPreview || api.Config.LocalStrengthPveV17ServerPreview || (guardComparison && guardComparisonVariant == 1))),
                 localOpportunitySpawn: run == null && api.Config.OpportunitySpawnPreview,
-                localGrowthLevel: run == null && api.Config.LocalGrowthPreview ? StrengthLocalGrowth.Level(localGrowthXp) : 0);
+                localGrowthLevel: run == null && api.Config.LocalGrowthPreview ? StrengthLocalGrowth.Level(localGrowthXp) : 0,
+                localMultiOpening: run == null && api.Config.MultiOpeningPreview);
             state = fixedPve.RenderState();
             strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);
             matchHighlights.Reset(); matchHighlights.Observe(state, playerId);
@@ -298,7 +299,7 @@ namespace SnakeClub
             activeRun = run; activePlayerId = run != null && api.Profile != null ? api.Profile.playerId : "";
             activePracticeAccount = ""; lastRewardId = ""; resultRecorded = false; runInputs.Clear();
             verifiedDaily = false; verifiedShareToken = ""; shareNotice = "";
-            resultNote = fixedPve.LocalGrowthLevel > 0 ? "本机成长加攻防 · 不计账号奖励/排行" : fixedPve.LocalOpportunitySpawn ? "开局候选试玩 · 不计账号奖励或排行" : fixedPve.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
+            resultNote = fixedPve.LocalGrowthLevel > 0 ? "本机成长加攻防 · 不计账号奖励/排行" : fixedPve.LocalOpportunitySpawn || fixedPve.LocalMultiOpening ? "开局候选试玩 · 不计账号奖励或排行" : fixedPve.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
             arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;
         }
 
@@ -974,7 +975,7 @@ namespace SnakeClub
             Panel(GameTopBar, new Color(.035f, .065f, .12f, .90f * TopBarVisibility(state)));
             SnakeState me = state == null ? null : state.snakes.Find(s => s.id == playerId);
             bool growthReadWarning = fixedPve != null && fixedPve.LocalGrowthLevel > 0 && localGrowthReadFailed;
-            Label(new Rect(88, 70, 330, 58), online ? (mode == "pvp" ? "真人对战" : "混合对战") : fixedPve != null ? (fixedPve.LocalGrowthLevel > 0 ? LocalGrowthHudTitle(fixedPve.LocalGrowthLevel, growthReadWarning) : fixedPve.LocalOpportunitySpawn ? "开局候选试玩" : fixedPve.StrengthPreview ? "强弱吞食试玩" : "整数规则试玩") : comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照方案 " + (char)('A' + comparisonVariant) : depthMode ? "秘境深潜 " + depthRoom + "/3" : daily != null ? "每日挑战" : "单人挑战", 32, growthReadWarning ? new Color(1f, .76f, .40f) : Color.white, TextAnchor.MiddleLeft, true);
+            Label(new Rect(88, 70, 330, 58), online ? (mode == "pvp" ? "真人对战" : "混合对战") : fixedPve != null ? (fixedPve.LocalGrowthLevel > 0 ? LocalGrowthHudTitle(fixedPve.LocalGrowthLevel, growthReadWarning) : fixedPve.LocalOpportunitySpawn || fixedPve.LocalMultiOpening ? "开局候选试玩" : fixedPve.StrengthPreview ? "强弱吞食试玩" : "整数规则试玩") : comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照方案 " + (char)('A' + comparisonVariant) : depthMode ? "秘境深潜 " + depthRoom + "/3" : daily != null ? "每日挑战" : "单人挑战", 32, growthReadWarning ? new Color(1f, .76f, .40f) : Color.white, TextAnchor.MiddleLeft, true);
             if (online && !string.IsNullOrEmpty(room)) Label(new Rect(88, 135, 410, 52), "房间  " + room, 28, new Color(.42f, .94f, .80f), TextAnchor.MiddleLeft);
             else if (fixedPve != null && fixedPve.LocalOpeningBoost && state != null && (state.phase == "ended" || (me != null && !me.alive)))
                 Label(new Rect(88, 135, 580, 52), state.phase == "ended" ? "本局已结束" : "已淘汰 · 观战中", 24, new Color(.60f, .72f, .79f), TextAnchor.MiddleLeft);

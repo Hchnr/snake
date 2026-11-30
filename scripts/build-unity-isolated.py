@@ -23,6 +23,7 @@ parser.add_argument('--strength-pve-preview', action='store_true', help='enable 
 parser.add_argument('--bite-guard-preview', action='store_true', help='enable offline v17 bite guard experiment; requires --strength-pve-preview')
 parser.add_argument('--local-growth-preview', action='store_true', help='enable isolated device-only growth candidate; requires --strength-pve-preview')
 parser.add_argument('--opportunity-spawn-preview', action='store_true', help='enable isolated ordinary-round opening spawn candidate; requires --strength-pve-preview')
+parser.add_argument('--multi-opening-preview', action='store_true', help='enable isolated multidirectional opening candidate; requires --strength-pve-preview')
 parser.add_argument('--guard-comparison-preview', action='store_true', help='offer isolated v16/v17 guard comparison')
 parser.add_argument('--fixed-pve-local-api', help='enable local fixed PvE verification against http://127.0.0.1:PORT')
 parser.add_argument('--local-strength-pve-api', help='enable local strength verification against http://127.0.0.1:PORT (v13 by default)')
@@ -34,6 +35,8 @@ if args.candidate_battle_music and not args.offline_practice:
     parser.error('--candidate-battle-music requires --offline-practice')
 if args.guard_comparison_preview and (not args.offline_practice or args.comparison_preview or args.fixed_pve_preview or args.strength_pve_preview or args.bite_guard_preview or args.fixed_pve_local_api or args.local_strength_pve_api):
     parser.error('--guard-comparison-preview requires offline practice and cannot be combined with another preview or verifier')
+if args.multi_opening_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview or args.local_growth_preview or args.guard_comparison_preview):
+    parser.error('--multi-opening-preview requires --strength-pve-preview and cannot combine with other candidates')
 if args.bite_guard_preview and not args.strength_pve_preview:
     parser.error('--bite-guard-preview requires --strength-pve-preview')
 if args.local_growth_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview):
@@ -92,6 +95,7 @@ with tempfile.TemporaryDirectory(prefix='snake-unity-build-') as directory:
         config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False, experimentalFixedPve=args.fixed_pve_preview, experimentalStrengthPve=args.strength_pve_preview)
         config['experimentalBiteGuard'] = args.bite_guard_preview
         config['experimentalOpportunitySpawn'] = args.opportunity_spawn_preview
+        config['experimentalMultiOpening'] = args.multi_opening_preview
         config['experimentalLocalGrowth'] = args.local_growth_preview
         config['experimentalComparison'] = args.comparison_preview
         config['experimentalGuardComparison'] = args.guard_comparison_preview
