@@ -11,6 +11,8 @@ Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 capture an actual same-step multi-fruit effect without freezing the match.
 Set SNAKE_STRENGTH_CAPTURE_FIRST_BITE=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 capture an actual first-bite guide without freezing or repositioning snakes.
+Set SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY=1 to require that real damage
+and recovery guidance are shown together at least once in the match.
 This does not replace device, Douyin or multitouch hardware validation.
 """
 from functools import partial
@@ -42,6 +44,8 @@ if opening_left not in ('0', '1'):
 require_recovery = os.environ.get('SNAKE_STRENGTH_REQUIRE_RECOVERY', '1')
 if require_recovery not in ('0', '1'):
     sys.exit('SNAKE_STRENGTH_REQUIRE_RECOVERY must be 0 or 1.')
+if os.environ.get('SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY') == '1' and require_recovery != '1':
+    sys.exit('Damage-with-recovery validation requires recovery validation.')
 require_protection_cue = os.environ.get('SNAKE_STRENGTH_REQUIRE_PROTECTION_CUE', '1')
 if require_protection_cue not in ('0', '1'):
     sys.exit('SNAKE_STRENGTH_REQUIRE_PROTECTION_CUE must be 0 or 1.')
@@ -273,7 +277,8 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 strengthDiagnosticRecovery = visibleRecovery;
                 int marked = 0;
                 for (int i = 0; i < fixedPve.Fruit.Count; i++) if (fixedPve.IsRecoveryFruit(i)) marked++;
-                Debug.Log("SNAKE_TOUCH_RECOVERY " + state.tick + " marked=" + marked + " " + visibleRecovery);
+                Debug.Log("SNAKE_TOUCH_RECOVERY " + state.tick + " marked=" + marked + " " + visibleRecovery +
+                    " contact=" + (showContactNotice ? strengthNotice : ""));
             }
 ''' + before
     code = inject_once(code, before, after)
@@ -365,6 +370,11 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 print(recovery_pass, flush=True)
             else:
                 print('FAIL: recovery supply and guidance were not observed in this match.', flush=True)
+        if os.environ.get('SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY') == '1':
+            simultaneous = next((line for line in result.stdout.splitlines() if line.startswith('PASS concurrent damage and recovery:')), '')
+            if not simultaneous:
+                sys.exit('Missing evidence of concurrent damage and recovery guidance.')
+            print(simultaneous, flush=True)
         if require_protection_cue == '1':
             if 'PASS actual protection expiry notice' not in result.stdout:
                 sys.exit('Missing evidence of the protection expiry notice.')

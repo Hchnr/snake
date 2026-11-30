@@ -219,6 +219,11 @@ async function main() {
     console.log('PASS actual timer display: ' + timer);
   }
   await waitFor(() => hasSince(0, 'SNAKE_STRENGTH_E2E '), 'complete actual-touch match and local replay', matchTimeoutSeconds * 1000);
+  if (process.env.SNAKE_STRENGTH_REQUIRE_DAMAGE_WITH_RECOVERY === '1') {
+    const simultaneous = events.find(e => /SNAKE_TOUCH_RECOVERY \d+ marked=[1234] .*回追补给.*contact=身体被吃掉 \d+ 节/.test(e));
+    if (!simultaneous) throw Error('No concurrent actual body damage and recovery guidance observed');
+    console.log('PASS concurrent damage and recovery: ' + simultaneous);
+  }
   if (process.env.SNAKE_STRENGTH_CAPTURE_FIRST_BITE === '1') {
     const firstBite = events.find(e => /SNAKE_TOUCH_REAL_FIRST_BITE \d+ \S+/.test(e));
     if (!firstBite || !firstBiteCapture) throw Error('No actual first-bite guide observed');
