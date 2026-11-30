@@ -1008,6 +1008,10 @@ namespace SnakeClub
                     Label(new Rect(285, 292, 470, 82), eventMessage, 23, new Color(1f, .87f, .55f), TextAnchor.MiddleCenter, true);
                 }
             }
+            // The arena and character effects can be bright directly behind a
+            // headline, especially while the compact guard layout is active.
+            if (showKillNotice || showLevelNotice)
+                Panel(headlineArea, new Color(.035f, .09f, .13f, .90f));
             if (showKillNotice)
             {
                 float flash = reducedEffects ? 1f : 1f + .10f * Mathf.Sin(state.tick * .7f);
