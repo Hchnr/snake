@@ -22,6 +22,8 @@ the AI's chosen heading differs by 45 degrees or more.
 17: run the actual opt-in multidirectional opening implementation.
 18: diagnostic-only: first-run forward opponent begins perpendicular.
 19: diagnostic-only: all four first-run opponents begin perpendicular.
+20: diagnostic-only: first-run player can bite while personally protected.
+21: as 20, also in ordinary rounds. Defenders remain protected normally.
 Use --current to compare the same candidates against default v16 rather than
 the original v13 baseline. Samples are fixed automated inputs, not estimates
 of player/device outcomes.
@@ -50,18 +52,30 @@ if not 1 <= args.seed_start <= 2147483647 - args.seeds: parser.error('seed-start
 try:
     variants = [int(v) for v in args.variants.split(',')]
 except ValueError:
-    parser.error('variants must be a comma-separated list of numbers 0..19')
-if not variants or any(v < 0 or v > 19 for v in variants): parser.error('variants must be 0..19')
-if any(v in (13, 14, 15, 16, 17, 18, 19) for v in variants) and not args.current: parser.error('variants 13 to 19 require --current')
+    parser.error('variants must be a comma-separated list of numbers 0..21')
+if not variants or any(v < 0 or v > 21 for v in variants): parser.error('variants must be 0..21')
+if any(v in (13, 14, 15, 16, 17, 18, 19, 20, 21) for v in variants) and not args.current: parser.error('variants 13 to 21 require --current')
 source = args.root.resolve() / 'unity/Assets/Snake/Core'
 if not (source / 'PveFixedWorld.cs').is_file(): parser.error('missing core sources')
 program = r'''using SnakeClub.Core;
 int n = int.Parse(args[0]); bool current = args[2] == "1"; int seedStart = int.Parse(args[3]); bool directions = args[4] == "1";
+// Isolated contact fixture verifies that only the player may bypass their own
+// shield, the defender shield still blocks, and ordinary matching is unchanged.
+foreach(bool allow in new[]{false,true}) foreach(bool targetProtected in new[]{false,true}) foreach(bool player in new[]{false,true}) foreach(bool squeezed in new[]{false,true})
+{
+    PveFixedWorld.EvalAllowShieldBite=allow;
+    var a=new PveFixedFighter(player ? "you" : "bot-a",new PveFixedMotion(-11700,0,0,16)) { shieldTicks=1, squeezeEscapeTicks=squeezed?1:0 };
+    var d=new PveFixedFighter("target",new PveFixedMotion(0,0,0,16)) { shieldTicks=targetProtected?1:0 };
+    StrengthInputs power=new(){basePower=100,speed=1000,baseSpeed=1000,randomFactor=1000,operationFactor=1000};
+    var bites=new StrengthBodyCombat().Resolve(0,new[]{a,d},new[]{power,power});
+    if((bites.Count==1)!=(allow && player && !targetProtected && !squeezed)) throw new InvalidOperationException("protected bite fixture failed");
+}
+Console.WriteLine("PASS protected bite fixture: attacker identity, defender and squeeze protection");
 foreach (int variant in args[1].Split(',').Select(int.Parse))
 foreach (bool first in new[]{false,true})
 for (int policy=directions?4:0; policy<(directions?8:4); policy++)
 {
-    PveFixedWorld.EvalEncounterVariant=variant; PveFixedWorld.EvalAvoidChanges=0; PveFixedWorld.EvalHoldSteps=0;
+    PveFixedWorld.EvalEncounterVariant=variant; PveFixedWorld.EvalAllowShieldBite=variant==21 || (variant==20 && first); PveFixedWorld.EvalAvoidChanges=0; PveFixedWorld.EvalHoldSteps=0;
     PveFixedWorld.EvalLargeOverrides=0; PveFixedWorld.EvalBoostOverrides=0; PveFixedWorld.EvalHoldNearBody=0; PveFixedWorld.EvalHoldNearEdge=0;
     PveFixedWorld.EvalMultiPlaced=0; PveFixedWorld.EvalMultiRejected=0;
     PveFixedWorld.EvalSafeRetries=0; PveFixedWorld.EvalSafeFailures=0;
@@ -69,6 +83,7 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
     int targetDead=0,targetGold=0,target3=0,target6=0,target10=0,target20=0;
     int near3=0,near6=0,near10=0,near20=0,noGold=0;
     int bite15=0, damage15=0, damageFirst=0, dead15=0, bite60=0, dead60=0, kills15=0,kills60=0;
+    int protectedBiteGames=0, protectedBiteSteps=0, protectedBiteSegments=0;
     int initialHeadBodyMatches=0, initialHeadHeadMatches=0, initialBodyOverlapMatches=0;
     long eaten15=0,lost15=0,eaten60=0,lost60=0;
     int shieldEnd=first?80:60;
@@ -101,7 +116,7 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
             }
         }
         if (headBody) initialHeadBodyMatches++; if (headHead) initialHeadHeadMatches++; if (bodyOverlap) initialBodyOverlapMatches++;
-        byte heading=policy>=4?(byte)((policy-4)*64):(byte)0; int firstB=-1,firstD=-1; bool got15=false, observed=false;
+        byte heading=policy>=4?(byte)((policy-4)*64):(byte)0; int firstB=-1,firstD=-1; bool got15=false, observed=false, protectedBite=false;
         while (!w.Finished && w.Tick<1200)
         {
             if (w.Tick%8==0 && (policy==1 || policy==2))
@@ -126,8 +141,9 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
                 if(nearest<double.MaxValue)
                     heading=(byte)(((int)Math.Round(Math.Atan2(ty-me.y,tx-me.x)*128/Math.PI)+256)&255);
             }
-            int prevKills=w.Fighters[0].kills;
+            int prevKills=w.Fighters[0].kills, prevEaten=w.PlayerSegmentsEaten;
             w.Step(heading,policy==3,true);
+            if(w.Fighters[0].ProtectionTicks>0 && w.PlayerSegmentsEaten>prevEaten) { protectedBite=true; protectedBiteSteps++; protectedBiteSegments+=w.PlayerSegmentsEaten-prevEaten; }
             if(w.Tick==shieldEnd)
             {
                 observed=true; expiryReached++;
@@ -177,6 +193,7 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
             if(!w.Fighters[0].alive)dead15++;
             eaten15+=w.PlayerSegmentsEaten;lost15+=w.PlayerSegmentsLostToBites;
         }
+        if(protectedBite) protectedBiteGames++;
         kills60+=w.Fighters[0].kills;if(firstB>0)bite60++;if(!w.Fighters[0].alive)dead60++;
         eaten60+=w.PlayerSegmentsEaten;lost60+=w.PlayerSegmentsLostToBites;
     }
@@ -184,7 +201,7 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
         $"finishedBeforeExpiry={finishedBeforeExpiry} expiryKill={expiryKill} expiryHeadLoss={expiryHeadLoss} expiryPlayerDead={expiryPlayerDead} targetDead={targetDead} " +
         $"targetGold={targetGold} targetGoldWithin3/6/10/20={target3}/{target6}/{target10}/{target20} " +
         $"anyGold3/6/10/20={near3}/{near6}/{near10}/{near20} noGold={noGold} " +
-        $"bite15={bite15} damage15={damage15} damageFirst={damageFirst} dead15={dead15} kills15={kills15} " +
+        $"protectedBiteGames={protectedBiteGames} protectedBiteSteps={protectedBiteSteps} protectedBiteSegments={protectedBiteSegments} bite15={bite15} damage15={damage15} damageFirst={damageFirst} dead15={dead15} kills15={kills15} " +
         $"eaten15={eaten15} lost15={lost15} bite60={bite60} dead60={dead60} kills60={kills60} eaten60={eaten60} lost60={lost60} holdSteps={PveFixedWorld.EvalHoldSteps} avoidChanges={PveFixedWorld.EvalAvoidChanges} largeOverrides={PveFixedWorld.EvalLargeOverrides} boostOverrides={PveFixedWorld.EvalBoostOverrides} holdNearBody={PveFixedWorld.EvalHoldNearBody} holdNearEdge={PveFixedWorld.EvalHoldNearEdge} multiPlaced={PveFixedWorld.EvalMultiPlaced} multiRejected={PveFixedWorld.EvalMultiRejected} safeRetries={PveFixedWorld.EvalSafeRetries} safeFailures={PveFixedWorld.EvalSafeFailures} initialHeadBodyMatches={initialHeadBodyMatches} initialHeadHeadMatches={initialHeadHeadMatches} initialBodyOverlapMatches={initialBodyOverlapMatches}");
 }
 '''
@@ -204,7 +221,7 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
     core=folder/'Core/PveFixedWorld.cs'
     code=core.read_text()
     code=once(code,'private readonly int[] botTimer = new int[8];',
-        'public static int EvalEncounterVariant, EvalAvoidChanges, EvalHoldSteps, EvalLargeOverrides, EvalBoostOverrides, EvalHoldNearBody, EvalHoldNearEdge, EvalMultiPlaced, EvalMultiRejected, EvalSafeRetries, EvalSafeFailures;\n        private byte evalEncounterHeading;\n        private readonly int[] botTimer = new int[8];')
+        'public static bool EvalAllowShieldBite;\n        public static int EvalEncounterVariant, EvalAvoidChanges, EvalHoldSteps, EvalLargeOverrides, EvalBoostOverrides, EvalHoldNearBody, EvalHoldNearEdge, EvalMultiPlaced, EvalMultiRejected, EvalSafeRetries, EvalSafeFailures;\n        private byte evalEncounterHeading;\n        private readonly int[] botTimer = new int[8];')
     # Diagnostic only: initial tangential heading on the first run. The
     # implementation's actual full-body placement checks and normal AI remain.
     code=once(code, '                int direction = axis == 128 ? 64 : axis;',
@@ -339,6 +356,11 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
                     i == 0 ? playerBonuses : new PveFixedBonuses(), freeBoost);'''
     code=once(code,before,after)
     core.write_text(code)
+    combat = folder/'Core/StrengthBodyCombat.cs'
+    combatCode = combat.read_text()
+    combatCode = once(combatCode, 'var attacker = fighters[i]; if (!attacker.alive || attacker.ProtectionTicks > 0) continue;',
+        'var attacker = fighters[i]; if (!attacker.alive || (attacker.ProtectionTicks > 0 && !(PveFixedWorld.EvalAllowShieldBite && attacker.id == "you" && attacker.shieldTicks > 0 && attacker.squeezeEscapeTicks == 0))) continue;')
+    combat.write_text(combatCode)
     (folder/'Program.cs').write_text(program)
     (folder/'Eval.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include="Program.cs"/><Compile Include="Core/*.cs"/></ItemGroup></Project>')
     print(f'core_sha256={fingerprint.hexdigest()} seeds={args.seed_start}..{args.seed_start + args.seeds - 1} variants={args.variants} baseline={16 if args.current else 13} directions={args.directions}', flush=True)
