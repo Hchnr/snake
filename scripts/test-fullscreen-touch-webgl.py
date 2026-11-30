@@ -11,6 +11,7 @@ Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
 Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
 temporary strength-practice skin trial; no account or network service is used.
 Set SNAKE_TOUCH_FRUIT_SCREENSHOT to capture a real pickup in a controlled scene.
+Set SNAKE_TOUCH_FRUIT_MULTIPLE=1 with that option to exercise a same-step burst.
 Set SNAKE_TOUCH_FIRST_BITE_SCREENSHOT to capture an eligible weak-body guide
 in a controlled scene with protection removed and other opponents disabled.
 Set SNAKE_TOUCH_NAMEPLATE_CHECK=1 and SNAKE_TOUCH_NAMEPLATE_SCREENSHOT to
@@ -327,6 +328,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             diagnosticFruit.Clear();
             diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X, fixedPve.Fighters[0].motion.Y), 0));
 '''
+        if os.environ.get('SNAKE_TOUCH_FRUIT_MULTIPLE') == '1':
+            shield_override += '''            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 700, fixedPve.Fighters[0].motion.Y + 500), 0));
+            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 700, fixedPve.Fighters[0].motion.Y - 500), 0));
+'''
     after = shield_override + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
@@ -435,7 +440,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '            float fruitAge = visualClock.Time - strengthFruitStarted;'
         after = before + '''
             if (!diagnosticFruitFrozen && strengthFruitStarted >= 0f && fruitAge >= .2f && fruitAge < .45f)
-            { diagnosticFruitFrozen = true; Debug.Log("SNAKE_TOUCH_FRUIT_REAL tick=" + seenStrengthFruitTick); }
+            { diagnosticFruitFrozen = true; Debug.Log("SNAKE_TOUCH_FRUIT_REAL tick=" + seenStrengthFruitTick + " additional=" + additionalFruitCount); }
 '''
         renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':

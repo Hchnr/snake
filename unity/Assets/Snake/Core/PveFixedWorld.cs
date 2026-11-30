@@ -215,6 +215,8 @@ namespace SnakeClub.Core
         public int LastPlayerPickupTick { get; private set; } = -1;
         public int LastPlayerFruitTick { get; private set; } = -1;
         public CapturePoint LastPlayerFruitPoint { get; private set; }
+        private readonly List<CapturePoint> lastPlayerFruitPoints = new List<CapturePoint>(3);
+        public IReadOnlyList<CapturePoint> LastPlayerFruitPoints => lastPlayerFruitPoints;
         public int LastPlayerLevelUpTick { get; private set; } = -1;
         public int LastPlayerLevelUp { get; private set; }
         private readonly int[] strengthBuffTicks = new int[8];
@@ -765,6 +767,8 @@ namespace SnakeClub.Core
             projection.strengthLevelUpTick = StrengthPreview ? LastPlayerLevelUpTick : -1;
             projection.strengthFruitTick = StrengthPreview ? LastPlayerFruitTick : -1;
             projection.strengthFruitPoint = ToPoint(LastPlayerFruitPoint);
+            projection.strengthFruitPoints.Clear();
+            if (StrengthPreview) foreach (var point in lastPlayerFruitPoints) projection.strengthFruitPoints.Add(ToPoint(point));
             projection.strengthLevelUp = LastPlayerLevelUp;
             projection.strengthAttackTick = StrengthPreview ? LastPlayerAttackTick : -1;
             projection.strengthDamageTick = StrengthPreview ? LastPlayerDamageTick : -1;
@@ -1176,7 +1180,13 @@ namespace SnakeClub.Core
                     int radius = 1250 * (10000 + (j == 0 ? playerBonuses.pickup : 0)) / 10000;
                     if (DistanceSquared(fighter.motion.X - fruit[i].position.x, fighter.motion.Y - fruit[i].position.y) > (long)radius * radius) continue;
                     if (LocalOpeningFruit) openingFruitMoved[i] = false;
-                    if (StrengthPreview && j == 0) { LastPlayerFruitTick = Tick; LastPlayerFruitPoint = fruit[i].position; }
+                    if (StrengthPreview && j == 0)
+                    {
+                        if (LastPlayerFruitTick != Tick) lastPlayerFruitPoints.Clear();
+                        LastPlayerFruitTick = Tick; LastPlayerFruitPoint = fruit[i].position;
+                        if (lastPlayerFruitPoints.Count == 3) lastPlayerFruitPoints.RemoveAt(0);
+                        lastPlayerFruitPoints.Add(LastPlayerFruitPoint);
+                    }
                     fighter.motion.Grow(1);
                     if (StrengthPreview) AwardStrengthExperience(fighter.id, 1);
                     if (IsRecoveryFruit(i))

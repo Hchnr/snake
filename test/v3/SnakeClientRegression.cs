@@ -2633,7 +2633,7 @@ namespace SnakeClub.Tests.Editor
                     actors[1] = new PveFixedFighter("bot-1", new PveFixedMotion(50000, 0, 0, 16));
                     for (int i = 2; i < actors.Length; i++) actors[i].alive = false;
                     var fruit = (System.Collections.Generic.List<PveFixedFruit>)world.Fruit; fruit.Clear();
-                    for (int i = 0; i < 5; i++) fruit.Add(new PveFixedFruit(new CapturePoint(300, 0), 0));
+                    for (int i = 0; i < 5; i++) fruit.Add(new PveFixedFruit(new CapturePoint(100 + i * 100, 0), 0));
                     return world;
                 }
                 var ring = (LineRenderer)typeof(ArenaRenderer).GetField("strengthLevelRing", flags).GetValue(renderer);
@@ -2645,17 +2645,26 @@ namespace SnakeClub.Tests.Editor
                     Mathf.Abs(ring.GetPosition(0).x - match.Fighters[0].motion.X / 1000f - 1.1f) < .01f,
                     "level effect did not follow a real upgrade at the player");
                 Require(match.LastPlayerFruitTick == 1 && fruitRing.enabled &&
-                    Mathf.Abs(fruitRing.GetPosition(0).x - .65f) < .01f && Mathf.Abs(fruitRing.GetPosition(0).z) < .01f,
+                    Mathf.Abs(fruitRing.GetPosition(0).x - .85f) < .01f && Mathf.Abs(fruitRing.GetPosition(0).z) < .01f,
                     "fruit feedback did not follow the actual consumed fruit position");
+                var fruitRings = (LineRenderer[])typeof(ArenaRenderer).GetField("additionalFruitRings", flags).GetValue(renderer);
+                Require(match.LastPlayerFruitPoints.Count == 3 && fruitRings[0] != null && fruitRings[1] != null &&
+                    fruitRings[0].enabled && fruitRings[1].enabled && Mathf.Abs(fruitRings[0].GetPosition(0).x - .65f) < .01f &&
+                    Mathf.Abs(fruitRings[1].GetPosition(0).x - .75f) < .01f, "simultaneous pickup cues missed actual positions or their bound");
                 renderer.ReducedEffects = true; renderer.Draw(match.RenderState(), "you");
                 Require(ring.enabled && ring.widthMultiplier > 0 && fruitRing.enabled && fruitRing.widthMultiplier > 0, "reduced effects hid a pickup or level cue");
+                var nextFruit = (System.Collections.Generic.List<PveFixedFruit>)match.Fruit;
+                nextFruit.Clear(); nextFruit.Add(new PveFixedFruit(new CapturePoint(600, 0), 0));
+                match.Step(0, false); renderer.Draw(match.RenderState(), "you");
+                Require(match.LastPlayerFruitPoints.Count == 1 && fruitRing.enabled && !fruitRings[0].enabled && !fruitRings[1].enabled,
+                    "a later single pickup retained stale burst positions");
                 var clock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
                 clock.Advance(1f, false); renderer.Draw(match.RenderState(), "you");
-                Require(!ring.enabled && !fruitRing.enabled, "an expired level or pickup effect replayed");
+                Require(!ring.enabled && !fruitRing.enabled && !fruitRings[0].enabled && !fruitRings[1].enabled, "an expired level or pickup effect replayed");
                 renderer.MotionPaused = true;
                 var pausedMatch = World(); pausedMatch.Step(0, false); renderer.Draw(pausedMatch.RenderState(), "you");
                 renderer.MotionPaused = false; renderer.Draw(pausedMatch.RenderState(), "you");
-                Require(!ring.enabled && !fruitRing.enabled, "an event observed during suspension replayed");
+                Require(!ring.enabled && !fruitRing.enabled && !fruitRings[0].enabled && !fruitRings[1].enabled, "an event observed during suspension replayed");
                 var aiMatch = World();
                 var actors = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(aiMatch);
                 actors[0] = new PveFixedFighter("you", new PveFixedMotion(-50000, 0, 0, 16));

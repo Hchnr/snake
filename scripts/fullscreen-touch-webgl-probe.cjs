@@ -188,6 +188,7 @@ async function main() {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
     const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_FRUIT_REAL tick=\d+/.test(e)), 'actual fruit pickup', 15000);
+    if (process.env.SNAKE_TOUCH_FRUIT_MULTIPLE === '1' && !line.includes('additional=2')) throw Error('Missing same-step pickup positions: ' + line);
     await delay(150);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_FRUIT_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));

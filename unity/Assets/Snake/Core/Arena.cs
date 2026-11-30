@@ -96,6 +96,7 @@ namespace SnakeClub.Core
         internal int strengthAttackTick = -1, strengthDamageTick = -1;
         internal int strengthFruitTick = -1;
         internal Point strengthFruitPoint;
+        internal readonly List<Point> strengthFruitPoints = new List<Point>(3);
         internal Point strengthAttackPoint, strengthDamagePoint;
         internal readonly List<Point> strengthDamagePoints = new List<Point>(7);
     }
