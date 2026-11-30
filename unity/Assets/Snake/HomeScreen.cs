@@ -302,18 +302,18 @@ namespace SnakeClub
             resultPortrait = MakeRaw("Result character", resultCard, new Rect(205, 135, 520, 520), null); resultPortrait.raycastTarget = false;
             resultStats = MakeText("Result stats", resultCard, new Rect(75, 600, 780, 100), "", 34, Color.white, TextAnchor.MiddleCenter, true);
             resultHighlight = MakeText("Result highlight", resultCard, new Rect(95, 700, 740, 48), "", 25, new Color(1f, .88f, .56f), TextAnchor.MiddleCenter, true);
-            resultOutcome = MakeText("Result outcome", resultCard, new Rect(95, 748, 740, 54), "", 40, Color.white, TextAnchor.MiddleCenter);
-            resultOutcome.resizeTextForBestFit = true; resultOutcome.resizeTextMinSize = 22; resultOutcome.resizeTextMaxSize = 40;
-            resultDetails = MakeText("Result details", resultCard, new Rect(95, 802, 740, 170), "", 40, new Color(.78f, .93f, .90f), TextAnchor.MiddleCenter);
-            resultDetails.resizeTextForBestFit = true; resultDetails.resizeTextMinSize = 21; resultDetails.resizeTextMaxSize = 40;
-            resultRetry = MakeButton("Result retry", resultCard, new Rect(125, 980, 680, 120), new Color(.08f, .72f, .56f, 1f), () => onResultRetry?.Invoke());
+            resultOutcome = MakeText("Result outcome", resultCard, new Rect(45, 748, 840, 60), "", 46, Color.white, TextAnchor.MiddleCenter);
+            resultOutcome.resizeTextForBestFit = true; resultOutcome.resizeTextMinSize = 22; resultOutcome.resizeTextMaxSize = 46;
+            resultDetails = MakeText("Result details", resultCard, new Rect(45, 808, 840, 195), "", 46, new Color(.78f, .93f, .90f), TextAnchor.MiddleCenter);
+            resultDetails.resizeTextForBestFit = true; resultDetails.resizeTextMinSize = 21; resultDetails.resizeTextMaxSize = 46;
+            resultRetry = MakeButton("Result retry", resultCard, new Rect(125, 1015, 680, 120), new Color(.08f, .72f, .56f, 1f), () => onResultRetry?.Invoke());
             resultRetryRect = resultRetry.GetComponent<RectTransform>();
             MakeText("Retry label", resultRetry.transform, new Rect(0, 0, 680, 120), "再来一局", 36, Color.white, TextAnchor.MiddleCenter, true);
-            var menu = MakeButton("Result menu", resultCard, new Rect(125, 1120, 325, 100), new Color(.18f, .30f, .40f, .98f), () => onResultMenu?.Invoke());
+            var menu = MakeButton("Result menu", resultCard, new Rect(125, 1155, 325, 100), new Color(.18f, .30f, .40f, .98f), () => onResultMenu?.Invoke());
             MakeText("Menu label", menu.transform, new Rect(0, 0, 325, 100), "返回大厅", 28, Color.white, TextAnchor.MiddleCenter, true);
-            resultShare = MakeButton("Result share", resultCard, new Rect(480, 1120, 325, 100), new Color(.26f, .38f, .65f, .98f), () => onResultShare?.Invoke());
+            resultShare = MakeButton("Result share", resultCard, new Rect(480, 1155, 325, 100), new Color(.26f, .38f, .65f, .98f), () => onResultShare?.Invoke());
             MakeText("Share label", resultShare.transform, new Rect(0, 0, 325, 100), "挑战好友", 28, Color.white, TextAnchor.MiddleCenter, true);
-            resultAd = MakeButton("Result ad", resultCard, new Rect(170, 1245, 590, 80), new Color(.32f, .42f, .53f, .96f), () => onResultAd?.Invoke());
+            resultAd = MakeButton("Result ad", resultCard, new Rect(170, 1275, 590, 80), new Color(.32f, .42f, .53f, .96f), () => onResultAd?.Invoke());
             resultAdText = MakeText("Ad label", resultAd.transform, new Rect(0, 0, 590, 80), "", 23, Color.white, TextAnchor.MiddleCenter, true);
             for (int i = 0; i < 14; i++)
             {
