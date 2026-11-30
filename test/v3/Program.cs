@@ -405,6 +405,24 @@ static void DouyinExchangeCases()
     var slow = new FakeHttpHandler(async (_, token) => { await Task.Delay(Timeout.Infinite, token); return new HttpResponseMessage(); });
     result = new DouyinSessionExchange(new HttpClient(slow), TimeSpan.FromMilliseconds(20)).Exchange("app", "do-not-leak", "code", null).GetAwaiter().GetResult();
     Check(result.Status == 503 && !result.Error.Contains("do-not-leak"), "timeout was not safe or exposed credentials");
+    using (var disconnected = new CancellationTokenSource())
+    {
+        var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingHandler = new FakeHttpHandler(async (_, token) =>
+        {
+            entered.TrySetResult(true);
+            try { await Task.Delay(Timeout.Infinite, token); }
+            catch (OperationCanceledException) { stopped.TrySetResult(true); throw; }
+            return new HttpResponseMessage();
+        });
+        var pending = new DouyinSessionExchange(new HttpClient(pendingHandler), TimeSpan.FromSeconds(30))
+            .Exchange("app", "secret", "code", null, disconnected.Token);
+        Check(entered.Task.Wait(TimeSpan.FromSeconds(2)), "upstream exchange did not start");
+        disconnected.Cancel();
+        Check(stopped.Task.Wait(TimeSpan.FromSeconds(2)) && pending.Wait(TimeSpan.FromSeconds(2)) && pending.Result.Status == 503,
+            "client disconnect did not promptly cancel the upstream exchange");
+    }
     var failed = new FakeHttpHandler((_, _) => Task.FromException<HttpResponseMessage>(new HttpRequestException("secret do-not-leak")));
     result = new DouyinSessionExchange(new HttpClient(failed)).Exchange("app", "do-not-leak", "code", null).GetAwaiter().GetResult();
     Check(result.Status == 503 && !result.Error.Contains("do-not-leak"), "network exception exposed credentials or did not degrade gracefully");

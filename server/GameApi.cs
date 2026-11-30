@@ -143,7 +143,10 @@ sealed class GameApi
     {
         string? appId = Environment.GetEnvironmentVariable("SNAKE_DOUYIN_APPID");
         string? appSecret = Environment.GetEnvironmentVariable("SNAKE_DOUYIN_SECRET");
-        var result = await new DouyinSessionExchange(Http).Exchange(appId ?? "", appSecret ?? "", request.code, request.anonymousCode);
+        var result = await new DouyinSessionExchange(Http).Exchange(appId ?? "", appSecret ?? "", request.code, request.anonymousCode, context.RequestAborted);
+        // A disconnected client cannot receive a session. Do not create or
+        // update an account if the upstream response raced with disconnect.
+        if (context.RequestAborted.IsCancellationRequested) return Results.Empty;
         if (result.Status != 200) return Fail(result.Error, result.Status);
         if (result.IsAnonymous) return Fail("登录抖音后可同步进度，未登录可离线试玩", 401);
         string identity = "douyin:" + appId + ":" + result.OpenId;
