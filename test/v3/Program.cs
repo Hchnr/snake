@@ -3394,6 +3394,9 @@ static void StrengthBiteStreakCases()
     Check(streak.VisibleCount(3, 3) == 2, "rewound world did not start a fresh streak");
     streak.Observe(4, 3, -1, false);
     Check(streak.VisibleCount(4, 3) == 0, "eliminated player retained a streak");
+    streak.Observe(5, 5, -1, true); streak.Observe(6, 6, -1, true);
+    streak.Reset();
+    Check(streak.VisibleCount(6, 6) == 0, "explicit match reset retained a streak");
 }
 
 static void StrengthNoticeCases()

@@ -1920,6 +1920,15 @@ namespace SnakeClub.Tests.Editor
                         var streak = (StrengthBiteStreak)Field("biteStreak").GetValue(apps[0]);
                         int visible = streak.VisibleCount(worlds[0].Tick, worlds[0].LastPlayerAttackTick);
                         if (visible == 2) sawStreak = true;
+                        if (worlds[0].Tick == 234)
+                        {
+                            Require(visible == 2, "fixture did not reach its real two-bite milestone");
+                            Field("paused").SetValue(apps[0], true);
+                            for (int pauseFrame = 0; pauseFrame < 20; pauseFrame++) Call(apps[0], "AdvanceFixedPve", .2f);
+                            Require(worlds[0].Tick == 234 && streak.VisibleCount(234, worlds[0].LastPlayerAttackTick) == 2,
+                                "paused streak expired or simulation advanced");
+                            Field("paused").SetValue(apps[0], false);
+                        }
                         if (worlds[0].LastPlayerDamageTick == worlds[0].Tick) Require(visible == 0, "actual damage did not clear bite streak");
                         for (int i = 1; i < 3; i++)
                             Require(((StrengthBiteStreak)Field("biteStreak").GetValue(apps[i])).VisibleCount(worlds[i].Tick, worlds[i].LastPlayerAttackTick) == visible,
@@ -1935,6 +1944,12 @@ namespace SnakeClub.Tests.Editor
                     string rules = currentRules ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthStableBlockedRules;
                     Require(PveFixedRecording.TryReplayLocalStrength(rules, seed, false, inputs.ToArray(), out var replay), "view recording could not replay " + rules);
                     Require(replay.Finished && Diagnostic(replay) == Diagnostic(worlds[i]), "view recording replay ended with a different state");
+                }
+                if (currentRules)
+                {
+                    Call(apps[0], "BeginFixedPve");
+                    var resetStreak = (StrengthBiteStreak)Field("biteStreak").GetValue(apps[0]);
+                    Require(resetStreak.VisibleCount(234, 234) == 0, "restarting carried over a prior streak");
                 }
                 Debug.Log("PASS Unity " + (currentRules ? "v16" : "v8") + " seed " + seed + " view settings preserve scripted client inputs, per-step state and replay through " + worlds[0].Tick + " ticks; attack/damage/block ticks=" + attacks + "/" + damage + "/" + blocks);
             }
