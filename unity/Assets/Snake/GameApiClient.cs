@@ -326,7 +326,8 @@ namespace SnakeClub
                 if (reply == null) reply = new ApiReply { error = "网络不可用，当前为离线练习" };
                 reply.httpStatus = request.responseCode;
                 if (!reply.ok && string.IsNullOrEmpty(reply.error)) reply.error = "网络请求失败";
-                if (request.responseCode == 401) { session = ""; Profile = null; reachable = false; sessionGeneration.Advance(); }
+                if (request.responseCode == 401 || (request.responseCode == 409 && reply.error == "历史账号关联需要核验，暂无法同步进度"))
+                { session = ""; Profile = null; reachable = false; sessionGeneration.Advance(); }
                 Apply(reply);
                 done(reply);
             }
