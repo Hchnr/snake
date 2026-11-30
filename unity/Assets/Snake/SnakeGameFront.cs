@@ -49,9 +49,11 @@ namespace SnakeClub
         private bool strengthPracticeTutorialComplete;
         private bool opportunityPracticeCompleted;
         private const string LocalGrowthXpKey = "snake.v034.localGrowthXp", LocalGrowthTutorialKey = "snake.v034.localGrowthTutorial";
-        private bool localGrowthLoaded, localGrowthReadFailed, localGrowthTutorialComplete;
+        private bool localGrowthLoaded, localGrowthReadFailed, localGrowthSaveFailed, localGrowthTutorialComplete;
         private int localGrowthXp;
         private Func<string, int, int> localGrowthRead = PlayerPrefs.GetInt;
+        private Action<string, int> localGrowthWrite = PlayerPrefs.SetInt;
+        private Action localGrowthSave = PlayerPrefs.Save;
         private PveFixedWorld localGrowthRecordedWorld;
         private string localGrowthRecordedText = "";
         private const string PendingKey = "snake.v3.pending";
@@ -500,11 +502,12 @@ namespace SnakeClub
                 (level < StrengthLocalGrowth.MaxLevel ? " " + (localGrowthXp % StrengthLocalGrowth.ExperiencePerLevel) + "/" + StrengthLocalGrowth.ExperiencePerLevel : " 满级") : "本机成长已达上限";
             try
             {
-                PlayerPrefs.SetInt(LocalGrowthXpKey, localGrowthXp);
-                PlayerPrefs.SetInt(LocalGrowthTutorialKey, 1);
-                PlayerPrefs.Save();
+                localGrowthWrite(LocalGrowthXpKey, localGrowthXp);
+                localGrowthWrite(LocalGrowthTutorialKey, 1);
+                localGrowthSave();
+                localGrowthSaveFailed = false;
             }
-            catch (Exception) { message += " · 本机保存失败"; }
+            catch (Exception) { localGrowthSaveFailed = true; message += " · 保存异常，重启后进度不确定"; }
             localGrowthRecordedText = message;
             return message;
         }
