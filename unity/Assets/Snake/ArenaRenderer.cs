@@ -113,20 +113,20 @@ namespace SnakeClub
         private string firstBiteId = "";
         private int firstBiteSegment = -1;
         public string FirstBiteTarget(ArenaState world) => GuideFirstBite && ReferenceEquals(firstBiteWorld, world) ? firstBiteId : "";
-        internal static bool FirstBitePointOnScreen(Vector3 pixel, Rect safe, float width, float height, bool previous)
+        internal static bool FirstBitePointOnScreen(Vector3 pixel, Rect safe, float width, float height, bool previous, float radius)
         {
             if (float.IsNaN(pixel.x) || float.IsNaN(pixel.y) || float.IsNaN(pixel.z) ||
                 float.IsInfinity(pixel.x) || float.IsInfinity(pixel.y) || float.IsInfinity(pixel.z) ||
                 pixel.z <= 0 || float.IsNaN(width) || float.IsNaN(height) || float.IsInfinity(width) || float.IsInfinity(height) ||
-                width <= 0 || height <= 0 || pixel.x < 0 || pixel.y < 0 || pixel.x >= width || pixel.y >= height) return false;
+                width <= 0 || height <= 0 || float.IsNaN(radius) || float.IsInfinity(radius) || radius < 0f ||
+                pixel.x < 0 || pixel.y < 0 || pixel.x >= width || pixel.y >= height) return false;
             if (safe.width <= 0 || safe.height <= 0) safe = new Rect(0, 0, width, height);
             float left = Mathf.Max(0f, safe.xMin), right = Mathf.Min(width, safe.xMax);
             float bottom = Mathf.Max(0f, safe.yMin), top = Mathf.Min(height, safe.yMax);
             if (right <= left || top <= bottom) return false;
-            // New targets enter slightly inside the safe area. An existing
-            // target remains until its centre actually leaves, reducing rapid
-            // toggling without claiming that an off-screen ring is visible.
-            float margin = previous ? 0f : Mathf.Min(right - left, top - bottom) * .025f;
+            // Reserve the maximum projected ring radius, including its line
+            // width. New targets need extra room to avoid edge flicker.
+            float margin = radius + (previous ? 0f : Mathf.Min(right - left, top - bottom) * .025f);
             return pixel.x >= left + margin && pixel.x < right - margin &&
                 pixel.y >= bottom + margin && pixel.y < top - margin;
         }
@@ -693,7 +693,7 @@ namespace SnakeClub
                                 Vector3 guidePixel = view.WorldToScreenPoint(point + Vector3.up * .04f);
                                 // Account for the full ring, not just its centre.
                                 float guidePadding = guideScreenHeight * .45f / Mathf.Max(.01f, view.orthographicSize);
-                                if (FirstBitePointOnScreen(guidePixel, guideSafeArea, guideScreenWidth, guideScreenHeight, previous) &&
+                                if (FirstBitePointOnScreen(guidePixel, guideSafeArea, guideScreenWidth, guideScreenHeight, previous, guidePadding) &&
                                     FirstBiteClearOfHud(guidePixel, FirstBiteHudBounds, guidePadding))
                                 {
                                     if (previous)
