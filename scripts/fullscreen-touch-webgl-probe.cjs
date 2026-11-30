@@ -112,6 +112,15 @@ async function main() {
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
+  if (process.env.SNAKE_TOUCH_NAMEPLATE_CHECK === '1') {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_NAMEPLATE_AVOID '), 'player nameplate avoids moved opponent artwork');
+    await delay(100);
+    if (process.env.SNAKE_TOUCH_NAMEPLATE_SCREENSHOT) {
+      const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_NAMEPLATE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    }
+    console.log('PASS player nameplate avoids actual opponent artwork in a controlled scene');
+  }
   if (process.env.SNAKE_GROWTH_CAPTURE_DIR) {
     const directory = process.env.SNAKE_GROWTH_CAPTURE_DIR;
     fs.mkdirSync(directory, { recursive: true });
