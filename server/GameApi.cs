@@ -94,7 +94,7 @@ sealed class GameApi
             app.MapPost("/api/v3/internal/local-strength-pve/v16/verify", (HttpContext context, FixedPveEvalRequest request) =>
                 IsLocal(context) ? service.WithPlayer(context, (p, now) => service.VerifyLocalStrengthPve(p, request, now, PveFixedRecording.LocalStrengthOpeningFruitRules), request.runId, preserveProfile: true) : Fail("仅限本机测试", 403));
         }
-        app.MapPost("/api/v3/match/start", (HttpContext context) => service.WithPlayer(context, (p, now) => service.StartRun(p, now, "pve")));
+        app.MapPost("/api/v3/match/start", (HttpContext context) => service.WithPlayer(context, (p, now) => service.StartRun(p, now, "pve"), includeTrialRun: true));
         app.MapPost("/api/v3/match/finish", (HttpContext context, MatchRequest request) => service.WithPlayer(context, (p, now) => service.FinishPve(p, request, now), request.runId));
         app.MapPost("/api/v3/challenge/start", (HttpContext context) =>
         {
@@ -102,7 +102,7 @@ sealed class GameApi
             return rules == null ? Fail("挑战规则不存在") : service.WithPlayer(context, (p, now) => service.StartRun(p, now, "daily", rules));
         });
         app.MapPost("/api/v3/challenge/submit", (HttpContext context, ChallengeRequest request) => service.WithPlayer(context, (p, now) => service.SubmitChallenge(p, request, now), request.runId));
-        app.MapPost("/api/v3/challenge/share", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.CreateFriendChallenge(p, request.id, now)));
+        app.MapPost("/api/v3/challenge/share", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.CreateFriendChallenge(p, request.id, now), request.id));
         app.MapGet("/api/v3/challenge/shared", (HttpContext context) => service.WithPlayer(context, (p, now) => service.ResolveFriendChallenge(context.Request.Query["token"].ToString(), now)));
         app.MapGet("/api/v3/challenge/leaderboard", (HttpContext context) =>
         {
@@ -177,7 +177,7 @@ sealed class GameApi
 
     private bool HasAlias(string playerId) => data.identityLinks.Any(entry => entry.Value == playerId && entry.Key != playerId);
 
-    private IResult WithPlayer(HttpContext context, Func<PlayerProgress, DateTimeOffset, IResult> action, string? receiptRunId = null, bool preserveProfile = false, string? rewardId = null, string? adId = null)
+    private IResult WithPlayer(HttpContext context, Func<PlayerProgress, DateTimeOffset, IResult> action, string? receiptRunId = null, bool preserveProfile = false, string? rewardId = null, string? adId = null, bool includeTrialRun = false)
     {
         string header = context.Request.Headers.Authorization.ToString();
         string? payload = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? Verify(header[7..]) : null;
@@ -196,10 +196,10 @@ sealed class GameApi
                 profile.revision++;
             }
             return action(profile, now);
-        }, receiptRunId, rewardId, adId);
+        }, receiptRunId, rewardId, adId, includeTrialRun);
     }
 
-    private IResult Transact(string? playerId, string?[]? identities, DateTimeOffset now, Func<IResult> action, string? receiptRunId = null, string? rewardId = null, string? adId = null)
+    private IResult Transact(string? playerId, string?[]? identities, DateTimeOffset now, Func<IResult> action, string? receiptRunId = null, string? rewardId = null, string? adId = null, bool includeTrialRun = false)
     {
         lock (gate)
         {
@@ -215,7 +215,7 @@ sealed class GameApi
             {
                 activeConnection = connection; activeTransaction = transaction;
                 data = playerId == null ? store.LoadLogin(connection, transaction, identities ?? Array.Empty<string?>())
-                    : store.LoadPlayerState(connection, transaction, playerId, Day(now), now.ToUnixTimeMilliseconds(), receiptRunId, rewardId, adId);
+                    : store.LoadPlayerState(connection, transaction, playerId, Day(now), now.ToUnixTimeMilliseconds(), receiptRunId, rewardId, adId, includeTrialRun);
                 var result = action();
                 store.Save(connection, transaction, data);
                 transaction.Commit();
@@ -420,7 +420,10 @@ sealed class GameApi
 
     private IResult CreateFriendChallenge(PlayerProgress p, string? id, DateTimeOffset now)
     {
+        // SQLite previously exposed only unexpired runs to sharing, whereas
+        // the legacy JSON store retained all rows. Preserve both behaviors.
         if (string.IsNullOrEmpty(id) || !data.runs.TryGetValue(id, out var run) || run.playerId != p.playerId ||
+            (store != null && run.expiresAt < now.ToUnixTimeMilliseconds()) ||
             run.mode != "daily" || !run.completed || run.date != Day(now) || !DailyMatch.SupportsFriendChallenge(run.rules) ||
             run.score < 0 || run.score > DailyMatch.MaxScoreFor(run.rules)) return Fail("没有可分享的已验证今日成绩");
         string token = FriendChallengeToken(run);

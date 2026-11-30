@@ -118,7 +118,7 @@ foreach (bool sqlite in new[] { false, true })
         var delegateType = withPlayer.GetParameters()[1].ParameterType;
         var neverCalled = typeof(IdentityGuardHelper).GetMethod(nameof(IdentityGuardHelper.NeverCalled))!.MakeGenericMethod(delegateType.GenericTypeArguments[0]);
         var action = Delegate.CreateDelegate(delegateType, neverCalled);
-        var oldResult = (IResult)withPlayer.Invoke(service, new object?[] { oldContext, action, null, false, null, null })!;
+        var oldResult = (IResult)withPlayer.Invoke(service, new object?[] { oldContext, action, null, false, null, null, false })!;
         await oldResult.ExecuteAsync(oldContext);
         if (oldContext.Response.StatusCode != 409) throw new Exception("Unexpired aliased session was not blocked");
         Console.WriteLine("PASS identity isolation and legacy session guard " + (sqlite ? "SQLite" : "JSON"));

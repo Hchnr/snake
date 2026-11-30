@@ -79,7 +79,8 @@ before(async () => {
       old: { ...base, id: 'old', playerId, rules: 'daily-1', score: 900 },
       first: { ...base, id: 'first', playerId: otherId, rules: 'daily-2', score: 120 },
       second: { ...base, id: 'second', playerId, rules: 'daily-2', score: 80 },
-      shareable: { ...base, id: 'shareable', playerId, rules: 'daily-3', score: 321, expiresAt: Date.now() + 300000 }
+      shareable: { ...base, id: 'shareable', playerId, rules: 'daily-3', score: 321, expiresAt: Date.now() + 300000 },
+      expiredShare: { ...base, id: 'expiredShare', playerId, rules: 'daily-3', score: 50 }
     }
   }));
   const a = await freePort(); let b = await freePort(); while (b === a) b = await freePort();
@@ -146,6 +147,35 @@ test('SQLite touches only requested reward sources and retains ad and cave recei
   assert.equal(touched, 'cave-scope,match-scope,prepare-scope');
 });
 
+test('SQLite loads only needed runs and reserves a trial across concurrent servers', async () => {
+  const fixture = path.join(temp, 'run-scope.json'), db = path.join(temp, 'run-scope.sqlite');
+  const playerId = idFor('run-scope');
+  const run = id => ({ id, playerId, mode: 'pve', date: day(), rules: 'daily-3', seed: 1,
+    startedAt: Date.now() - 10000, expiresAt: Date.now() + 3600000, completed: false });
+  fs.writeFileSync(fixture, JSON.stringify({
+    players: { [playerId]: { playerId, tutorialComplete: true, dailyKey: day(), trialSkin: 1, trialRunId: '', selectedSkin: 0, ownedSkins: [0] } },
+    runs: { 'unrelated-1': run('unrelated-1'), 'unrelated-2': run('unrelated-2') }
+  }));
+  const first = await start(await freePort(), '10000', db, fixture);
+  const second = await start(await freePort(), '10000', db, fixture); servers.push(first, second);
+  const login = await request(first.endpoint, 'auth/dev', null, { deviceId: 'run-scope' });
+  assert.equal(login.status, 200); const token = login.data.session;
+  const python = code => {
+    const result = spawnSync('python3', ['-c', code, db], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr); return result.stdout.trim();
+  };
+  python('import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript("CREATE TABLE run_updates(id TEXT); CREATE TRIGGER audit_run_update AFTER UPDATE ON runs BEGIN INSERT INTO run_updates VALUES(NEW.id); END;"); c.commit()');
+  assert.equal((await request(first.endpoint, 'bootstrap', token)).status, 200);
+  assert.equal(python('import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM run_updates").fetchone()[0])'), '0', 'bootstrap rewrote unrelated runs');
+  const replies = await Promise.all([request(first.endpoint, 'match/start', token, {}), request(second.endpoint, 'match/start', token, {})]);
+  assert.ok(replies.every(reply => reply.status === 200));
+  assert.deepEqual(replies.map(reply => reply.data.trialSkin).sort(), [-1, 1], 'trial was lost or reserved twice');
+  const trial = replies.find(reply => reply.data.trialSkin === 1).data;
+  const touched = python('import sqlite3,sys; print(",".join(r[0] for r in sqlite3.connect(sys.argv[1]).execute("SELECT DISTINCT id FROM run_updates ORDER BY id")))');
+  assert.equal(touched, trial.runId, 'an unrelated run was rewritten or the reservation was not loaded');
+  assert.equal(python('import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM runs").fetchone()[0])'), '4', 'existing runs were lost');
+});
+
 test('new original skin is purchased once across SQLite instances', async () => {
   const login = await request(endpoints[0], 'auth/dev', null, { deviceId: 'sqlite-tidal' });
   const token = login.data.session;
@@ -189,6 +219,8 @@ test('expired receipts recover across SQLite instances without duplicate rewards
 });
 
 test('verified friend challenge is shareable across SQLite server instances', async () => {
+  assert.equal((await request(endpoints[0], 'challenge/share', user.session, { id: 'expiredShare' })).status, 400,
+    'expired SQLite challenge must not become shareable when loading old receipts');
   const share = await request(endpoints[0], 'challenge/share', user.session, { id: 'shareable' });
   assert.equal(share.status, 200); assert.equal(share.data.score, 321);
   const resolved = await request(endpoints[1], 'challenge/shared?token=' + encodeURIComponent(share.data.shareToken), user.session);
