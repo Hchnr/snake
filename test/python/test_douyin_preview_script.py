@@ -26,7 +26,8 @@ class PreviewScriptTests(unittest.TestCase):
         (unity / 'Assets/Plugins/ByteGame/com.bytedance.starksdk/package.json').write_text('{}')
         (unity / 'Assets/Resources/GameConfig.json').write_text(json.dumps({
             'serverUrl': 'ws://localhost', 'apiUrl': 'http://localhost',
-            'allowDevLogin': True, 'allowReferenceSkinPreview': True
+            'allowDevLogin': True, 'allowReferenceSkinPreview': True,
+            'rewardedAdUnitId': 'local-ad-unit', 'unknownLocalField': 'local-secret-fixture'
         }))
         (unity / 'ProjectSettings/ProjectSettings.asset').write_text('  scriptingDefineSymbols: {}\n  scriptingBackend: {}\n')
         self.editor = self.root / 'fake-editor'
@@ -108,6 +109,8 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertTrue(result['guard'])
         self.assertEqual(result['config']['apiUrl'], '')
         self.assertEqual(result['config']['serverUrl'], '')
+        self.assertEqual(result['config']['rewardedAdUnitId'], '')
+        self.assertNotIn('unknownLocalField', result['config'])
         self.assertFalse(result['config']['allowDevLogin'])
         self.assertFalse(result['config']['experimentalFixedPve'])
         self.assertFalse(result['config']['experimentalBiteGuard'])

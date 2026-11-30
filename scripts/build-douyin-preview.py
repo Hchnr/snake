@@ -69,8 +69,9 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
     except ValueError as error:
         sys.exit(f'Cannot configure Douyin SDK in the isolated project: {error}')
     config_path = project / 'Assets/Resources/GameConfig.json'
-    config = json.loads(config_path.read_text())
-    config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=args.include_reference_skins,
+    # Preview configuration is an allowlist. Copying unknown fields could put
+    # local-only credentials or new production options into the player bundle.
+    config = dict(serverUrl='', apiUrl='', rewardedAdUnitId='', allowDevLogin=False, allowReferenceSkinPreview=args.include_reference_skins,
                   experimentalFixedPve=args.fixed_pve_preview or args.strength_pve_preview, experimentalStrengthPve=args.strength_pve_preview,
                   experimentalBiteGuard=args.bite_guard_preview,
                   experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalLocalStrengthPveServer=False, experimentalLocalStrengthPveV16=False, experimentalLocalStrengthPveV17=False, experimentalComparison=False)
