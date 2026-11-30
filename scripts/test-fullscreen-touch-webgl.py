@@ -26,6 +26,7 @@ practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
 Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
 Set SNAKE_TOUCH_RETRY_WAIT=1 alongside it to test waiting after the retry button.
+Set SNAKE_TOUCH_SHARE_LAYOUT=1 alongside it to inspect synthetic share feedback.
 Set SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT to inspect a real head-threat warning
 in a stationary, artificially arranged scene.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
@@ -58,6 +59,8 @@ if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1' and os.environ.get('SNAK
     sys.exit('Connected trial and offline skin fixtures must be run separately.')
 if os.environ.get('SNAKE_TOUCH_RETRY_WAIT') == '1' and not os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
     sys.exit('SNAKE_TOUCH_RETRY_WAIT requires the controlled head-loss fixture.')
+if os.environ.get('SNAKE_TOUCH_SHARE_LAYOUT') == '1' and not os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+    sys.exit('SNAKE_TOUCH_SHARE_LAYOUT requires the controlled head-loss fixture.')
 
 class Handler(SimpleHTTPRequestHandler):
     def guess_type(self, path):
@@ -440,6 +443,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         after = '                        Debug.Log("SNAKE_TOUCH_COACHING " + details.Replace("\\n", " | "));\n' + before
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+        if os.environ.get('SNAKE_TOUCH_SHARE_LAYOUT') == '1':
+            before = '                        string details = string.IsNullOrEmpty(advice) ? resultNote : resultNote + "\\n" + advice;'
+            after = '                        resultNote = "成绩已验证 · 金币 +35"; shareNotice = "分享暂不可用"; // synthetic layout only\n' + before
+            code = inject_once(code, before, after)
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
         after = '                        Debug.Log("SNAKE_TOUCH_HEAD_LOSS " + outcome + " | " + details.Replace("\\n", " | "));\n' + before
         code = inject_once(code, before, after)
