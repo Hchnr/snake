@@ -100,6 +100,7 @@ namespace SnakeClub
         private ArenaState strengthImpactSource;
         private int seenStrengthAttackTick = -1, seenStrengthDamageTick = -1, seenStrengthLevelTick = -1;
         private float strengthAttackStarted = -10f, strengthDamageStarted = -10f, strengthLevelStarted = -10f;
+        private bool strengthAttackStreak;
         private Point strengthAttackPoint, strengthDamagePoint;
         private readonly Point[] additionalDamagePoints = new Point[6];
         private readonly LineRenderer[] additionalDamageRings = new LineRenderer[6];
@@ -110,6 +111,8 @@ namespace SnakeClub
         public bool LegacyDangerWarning { get; set; } = true;
         private bool strengthBodyVisual, hiddenStrengthCamera;
         public bool OpeningBoostVisual { get; set; }
+        // Set only from an actual, presentation-level streak milestone.
+        public int BiteStreakAttackTick { get; set; } = -1;
         public bool StrengthBodyVisual
         {
             get => strengthBodyVisual;
@@ -787,6 +790,7 @@ namespace SnakeClub
             {
                 strengthImpactSource = state; seenStrengthAttackTick = seenStrengthDamageTick = seenStrengthLevelTick = -1;
                 strengthAttackStarted = strengthDamageStarted = strengthLevelStarted = -10f;
+                strengthAttackStreak = false;
                 additionalDamageCount = 0;
             }
             if (StrengthBodyVisual && !MotionPaused)
@@ -799,6 +803,7 @@ namespace SnakeClub
                 {
                     seenStrengthAttackTick = state.strengthAttackTick; strengthAttackStarted = visualClock.Time;
                     strengthAttackPoint = state.strengthAttackPoint;
+                    strengthAttackStreak = BiteStreakAttackTick == state.strengthAttackTick;
                 }
                 if (state.strengthDamageTick >= 0 && state.strengthDamageTick != seenStrengthDamageTick &&
                     state.tick >= state.strengthDamageTick && state.tick - state.strengthDamageTick <= 3)
@@ -834,7 +839,7 @@ namespace SnakeClub
                 PlaceRing(strengthLevelRing, new Vector3(head.x, .34f, head.y), ReducedEffects ? 1.3f : Mathf.Lerp(1.1f, 2.1f, progress));
                 strengthLevelRing.widthMultiplier = ReducedEffects ? .16f : .20f * (1f - progress);
             }
-            DrawStrengthImpact(strengthAttackRing, strengthAttackPoint, strengthAttackStarted);
+            DrawStrengthImpact(strengthAttackRing, strengthAttackPoint, strengthAttackStarted, streak: strengthAttackStreak);
             DrawStrengthImpact(strengthDamageRing, strengthDamagePoint, strengthDamageStarted, true);
             for (int i = 0; i < additionalDamageRings.Length; i++)
             {
@@ -907,14 +912,16 @@ namespace SnakeClub
             DrawBatch(scales, scaleMaterial); DrawBatch(weakPoints, weakPointMaterial); DrawBatch(threatMarks, threatMaterial); DrawBatch(trail, scaleMaterial); DrawBatch(trailPulses, trailPulseMaterial); DrawBatch(sparks, fruitMaterials[0]); DrawBatch(eyes, eyeMaterial); DrawBatch(pupils, pupilMaterial);
         }
 
-        private void DrawStrengthImpact(LineRenderer ring, Point point, float started, bool damage = false)
+        private void DrawStrengthImpact(LineRenderer ring, Point point, float started, bool damage = false, bool streak = false)
         {
             float age = visualClock.Time - started;
             ring.enabled = StrengthBodyVisual && age >= 0f && age < .45f;
             if (!ring.enabled) return;
             float progress = age / .45f;
-            PlaceRing(ring, new Vector3(point.x, .32f, point.y), ReducedEffects ? .85f : Mathf.Lerp(damage ? .85f : .35f, 1.5f, progress));
-            ring.widthMultiplier = ReducedEffects ? .16f : .20f * (1f - progress);
+            float initial = damage ? .85f : streak ? .55f : .35f;
+            float outer = streak && !damage ? 2f : 1.5f;
+            PlaceRing(ring, new Vector3(point.x, .32f, point.y), ReducedEffects ? .85f : Mathf.Lerp(initial, outer, progress));
+            ring.widthMultiplier = ReducedEffects ? .16f : (streak && !damage ? .26f : .20f) * (1f - progress);
         }
 
         // Thin scanline bands leave the original path and characters readable.

@@ -67,6 +67,7 @@ namespace SnakeClub.Tests.Editor
                 TestStrengthBodyCombat();
                 TestProtectionWarningVisual();
                 TestStrengthImpactVisual();
+                TestStrengthStreakImpactVisual();
                 TestStrengthMultiImpactVisual();
                 TestStrengthRecoveryVisual();
                 TestOpeningFruitVisual();
@@ -616,6 +617,53 @@ namespace SnakeClub.Tests.Editor
                 renderer.MotionPaused = false; renderer.Draw(pausedMatch.RenderState(), "you");
                 Require(!attack.enabled && !damage.enabled, "suspension replayed an old impact");
                 Debug.Log("PASS Unity strength impacts follow real bite positions");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestStrengthStreakImpactVisual()
+        {
+            var root = new GameObject("Strength streak impact regression");
+            try
+            {
+                var renderer = root.AddComponent<ArenaRenderer>();
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true;
+                var world = new PveFixedWorld(5, false, null, true, null, true, true, true, true, true, true, true, true,
+                    true, true, true, true, true, true, true, true);
+                var streak = new StrengthBiteStreak();
+                void Step()
+                {
+                    int tick = world.Tick;
+                    world.Step(tick % 200 < 100 ? (byte)128 : (byte)64, tick % 120 >= 90, true);
+                    streak.Observe(world.Tick, world.LastPlayerAttackTick, world.LastPlayerDamageTick, world.Fighters[0].alive);
+                }
+                while (world.Tick < 233) Step();
+                Require(world.LastPlayerAttackTick == 233, "streak visual fixture missed its first real bite");
+                renderer.Draw(world.RenderState(), "you");
+                var ring = (LineRenderer)typeof(ArenaRenderer).GetField("strengthAttackRing", flags).GetValue(renderer);
+                Require(ring.enabled && Mathf.Abs(ring.widthMultiplier - .20f) < .001f, "ordinary bite did not use normal impact");
+                Step();
+                Require(world.LastPlayerAttackTick == 234 && streak.VisibleCount(234, 234) == 2, "streak visual fixture missed its second real bite");
+                renderer.BiteStreakAttackTick = world.LastPlayerAttackTick;
+                renderer.Draw(world.RenderState(), "you");
+                Require(ring.enabled && Mathf.Abs(ring.widthMultiplier - .26f) < .001f &&
+                    Mathf.Abs(ring.GetPosition(0).x - world.LastPlayerAttackPoint.x / 1000f - .55f) < .01f,
+                    "streak impact did not grow at the real bite position");
+                var clock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
+                renderer.MotionPaused = true; Vector3 frozen = ring.GetPosition(0); float width = ring.widthMultiplier;
+                clock.Advance(1f, true); renderer.Draw(world.RenderState(), "you");
+                Require(ring.GetPosition(0) == frozen && ring.widthMultiplier == width, "streak impact did not freeze on pause");
+                renderer.ReducedEffects = true; renderer.Draw(world.RenderState(), "you");
+                Require(ring.enabled && Mathf.Abs(ring.widthMultiplier - .16f) < .001f &&
+                    Mathf.Abs(ring.GetPosition(0).x - world.LastPlayerAttackPoint.x / 1000f - .85f) < .01f,
+                    "reduced effects did not retain the ordinary static impact");
+                renderer.MotionPaused = false; clock.Advance(1f, false); renderer.Draw(world.RenderState(), "you");
+                Require(!ring.enabled, "expired streak impact replayed");
+                var next = new PveFixedWorld(6, false, null, true); renderer.Draw(next.RenderState(), "you");
+                Require(!ring.enabled, "streak impact leaked into a new match");
+                Debug.Log("PASS Unity real bite streak has bounded, pause-safe impact");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

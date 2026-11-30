@@ -491,6 +491,8 @@ namespace SnakeClub
             arenaRenderer.LegacyDangerWarning = fixedPve == null || !fixedPve.StrengthPreview;
             arenaRenderer.StrengthBodyVisual = fixedPve != null && fixedPve.StrengthPreview;
             arenaRenderer.OpeningBoostVisual = fixedPve != null && fixedPve.OpeningBoostRemaining > 0;
+            arenaRenderer.BiteStreakAttackTick = fixedPve != null && fixedPve.LocalOpeningFruit && activeRun == null && state != null &&
+                biteStreak.VisibleCount(state.tick, fixedPve.LastPlayerAttackTick) > 0 ? fixedPve.LastPlayerAttackTick : -1;
             arenaRenderer.ViewPreference = viewPreference;
             arenaRenderer.MotionPaused = SimulationSuspended;
             if (arenaRenderer.Visible) arenaRenderer.Draw(state, wardrobePreview ? "demo-0" : playerId);
