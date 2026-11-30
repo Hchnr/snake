@@ -264,6 +264,7 @@ var cases = new (string name, Action run)[]
     ("strength bots seek fruit near protected opponents", StrengthBotForagingCases),
     ("strength bots avoid ineligible body targets", StrengthBotTargetEligibilityCases),
     ("strength contact feedback reports the latest real outcomes", StrengthNoticeCases),
+    ("bite streak reflects actual attack ticks and resets on damage", StrengthBiteStreakCases),
     ("strength protection cue follows actual shield and expiry", StrengthProtectionNoticeCases),
     ("minimum-length strength boost explains why movement cannot accelerate", StrengthBoostNoticeCases),
     ("pickup announcement remains visible with other strength buffs", StrengthPowerNoticeCases),
@@ -3360,6 +3361,39 @@ static void StrengthOpeningFoodCases()
         Check(collectedOpening && world.TryGetStrengthLevelProgress("you", out int level, out int progress, out _) && (level > 0 || progress > 0),
             "player could not collect actual opening food in the first two seconds of a straight path");
     }
+}
+
+static void StrengthBiteStreakCases()
+{
+    var streak = new StrengthBiteStreak();
+    streak.Observe(1, 1, -1, true);
+    Check(streak.VisibleCount(1, 1) == 0, "first bite claimed a streak");
+    streak.Observe(1, 1, -1, true);
+    Check(streak.VisibleCount(1, 1) == 0, "repeated observation counted the same bite twice");
+    streak.Observe(61, 61, -1, true);
+    Check(streak.VisibleCount(61, 61) == 2 && streak.VisibleCount(80, 61) == 2 && streak.VisibleCount(81, 61) == 0,
+        "second bite at the exact window or notice lifetime was wrong");
+    streak.Observe(62, 62, -1, true);
+    Check(streak.VisibleCount(62, 62) == 3 && streak.VisibleCount(62, 61) == 0, "third bite or actual-event binding was wrong");
+    streak.Observe(63, 63, -1, true);
+    Check(streak.VisibleCount(63, 63) == 0, "non-milestone bite produced noise");
+    streak.Observe(64, 64, -1, true);
+    Check(streak.VisibleCount(64, 64) == 5, "fifth bite milestone missing");
+    streak.Observe(65, 65, 65, true);
+    Check(streak.VisibleCount(65, 65) == 0, "simultaneous damage retained a streak");
+    streak.Observe(66, 66, 65, true);
+    Check(streak.VisibleCount(66, 66) == 0, "first bite after damage retained a streak");
+    streak.Observe(127, 127, 65, true);
+    Check(streak.VisibleCount(127, 127) == 0, "expired streak was extended");
+    streak.Observe(128, 128, 65, true);
+    Check(streak.VisibleCount(128, 128) == 2, "new streak after expiry did not start");
+    streak.Observe(129, 128, 129, true);
+    Check(streak.VisibleCount(129, 128) == 0, "damage did not clear visible streak");
+    streak.Observe(2, 2, -1, true);
+    streak.Observe(3, 3, -1, true);
+    Check(streak.VisibleCount(3, 3) == 2, "rewound world did not start a fresh streak");
+    streak.Observe(4, 3, -1, false);
+    Check(streak.VisibleCount(4, 3) == 0, "eliminated player retained a streak");
 }
 
 static void StrengthNoticeCases()

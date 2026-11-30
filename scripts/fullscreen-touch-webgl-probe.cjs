@@ -111,6 +111,14 @@ async function main() {
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 0'), 'restore default view');
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (process.env.SNAKE_TOUCH_STREAK_SCREENSHOT) {
+    const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_STREAK \d+ attack=234 .*2 连吃/.test(e)), 'actual two-bite streak', 90000);
+    await delay(150);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_STREAK_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
+    console.log('PASS actual scripted bite streak rendered: ' + line);
+    return;
+  }
   if (process.env.SNAKE_TOUCH_COACHING_SCREENSHOT) {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);

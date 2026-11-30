@@ -1867,7 +1867,7 @@ namespace SnakeClub.Tests.Editor
                     zoom[i] = ((Camera)rendererType.GetField("view", flags).GetValue(renderers[i])).orthographicSize;
                 }
                 Require(zoom[0] < zoom[1] && zoom[1] < zoom[2], "three view preferences did not change actual camera size");
-                bool sawBoost = false, sawSteering = false, sawLeft = false, sawUp = false; int attacks = 0, damage = 0, blocks = 0;
+                bool sawBoost = false, sawSteering = false, sawLeft = false, sawUp = false, sawStreak = false; int attacks = 0, damage = 0, blocks = 0;
                 while (!worlds[0].Finished)
                 {
                     int tick = worlds[0].Tick;
@@ -1915,9 +1915,20 @@ namespace SnakeClub.Tests.Editor
                     if (worlds[0].LastPlayerAttackTick == worlds[0].Tick) attacks++;
                     if (worlds[0].LastPlayerDamageTick == worlds[0].Tick) damage++;
                     if (worlds[0].LastPlayerBlockedTick == worlds[0].Tick) blocks++;
+                    if (currentRules)
+                    {
+                        var streak = (StrengthBiteStreak)Field("biteStreak").GetValue(apps[0]);
+                        int visible = streak.VisibleCount(worlds[0].Tick, worlds[0].LastPlayerAttackTick);
+                        if (visible == 2) sawStreak = true;
+                        if (worlds[0].LastPlayerDamageTick == worlds[0].Tick) Require(visible == 0, "actual damage did not clear bite streak");
+                        for (int i = 1; i < 3; i++)
+                            Require(((StrengthBiteStreak)Field("biteStreak").GetValue(apps[i])).VisibleCount(worlds[i].Tick, worlds[i].LastPlayerAttackTick) == visible,
+                                "view setting changed streak presentation");
+                    }
                 }
                 Require(worlds[0].Tick > 100 && sawBoost && sawSteering && sawLeft && sawUp && attacks + damage + blocks > 0,
                     "fixture missed pause, directions, boost or contact: " + worlds[0].Tick + "/" + sawBoost + "/" + sawSteering + "/" + sawLeft + "/" + sawUp + "/" + attacks + "/" + damage + "/" + blocks);
+                Require(!currentRules || sawStreak, "current fixture missed a real two-bite streak");
                 for (int i = 0; i < 3; i++)
                 {
                     var inputs = (System.Collections.Generic.List<byte>)Field("runInputs").GetValue(apps[i]);

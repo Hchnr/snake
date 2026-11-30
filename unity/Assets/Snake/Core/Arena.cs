@@ -957,6 +957,32 @@ namespace SnakeClub.Core
     }
 
     // Shared bounds for the notice that actually wins presentation priority.
+    // Presentation-only streak of attack ticks, never a combat modifier.
+    // A simultaneous or later body loss breaks the streak; paused games do
+    // not advance because the caller observes only actual simulation steps.
+    public sealed class StrengthBiteStreak
+    {
+        public const int WindowTicks = 3 * PveFixedWorld.TickRate;
+        private int observedTick = -1, lastAttack = -1, count, milestoneTick = -1, milestoneCount;
+        public void Reset() { observedTick = lastAttack = milestoneTick = -1; count = milestoneCount = 0; }
+        public void Observe(int tick, int attackTick, int damageTick, bool alive)
+        {
+            if (!alive || tick < 0) { Reset(); return; }
+            if (tick < observedTick) Reset();
+            if (tick == observedTick) return;
+            observedTick = tick;
+            if (damageTick == tick) { lastAttack = milestoneTick = -1; count = milestoneCount = 0; return; }
+            if (attackTick != tick) return;
+            int prior = count;
+            count = lastAttack >= 0 && tick - lastAttack <= WindowTicks ? Math.Min(50, count + 1) : 1;
+            lastAttack = tick;
+            if (count != prior && (count == 2 || count == 3 || count == 5 || count == 10 || count == 20 || count == 50))
+            { milestoneTick = tick; milestoneCount = count; }
+        }
+        public int VisibleCount(int tick, int actualAttackTick) => milestoneTick >= 0 && actualAttackTick == milestoneTick &&
+            tick >= milestoneTick && tick - milestoneTick < PveFixedWorld.TickRate ? milestoneCount : 0;
+    }
+
     public static class ContactNoticeLayout
     {
         public static bool TryGetArea(bool strengthVisible, bool captureVisible, out EdgeObstacle area)

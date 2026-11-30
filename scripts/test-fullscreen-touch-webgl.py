@@ -14,6 +14,8 @@ Set SNAKE_TOUCH_POWER_SCREENSHOT to capture a forced display-only combination
 of an active loop buff and a visible energy pickup.
 Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
+Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
+the actual v16 two-bite cue; this is not a human touch or phone test.
 """
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -76,6 +78,26 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         core_path.write_text(inject_once(core, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT'):
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticStreakLogged;\n        private float diagnosticStreakFreezeUntil;\n' + before)
+        before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
+        code = inject_once(code, before, '            firstRun = false; // Fixed diagnostic fixture.\n' + before)
+        before = '            fixedPve = new PveFixedWorld(run != null ? run.seed : unchecked((int)DateTime.UtcNow.Ticks), firstRun, profile,'
+        code = inject_once(code, before, '            fixedPve = new PveFixedWorld(run != null ? run.seed : 5, firstRun, profile,')
+        before = '            while (stepTimer >= .05f && !fixedPve.Finished)\n            {\n'
+        code = inject_once(code, before, before + '                if (diagnosticStreakFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n')
+        before = '                if (diagnosticStreakFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n                byte heading = EncodeDirection(direction);'
+        after = '                if (diagnosticStreakFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n                direction = fixedPve.Tick % 200 < 100 ? new Point(-1, 0) : new Point(0, 1);\n                pointerBoost = fixedPve.Tick % 120 >= 90; hasSteered = true;\n                byte heading = EncodeDirection(direction);'
+        code = inject_once(code, before, after)
+        before = '            if (!strengthWarning && streak > 0 && !string.IsNullOrEmpty(strengthNotice)) strengthNotice += " · " + streak + " 连吃";'
+        after = before + '''
+            if (!diagnosticStreakLogged && Event.current.type == EventType.Repaint && streak == 2 && !strengthWarning)
+            {
+                diagnosticStreakLogged = true; diagnosticStreakFreezeUntil = Time.realtimeSinceStartup + 3f;
+                Debug.Log("SNAKE_TOUCH_STREAK " + state.tick + " attack=" + fixedPve.LastPlayerAttackTick + " " + strengthNotice);
+            }'''
+        code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_POWER_SCREENSHOT'):
         before = '            bool showPowerPanel = fixedPve != null && fixedPve.StrengthPreview && state != null &&'
         after = '''            // Diagnostic projection only; this is not a simulated pickup or buff.
@@ -168,7 +190,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    after = '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n' + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
+    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    after = shield_override + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
     after = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));\n                runInputs.Add(heading);'

@@ -57,6 +57,7 @@ namespace SnakeClub
         private int viewPreference;
         private readonly DragSteering dragSteering = new DragSteering();
         private readonly MatchHighlights matchHighlights = new MatchHighlights();
+        private readonly StrengthBiteStreak biteStreak = new StrengthBiteStreak();
         private readonly NameplateLayout nameplates = new NameplateLayout();
         private readonly MinimapOcclusion minimapOcclusion = new MinimapOcclusion();
         private ArenaState minimapWorld;
@@ -244,6 +245,7 @@ namespace SnakeClub
         private void BeginFixedPveCore(ApiReply run, bool defaultStrength)
         {
             defaultStrengthPractice = defaultStrength;
+            biteStreak.Reset();
             nameplates.ClearHistory(); opponentEdgeId = "";
             dragSteering.Reset(); connection.Close();
             online = false; inGame = true; paused = false; status = ""; room = "";
@@ -504,6 +506,8 @@ namespace SnakeClub
                 bool recordedSteering = fixedPve.LocalAlignedStart && hasSteered;
                 fixedPve.Step(heading, pointerBoost, recordedSteering);
                 runInputs.Add(heading); runInputs.Add((byte)((pointerBoost ? 1 : 0) | (recordedSteering ? 2 : 0)));
+                if (fixedPve.LocalOpeningFruit && activeRun == null)
+                    biteStreak.Observe(fixedPve.Tick, fixedPve.LastPlayerAttackTick, fixedPve.LastPlayerDamageTick, fixedPve.Fighters[0].alive);
                 state = fixedPve.RenderState();
                 strengthProtectionNotice.Observe(fixedPve, state, playerId);
                 matchHighlights.Observe(state, playerId); ObserveTutorial(state); eventOutcome.Observe(state, playerId); eliminationFeedback.Observe(state, playerId); killFeedback.Observe(state, playerId, fixedPve.StrengthPreview);
@@ -845,6 +849,9 @@ namespace SnakeClub
                 else { paused = !paused; if (paused) feedback.SuspendAudio(); }
             }
             string strengthNotice = StrengthContactNotice.Text(fixedPve, state != null ? state.tick : -1, out bool strengthWarning);
+            int streak = fixedPve != null && fixedPve.LocalOpeningFruit && activeRun == null && state != null
+                ? biteStreak.VisibleCount(state.tick, fixedPve.LastPlayerAttackTick) : 0;
+            if (!strengthWarning && streak > 0 && !string.IsNullOrEmpty(strengthNotice)) strengthNotice += " · " + streak + " 连吃";
             bool showContactNotice = !string.IsNullOrEmpty(strengthNotice);
             bool captureVisible = false;
             if (state != null && state.captureTick >= 0 && state.tick >= state.captureTick && state.tick - state.captureTick < 12 &&
@@ -965,7 +972,9 @@ namespace SnakeClub
             if (showContactNotice)
             {
                 Panel(new Rect(contactNoticeArea.x, contactNoticeArea.y, contactNoticeArea.width, contactNoticeArea.height), new Color(.025f, .08f, .14f, .90f));
-                Label(new Rect(contactNoticeArea.x + 15, contactNoticeArea.y, contactNoticeArea.width - 30, contactNoticeArea.height), strengthNotice, 29,
+                int contactSize = !strengthWarning && streak > 0 && !reducedEffects
+                    ? Mathf.RoundToInt(29 + 4 * Mathf.Exp(-.15f * (state.tick - fixedPve.LastPlayerAttackTick))) : 29;
+                Label(new Rect(contactNoticeArea.x + 15, contactNoticeArea.y, contactNoticeArea.width - 30, contactNoticeArea.height), strengthNotice, contactSize,
                     strengthWarning ? new Color(1f, .88f, .65f) : new Color(.85f, 1f, .70f), TextAnchor.MiddleCenter, true);
             }
             if (showProtection || showRecovery || showStrengthIntro)
