@@ -63,7 +63,7 @@ sealed class GameApi
         app.MapPost("/api/v3/skin/buy", (HttpContext context, IndexRequest request) => service.WithPlayer(context, (p, now) => !SupportsSkin(context, request.index) ? UpgradeRequired() : service.BuySkin(p, request.index)));
         app.MapPost("/api/v3/skin/equip", (HttpContext context, IndexRequest request) => service.WithPlayer(context, (p, now) => !SupportsSkin(context, request.index) ? UpgradeRequired() : EquipSkin(p, request.index)));
         app.MapPost("/api/v3/expedition/start", (HttpContext context, IndexRequest request) => service.WithPlayer(context, (p, now) => StartExpedition(p, request.index, now)));
-        app.MapPost("/api/v3/expedition/claim", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.ClaimExpedition(p, request.id, now)));
+        app.MapPost("/api/v3/expedition/claim", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.ClaimExpedition(p, request.id, now), rewardId: request.id));
         // Experimental diagnostics are absent from production and never issue rewards.
         if (!service.production && Environment.GetEnvironmentVariable("SNAKE_FIXED_PVE_EVAL") == "1")
         {
@@ -109,8 +109,8 @@ sealed class GameApi
             string? rules = RequestedDailyRules(context);
             return rules == null ? Fail("挑战规则不存在") : service.WithPlayer(context, (p, now) => service.Leaderboard(p, Day(now), rules, now.ToUnixTimeMilliseconds()));
         });
-        app.MapPost("/api/v3/ad/prepare", (HttpContext context, AdRequest request) => service.WithPlayer(context, (p, now) => request.kind == "trial" && !SupportsSkin(context, request.index) ? UpgradeRequired() : service.PrepareAd(p, request, now)));
-        app.MapPost("/api/v3/ad/complete", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.CompleteAdForClient(context, p, request.id, now)));
+        app.MapPost("/api/v3/ad/prepare", (HttpContext context, AdRequest request) => service.WithPlayer(context, (p, now) => request.kind == "trial" && !SupportsSkin(context, request.index) ? UpgradeRequired() : service.PrepareAd(p, request, now), rewardId: request.sourceId));
+        app.MapPost("/api/v3/ad/complete", (HttpContext context, IdRequest request) => service.WithPlayer(context, (p, now) => service.CompleteAdForClient(context, p, request.id, now), adId: request.id));
     }
 
     // Missing or unknown capability means the pre-Tidal catalogue. Treat the
@@ -177,7 +177,7 @@ sealed class GameApi
 
     private bool HasAlias(string playerId) => data.identityLinks.Any(entry => entry.Value == playerId && entry.Key != playerId);
 
-    private IResult WithPlayer(HttpContext context, Func<PlayerProgress, DateTimeOffset, IResult> action, string? receiptRunId = null, bool preserveProfile = false)
+    private IResult WithPlayer(HttpContext context, Func<PlayerProgress, DateTimeOffset, IResult> action, string? receiptRunId = null, bool preserveProfile = false, string? rewardId = null, string? adId = null)
     {
         string header = context.Request.Headers.Authorization.ToString();
         string? payload = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? Verify(header[7..]) : null;
@@ -196,10 +196,10 @@ sealed class GameApi
                 profile.revision++;
             }
             return action(profile, now);
-        }, receiptRunId);
+        }, receiptRunId, rewardId, adId);
     }
 
-    private IResult Transact(string? playerId, string?[]? identities, DateTimeOffset now, Func<IResult> action, string? receiptRunId = null)
+    private IResult Transact(string? playerId, string?[]? identities, DateTimeOffset now, Func<IResult> action, string? receiptRunId = null, string? rewardId = null, string? adId = null)
     {
         lock (gate)
         {
@@ -215,7 +215,7 @@ sealed class GameApi
             {
                 activeConnection = connection; activeTransaction = transaction;
                 data = playerId == null ? store.LoadLogin(connection, transaction, identities ?? Array.Empty<string?>())
-                    : store.LoadPlayerState(connection, transaction, playerId, Day(now), now.ToUnixTimeMilliseconds(), receiptRunId);
+                    : store.LoadPlayerState(connection, transaction, playerId, Day(now), now.ToUnixTimeMilliseconds(), receiptRunId, rewardId, adId);
                 var result = action();
                 store.Save(connection, transaction, data);
                 transaction.Commit();
@@ -512,6 +512,9 @@ sealed class GameApi
 
     private IResult PrepareAd(PlayerProgress p, AdRequest request, DateTimeOffset now)
     {
+        // Production has no verified platform callback yet. Do not create
+        // records that can never be completed until that integration exists.
+        if (production) return Fail("广告奖励尚未接入", 503);
         if (!p.tutorialComplete) return Fail("完成首局后可选择广告奖励");
         RewardSource? source = null;
         bool trial = request.kind == "trial";

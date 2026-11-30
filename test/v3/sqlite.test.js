@@ -21,9 +21,9 @@ async function freePort() {
   });
 }
 
-async function start(port, limit = '10000', databaseFile = database, legacyFile = legacy) {
+async function start(port, limit = '10000', databaseFile = database, legacyFile = legacy, devAds = '0') {
   const child = spawn('dotnet', [serverDll], { cwd: root, env: {
-    ...process.env, SNAKE_ENV: 'development', SNAKE_HOST: '127.0.0.1', SNAKE_PORT: String(port), SNAKE_DEV_AUTH: '1', SNAKE_DEV_ADS: '0',
+    ...process.env, SNAKE_ENV: 'development', SNAKE_HOST: '127.0.0.1', SNAKE_PORT: String(port), SNAKE_DEV_AUTH: '1', SNAKE_DEV_ADS: devAds,
     SNAKE_DATA_FILE: legacyFile, SNAKE_SQLITE_FILE: databaseFile, SNAKE_SESSION_KEY: 'sqlite-isolated-test-key', SNAKE_RATE_LIMIT_PER_MIN: limit, DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   }, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
@@ -106,6 +106,44 @@ test('legacy JSON imports once and a versioned leaderboard reads the shared data
   assert.deepEqual(board.data.rows.map(row => row.score), [120, 80]);
   const oldBoard = await request(endpoints[1], 'challenge/leaderboard', user.session);
   assert.equal(oldBoard.data.total, 1); assert.equal(oldBoard.data.rows[0].score, 900);
+});
+
+test('SQLite touches only requested reward sources and retains ad and cave receipts', async () => {
+  const fixture = path.join(temp, 'reward-scope.json'), db = path.join(temp, 'reward-scope.sqlite');
+  const playerId = idFor('reward-scope'), otherId = idFor('reward-other');
+  fs.writeFileSync(fixture, JSON.stringify({
+    players: { [playerId]: { playerId, tutorialComplete: true, dailyKey: day(), coins: 10,
+      expedition: { id: 'cave-scope', claimed: true, coins: 50, experience: 2 } } },
+    rewards: {
+      'cave-scope': { playerId, kind: 'cave', baseCoins: 20 },
+      'match-scope': { playerId, kind: 'match', baseCoins: 35 },
+      'prepare-scope': { playerId, kind: 'match', baseCoins: 12 },
+      'unrelated': { playerId, kind: 'match', baseCoins: 19 },
+      'foreign': { playerId: otherId, kind: 'match', baseCoins: 200 }
+    },
+    ads: { 'old-ad': { id: 'old-ad', playerId, sourceId: 'match-scope', kind: 'match', day: day(), createdAt: Date.now() } }
+  }));
+  const instance = await start(await freePort(), '10000', db, fixture, '1'); servers.push(instance);
+  const login = await request(instance.endpoint, 'auth/dev', null, { deviceId: 'reward-scope' });
+  assert.equal(login.status, 200); const token = login.data.session;
+  const python = code => {
+    const result = spawnSync('python3', ['-c', code, db], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr); return result.stdout.trim();
+  };
+  python('import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript("CREATE TABLE reward_updates(id TEXT); CREATE TRIGGER audit_reward_update AFTER UPDATE ON rewards BEGIN INSERT INTO reward_updates VALUES(NEW.id); END;"); c.commit()');
+  assert.equal((await request(instance.endpoint, 'bootstrap', token)).status, 200);
+  assert.equal(python('import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM reward_updates").fetchone()[0])'), '0');
+  const cave = await request(instance.endpoint, 'expedition/claim', token, { id: 'cave-scope' });
+  assert.equal(cave.status, 200); assert.equal(cave.data.baseCoins, 20); assert.equal(cave.data.profile.coins, 10);
+  const prepared = await request(instance.endpoint, 'ad/prepare', token, { kind: 'match', sourceId: 'prepare-scope' });
+  assert.equal(prepared.status, 200); assert.equal(prepared.data.coins, 12);
+  assert.equal((await request(instance.endpoint, 'ad/prepare', token, { kind: 'match', sourceId: 'foreign' })).status, 400);
+  const complete = await request(instance.endpoint, 'ad/complete', token, { id: 'old-ad' });
+  assert.equal(complete.status, 200); assert.equal(complete.data.coins, 35); assert.equal(complete.data.profile.coins, 45);
+  const again = await request(instance.endpoint, 'ad/complete', token, { id: 'old-ad' });
+  assert.equal(again.status, 200); assert.equal(again.data.profile.coins, 45);
+  const touched = python('import sqlite3,sys; print(",".join(r[0] for r in sqlite3.connect(sys.argv[1]).execute("SELECT DISTINCT id FROM reward_updates ORDER BY id")))');
+  assert.equal(touched, 'cave-scope,match-scope,prepare-scope');
 });
 
 test('new original skin is purchased once across SQLite instances', async () => {

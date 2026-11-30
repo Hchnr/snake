@@ -103,7 +103,8 @@ test('production disables development rooms and unverified PvE while preserving 
     const completed = { ...base, id: 'completed', completed: true, expiresAt: Date.now() - 60000, coins: 35, experience: 20 };
     const daily = { ...base, id: 'daily', mode: 'daily', rules: 'daily-4', completed: false };
     const fixture = path.join(temp, 'legacy.json');
-    fs.writeFileSync(fixture, JSON.stringify({ players: { [playerId]: { playerId, dailyKey: date, coins: 73, experience: 29 } }, runs: { pending, completed, daily } }));
+    const legacyAd = { id: 'legacy-ad', playerId, kind: 'trial', skin: 1, day: date, createdAt: Date.now() };
+    fs.writeFileSync(fixture, JSON.stringify({ players: { [playerId]: { playerId, dailyKey: date, coins: 73, experience: 29 } }, runs: { pending, completed, daily }, ads: { 'legacy-ad': legacyAd } }));
     const port = await new Promise((resolve, reject) => {
       const socket = net.createServer(); socket.once('error', reject);
       socket.listen(0, '127.0.0.1', () => { const value = socket.address().port; socket.close(() => resolve(value)); });
@@ -160,6 +161,16 @@ test('production disables development rooms and unverified PvE while preserving 
     assert.equal(receipt.status, 200); assert.equal(receipt.data.coins, 35);
     const profile = await request('bootstrap');
     assert.equal(profile.data.profile.coins, 73); assert.equal(profile.data.profile.experience, 29);
+    const adCount = () => Number(execFileSync('python3', ['-c', 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM ads").fetchone()[0])', env.SNAKE_SQLITE_FILE], { encoding: 'utf8' }).trim());
+    assert.equal(adCount(), 1, 'fixture should retain the old ad record');
+    for (let i = 0; i < 5; i++) {
+      const prepared = await request('ad/prepare', { kind: 'trial', index: 1 });
+      assert.equal(prepared.status, 503); assert.match(prepared.data.error, /尚未接入/);
+    }
+    assert.equal((await request('ad/complete', { id: 'legacy-ad' })).status, 503);
+    assert.equal(adCount(), 1, 'disabled production ad requests created or removed records');
+    const afterAds = await request('bootstrap');
+    assert.equal(afterAds.data.profile.coins, 73); assert.equal(afterAds.data.profile.experience, 29);
     assert.equal((await request('challenge/start?rules=daily-4', {})).status, 200);
     assert.equal((await request('match/start', {}, 'invalid')).status, 401);
     const oversized = await request('challenge/submit', { runId: daily.id, token: tokenFor(daily), score: 0, inputs: 'A'.repeat(12804), actions: 1 });
