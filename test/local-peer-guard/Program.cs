@@ -2,6 +2,7 @@ using System.Net;
 using System.Reflection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection;
 
 if (args.Length != 1) throw new ArgumentException("Pass the built server assembly path");
 var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
@@ -40,6 +41,7 @@ var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(new Micr
     EnvironmentName = "Development"
 });
 builder.Logging.ClearProviders();
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.IncludeFields = true);
 await using var app = builder.Build();
 var map = type.GetMethod("Map", BindingFlags.Public | BindingFlags.Static)
     ?? throw new Exception("Missing endpoint mapping");
@@ -71,6 +73,62 @@ foreach (var path in new[] { "/api/v3/internal/local-strength-pve/start", "/api/
     await CheckRoute("127.0.0.1", "203.0.113.7", 401);
     await CheckRoute("::1", null, 401);
     Console.WriteLine($"PASS endpoint direct-peer guard {path}");
+}
+
+// Exercise real login and existing bearer sessions against both storage implementations.
+foreach (bool sqlite in new[] { false, true })
+{
+    string dir = Path.Combine(Path.GetTempPath(), "snake-identity-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        string Hash(string value) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value))).ToLowerInvariant()[..24];
+        string guest = Hash("douyin:test:guest"), alice = Hash("douyin:test:alice"), bob = Hash("douyin:test:bob"), old = Hash("douyin:test:old");
+        string file = Path.Combine(dir, "legacy.json");
+        File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(new {
+            players = new Dictionary<string, object> { [guest] = new { playerId = guest, coins = 77 }, [old] = new { playerId = old, coins = 55 } },
+            identityLinks = new Dictionary<string, string> { [guest] = guest, [old] = guest }
+        }));
+        Environment.SetEnvironmentVariable("SNAKE_DATA_FILE", file);
+        Environment.SetEnvironmentVariable("SNAKE_SQLITE_FILE", sqlite ? Path.Combine(dir, "store.sqlite") : null);
+        var service = Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { dir }, null)!;
+        var login = type.GetMethod("Login", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var sign = type.GetMethod("Sign", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var withPlayer = type.GetMethod("WithPlayer", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        async Task<(int, System.Text.Json.JsonElement)> InvokeLogin(string identity)
+        {
+            var context = new DefaultHttpContext { RequestServices = app.Services };
+            context.Response.Body = new MemoryStream();
+            var result = (IResult)login.Invoke(service, new object[] { context, identity, true })!;
+            await result.ExecuteAsync(context);
+            context.Response.Body.Position = 0;
+            using var json = await System.Text.Json.JsonDocument.ParseAsync(context.Response.Body);
+            return (context.Response.StatusCode, json.RootElement.Clone());
+        }
+        var a = await InvokeLogin("douyin:test:alice");
+        var b = await InvokeLogin("douyin:test:bob");
+        if (a.Item1 != 200 || b.Item1 != 200 || a.Item2.GetProperty("profile").GetProperty("playerId").GetString() != alice || b.Item2.GetProperty("profile").GetProperty("playerId").GetString() != bob || a.Item2.GetProperty("profile").GetProperty("coins").GetInt32() == 77)
+            throw new Exception("Registered identities incorrectly shared guest progress");
+        if ((await InvokeLogin("douyin:test:old")).Item1 != 409 || (await InvokeLogin("douyin:test:guest")).Item1 != 409)
+            throw new Exception("Legacy alias was not blocked at login");
+        var oldContext = new DefaultHttpContext { RequestServices = app.Services };
+        oldContext.Response.Body = new MemoryStream();
+        string token = (string)sign.Invoke(service, new object[] { guest + ":" + DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds() })!;
+        oldContext.Request.Headers.Authorization = "Bearer " + token;
+        var delegateType = withPlayer.GetParameters()[1].ParameterType;
+        var neverCalled = typeof(IdentityGuardHelper).GetMethod(nameof(IdentityGuardHelper.NeverCalled))!.MakeGenericMethod(delegateType.GenericTypeArguments[0]);
+        var action = Delegate.CreateDelegate(delegateType, neverCalled);
+        var oldResult = (IResult)withPlayer.Invoke(service, new object?[] { oldContext, action, null, false })!;
+        await oldResult.ExecuteAsync(oldContext);
+        if (oldContext.Response.StatusCode != 409) throw new Exception("Unexpired aliased session was not blocked");
+        Console.WriteLine("PASS identity isolation and legacy session guard " + (sqlite ? "SQLite" : "JSON"));
+    }
+    finally { Directory.Delete(dir, true); }
+}
+
+static class IdentityGuardHelper
+{
+    public static IResult NeverCalled<T>(T player, DateTimeOffset now) => throw new Exception("Aliased player was accessed");
 }
 
 sealed class BodyDetection : Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature

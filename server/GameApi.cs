@@ -129,25 +129,24 @@ sealed class GameApi
         string? appSecret = Environment.GetEnvironmentVariable("SNAKE_DOUYIN_SECRET");
         var result = await new DouyinSessionExchange(Http).Exchange(appId ?? "", appSecret ?? "", request.code, request.anonymousCode);
         if (result.Status != 200) return Fail(result.Error, result.Status);
+        if (result.IsAnonymous) return Fail("登录抖音后可同步进度，未登录可离线试玩", 401);
         string identity = "douyin:" + appId + ":" + result.OpenId;
-        string? anonymousIdentity = string.IsNullOrEmpty(result.AnonymousId) ? null : "douyin:" + appId + ":" + result.AnonymousId;
-        return Login(context, identity, anonymousIdentity);
+        // A device-scoped anonymous identifier cannot authorize merging or
+        // accessing another registered account on a shared phone.
+        return Login(context, identity, requireExactIdentity: true);
     }
 
-    private IResult Login(HttpContext context, string identity, string? fallbackIdentity = null)
+    private IResult Login(HttpContext context, string identity, bool requireExactIdentity = false)
     {
         string identityId = IdentityId(identity);
-        string? fallbackId = string.IsNullOrEmpty(fallbackIdentity) ? null : IdentityId(fallbackIdentity);
         var now = DateTimeOffset.UtcNow;
-        return Transact(null, new[] { identityId, fallbackId }, now, () =>
+        return Transact(null, new[] { identityId }, now, () =>
         {
             string id = data.identityLinks.TryGetValue(identityId, out var linked) ? linked : identityId;
-            if (!data.players.ContainsKey(id) && fallbackId != null)
-            {
-                string fallback = fallbackId;
-                if (data.identityLinks.TryGetValue(fallback, out var fallbackLinked)) fallback = fallbackLinked;
-                if (data.players.ContainsKey(fallback)) id = fallback;
-            }
+            // Earlier builds could map several registered identities to the
+            // same device-scoped guest. Do not silently expose or overwrite
+            // those existing records until their ownership can be resolved.
+            if (requireExactIdentity && (id != identityId || HasAlias(id))) return Fail("历史账号关联需要核验，暂无法同步进度", 409);
             if (data.players.TryGetValue(id, out var existing) && !SupportsProfile(context, existing, now)) return UpgradeRequired();
             data.identityLinks[identityId] = id;
             if (!data.players.TryGetValue(id, out var profile))
@@ -164,6 +163,8 @@ sealed class GameApi
 
     private static string IdentityId(string identity) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant()[..24];
 
+    private bool HasAlias(string playerId) => data.identityLinks.Any(entry => entry.Value == playerId && entry.Key != playerId);
+
     private IResult WithPlayer(HttpContext context, Func<PlayerProgress, DateTimeOffset, IResult> action, string? receiptRunId = null, bool preserveProfile = false)
     {
         string header = context.Request.Headers.Authorization.ToString();
@@ -174,6 +175,7 @@ sealed class GameApi
         return Transact(parts[0], null, now, () =>
         {
             if (!data.players.TryGetValue(parts[0], out var profile)) return Fail("账号不存在", 401);
+            if (HasAlias(parts[0])) return Fail("历史账号关联需要核验，暂无法同步进度", 409);
             if (!SupportsProfile(context, profile, now)) return UpgradeRequired();
             if (!preserveProfile)
             {

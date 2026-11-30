@@ -357,15 +357,18 @@ static void DouyinExchangeCases()
     // never-completing handler below exercises timeout behavior explicitly.
     var exchange = new DouyinSessionExchange(client);
     var result = exchange.Exchange("app id", "secret&key", "code+1", "anon/2").GetAwaiter().GetResult();
-    Check(result.Status == 200 && result.OpenId == "registered" && result.AnonymousId == "visitor", "registered/anonymous identities were not retained");
+    Check(result.Status == 200 && !result.IsAnonymous && result.OpenId == "registered" && result.AnonymousId == "visitor", "registered/anonymous identities were not retained");
     Check(seenUrl.Contains("appid=app%20id") && seenUrl.Contains("secret=secret%26key") && seenUrl.Contains("code=code%2B1") && seenUrl.Contains("anonymous_code=anon%2F2"), "request parameters were not encoded");
-    ExchangeResult Reply(string body, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK)
+    ExchangeResult Reply(string body, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK, string code = "code")
     {
         var stub = new FakeHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) }));
-        return new DouyinSessionExchange(new HttpClient(stub)).Exchange("app", "secret", null, "anon").GetAwaiter().GetResult();
+        return new DouyinSessionExchange(new HttpClient(stub)).Exchange("app", "secret", code, "anon").GetAwaiter().GetResult();
     }
     result = Reply("{\"error\":0,\"anonymous_openid\":\"visitor\"}");
-    Check(result.Status == 200 && result.OpenId == "visitor" && result.AnonymousId == "visitor", "anonymous identity not supported");
+    Check(result.Status == 200 && result.IsAnonymous && result.OpenId == "visitor" && result.AnonymousId == "visitor", "anonymous identity not supported");
+    result = Reply("{\"error\":0,\"openid\":\"registered\",\"anonymous_openid\":\"visitor\"}", code: null);
+    Check(result.Status == 200 && result.IsAnonymous && result.OpenId == "visitor", "openid without a login code was treated as authenticated");
+    Check(Reply("{\"error\":0,\"openid\":\"registered\"}", code: null).Status == 401, "openid without a login code was accepted");
     Check(Reply("{\"error\":40018}").Status == 401 && Reply("{\"error\":40019}").Status == 401, "invalid one-use code not rejected");
     Check(Reply("{\"error\":-1,\"errcode\":40018}").Status == 401 && Reply("{\"error\":-1,\"errcode\":40019}").Status == 401,
         "detailed invalid one-use code was misclassified as a service outage");

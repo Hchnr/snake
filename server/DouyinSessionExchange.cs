@@ -66,9 +66,12 @@ sealed class DouyinSessionExchange
             }
             if (detailCode.HasValue && detailCode.Value != 0) return Malformed();
             if (!ReadId(root, "openid", out var openId) || !ReadId(root, "anonymous_openid", out var anonymousId)) return Malformed();
-            openId = string.IsNullOrEmpty(openId) ? anonymousId : openId;
-            if (string.IsNullOrEmpty(openId)) return new(401, "抖音登录没有返回账号标识", null, null);
-            return new(200, "", openId, anonymousId);
+            // Only a real code plus openid identifies a signed-in account.
+            // anonymous_openid is device-scoped and must not become an
+            // authenticated account identity.
+            bool registered = !string.IsNullOrWhiteSpace(code) && !string.IsNullOrEmpty(openId);
+            if (!registered && string.IsNullOrEmpty(anonymousId)) return new(401, "抖音登录没有返回账号标识", null, null);
+            return new(200, "", registered ? openId : anonymousId, anonymousId, !registered);
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or JsonException or IOException or InvalidOperationException)
         {
@@ -89,4 +92,4 @@ sealed class DouyinSessionExchange
     private static ExchangeResult Malformed() => new(503, "抖音登录结果无法读取", null, null);
 }
 
-sealed record ExchangeResult(int Status, string Error, string? OpenId, string? AnonymousId);
+sealed record ExchangeResult(int Status, string Error, string? OpenId, string? AnonymousId, bool IsAnonymous = false);

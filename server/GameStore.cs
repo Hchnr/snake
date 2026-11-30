@@ -24,6 +24,7 @@ PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS identity_links (identity_id TEXT PRIMARY KEY, player_id TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS identity_links_player ON identity_links(player_id);
 CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, player_id TEXT NOT NULL, mode TEXT NOT NULL, day TEXT NOT NULL, rules TEXT NOT NULL, expires_at INTEGER NOT NULL, completed INTEGER NOT NULL, score INTEGER NOT NULL, finished_at INTEGER NOT NULL, payload TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS runs_player_expiry ON runs(player_id, expires_at);
 CREATE INDEX IF NOT EXISTS runs_board ON runs(day, rules, mode, completed, player_id, score DESC, finished_at);
@@ -67,6 +68,7 @@ CREATE INDEX IF NOT EXISTS ads_player_day ON ads(player_id, day);";
             string? linked = find.ExecuteScalar() as string;
             if (linked != null) result.identityLinks[identity] = linked;
             LoadPlayer(db, tx, result, linked ?? identity);
+            LoadAlias(db, tx, result, linked ?? identity);
         }
         return result;
     }
@@ -75,6 +77,7 @@ CREATE INDEX IF NOT EXISTS ads_player_day ON ads(player_id, day);";
     {
         var result = new GameData();
         LoadPlayer(db, tx, result, playerId);
+        LoadAlias(db, tx, result, playerId);
         ReadRows(db, tx, "SELECT id,payload FROM runs WHERE player_id=$id AND expires_at >= $now", result.runs,
             ("$id", playerId), ("$now", now));
         // A signed, completed run remains readable as a receipt after its
@@ -85,6 +88,12 @@ CREATE INDEX IF NOT EXISTS ads_player_day ON ads(player_id, day);";
         ReadRows(db, tx, "SELECT id,payload FROM rewards WHERE player_id=$id", result.rewards, ("$id", playerId));
         ReadRows(db, tx, "SELECT id,payload FROM ads WHERE player_id=$id AND day=$day", result.ads, ("$id", playerId), ("$day", day));
         return result;
+    }
+
+    private void LoadAlias(SqliteConnection db, SqliteTransaction tx, GameData data, string playerId)
+    {
+        using var command = Command(db, tx, "SELECT identity_id FROM identity_links WHERE player_id=$id AND identity_id<>$id LIMIT 1", ("$id", playerId));
+        if (command.ExecuteScalar() is string identity) data.identityLinks[identity] = playerId;
     }
 
     private void LoadPlayer(SqliteConnection db, SqliteTransaction tx, GameData data, string id)
