@@ -199,10 +199,6 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             fixedPve != null && fixedPve.Tick == 0 && !hasSteered && controlActions == 0;'''
         code = inject_once(code, before, '        private bool WaitingForInitialControl => false;')
         print('Diagnostic run without first-input waiting for the selected normal-round fixture.' if normal_best else 'Historical diagnostic fixture: first-input waiting bypassed in the temporary build.', flush=True)
-    if growth == '1':
-        before = '            if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete || (api.Config.ProtectedBitePreview && protectedFirstReplayArmed); }'
-        after = '            if (!PlayerPrefs.HasKey("snake.v034.localGrowthXp")) { PlayerPrefs.SetInt("snake.v034.localGrowthXp", 1049); PlayerPrefs.SetInt("snake.v034.localGrowthTutorial", 1); ' + ('PlayerPrefs.SetInt("snake.v034.protectedBiteTutorial", 1); ' if replay_protected == '1' else '') + '}\n' + before
-        code = inject_once(code, before, after)
     if normal_best or os.environ.get('SNAKE_STRENGTH_NORMAL_WAIT') == '1':
         before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
         code = inject_once(code, before, '            firstRun = false; // select ordinary rules; do not alter the simulation\n' + before)
@@ -392,6 +388,12 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     shutil.copy2(root / 'test/v3/StrengthPveReplayVector.cs', project / 'Assets/Snake/StrengthPveReplayVector.cs')
     front_path = project / 'Assets/Snake/SnakeGameFront.cs'
     front = front_path.read_text()
+    if growth == '1':
+        # Home now loads growth before the first match; seed the disposable
+        # fixture at the read boundary, not later in match construction.
+        before = '            if (localGrowthLoaded) return;'
+        after = '            if (!PlayerPrefs.HasKey("snake.v034.localGrowthXp")) { PlayerPrefs.SetInt("snake.v034.localGrowthXp", 1049); PlayerPrefs.SetInt("snake.v034.localGrowthTutorial", 1); ' + ('PlayerPrefs.SetInt("snake.v034.protectedBiteTutorial", 1); ' if replay_protected == '1' else '') + '}\n' + before
+        front = inject_once(front, before, after)
     if replay_protected == '1':
         before = '            protectedFirstReplayArmed = !protectedFirstReplayArmed;'
         front = inject_once(front, before, before + '\n            Debug.Log("SNAKE_TOUCH_REPLAY_ARM " + protectedFirstReplayArmed);')
