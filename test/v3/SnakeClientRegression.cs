@@ -3063,7 +3063,20 @@ namespace SnakeClub.Tests.Editor
                 Require(match.LastPlayerFruitPoints.Count == 3 && fruitRings[0] != null && fruitRings[1] != null &&
                     fruitRings[0].enabled && fruitRings[1].enabled && Mathf.Abs(fruitRings[0].GetPosition(0).x - .65f) < .01f &&
                     Mathf.Abs(fruitRings[1].GetPosition(0).x - .75f) < .01f, "simultaneous pickup cues missed actual positions or their bound");
+                var fruitSparks = (System.Collections.Generic.List<Matrix4x4>)typeof(ArenaRenderer).GetField("sparks", flags).GetValue(renderer);
+                Require(fruitSparks.Count == 12, "simultaneous pickups did not produce four bounded sparks per visible fruit");
+                foreach (var fruitPoint in match.LastPlayerFruitPoints)
+                {
+                    int nearby = 0;
+                    foreach (var spark in fruitSparks)
+                    {
+                        Vector3 position = spark.GetColumn(3);
+                        if (Mathf.Abs(Vector2.Distance(new Vector2(position.x, position.z), new Vector2(fruitPoint.x / 1000f, fruitPoint.y / 1000f)) - .28f) < .01f) nearby++;
+                    }
+                    Require(nearby >= 4, "fruit sparks missed a real pickup position");
+                }
                 renderer.ReducedEffects = true; renderer.Draw(match.RenderState(), "you");
+                Require(fruitSparks.Count == 0, "reduced effects retained pickup sparks");
                 Require(ring.enabled && ring.widthMultiplier > 0 && fruitRing.enabled && fruitRing.widthMultiplier > 0, "reduced effects hid a pickup or level cue");
                 var nextFruit = (System.Collections.Generic.List<PveFixedFruit>)match.Fruit;
                 nextFruit.Clear(); nextFruit.Add(new PveFixedFruit(new CapturePoint(600, 0), 0));
