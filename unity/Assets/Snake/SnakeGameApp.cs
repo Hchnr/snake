@@ -84,7 +84,7 @@ namespace SnakeClub
         private readonly List<EdgeObstacle> edgeObstacles = new List<EdgeObstacle>(9);
         private readonly List<Vector2> occludedRecoveryMarkers = new List<Vector2>(PveFixedWorld.RecoverySupplyCount);
         private readonly List<Rect> recoveryObstacles = new List<Rect>(12);
-        private readonly Rect[] firstBiteHudBounds = new Rect[5];
+        private readonly Rect[] firstBiteHudBounds = new Rect[7];
         private static readonly Rect GameTopBar = new Rect(48, 50, 984, 188);
         internal static string LocalGrowthHudTitle(int level, bool readFailed, bool saveFailed, bool invalidData) =>
             invalidData ? "进度异常 · 不保存" : readFailed ? "读取失败 · 不保存" : saveFailed ? "保存异常 · 进度未确认" : "本机成长 " + level + "级";
@@ -536,7 +536,17 @@ namespace SnakeClub
             {
                 bool powerPanelVisible = state != null && (fixedPve.StrengthBuffTicks(playerId) > 0 || fixedPve.StrengthLoopTicks(playerId) > 0 ||
                     state.strengthPickupVisible || state.strengthPickupPending);
-                FirstBiteHudBounds(firstBiteHudBounds, Screen.safeArea, Screen.width, Screen.height, powerPanelVisible);
+                bool contactVisible = state != null && !string.IsNullOrEmpty(StrengthContactNotice.Text(fixedPve, state.tick, out _));
+                bool captureVisible = state != null && !contactVisible && !string.IsNullOrEmpty(
+                    CaptureNotice.Text(state, playerId, false, true, fixedPve.StrengthLoopTicks(playerId)));
+                Rect contactBounds = default;
+                if (ContactNoticeLayout.TryGetArea(contactVisible, captureVisible, out var contactArea))
+                    contactBounds = new Rect(contactArea.x, contactArea.y, contactArea.width, contactArea.height);
+                bool killVisible = state != null && !string.IsNullOrEmpty(killFeedback.Current(state));
+                bool levelVisible = state != null && !killVisible && !string.IsNullOrEmpty(StrengthLevelNotice.Text(fixedPve, state.tick));
+                Rect headlineBounds = killVisible || levelVisible
+                    ? GuardHeadlineArea(EscapeHeadlineActive(fixedPve, state), killVisible, fixedPve.BiteGuardRemaining > 0) : default;
+                FirstBiteHudBounds(firstBiteHudBounds, Screen.safeArea, Screen.width, Screen.height, powerPanelVisible, contactBounds, headlineBounds);
                 arenaRenderer.FirstBiteHudBounds = firstBiteHudBounds;
             }
             else arenaRenderer.FirstBiteHudBounds = null;
@@ -673,14 +683,17 @@ namespace SnakeClub
 
         // The first-bite coach displays the bottom panel whenever it has a
         // target. Exclude it along with fixed controls before choosing a ring.
-        internal static void FirstBiteHudBounds(Rect[] result, Rect safe, float width, float height, bool powerPanelVisible)
+        internal static void FirstBiteHudBounds(Rect[] result, Rect safe, float width, float height, bool powerPanelVisible,
+            Rect contactBounds, Rect headlineBounds)
         {
-            if (result == null || result.Length < 5) throw new ArgumentException("Five HUD bounds required", nameof(result));
+            if (result == null || result.Length < 7) throw new ArgumentException("Seven HUD bounds required", nameof(result));
             result[0] = GameUiScreenRect(GameTopBar, safe, width, height);
             result[1] = GameUiScreenRect(GameMiniMap, safe, width, height);
             result[2] = GameUiScreenRect(GamePauseButton, safe, width, height);
             result[3] = GameUiScreenRect(StrengthGuidancePanel, safe, width, height);
             result[4] = powerPanelVisible ? GameUiScreenRect(StrengthPowerPanel, safe, width, height) : default;
+            result[5] = contactBounds.width > 0 && contactBounds.height > 0 ? GameUiScreenRect(contactBounds, safe, width, height) : default;
+            result[6] = headlineBounds.width > 0 && headlineBounds.height > 0 ? GameUiScreenRect(headlineBounds, safe, width, height) : default;
         }
 
         // Projected sprite bounds use bottom-left screen pixels; nameplate

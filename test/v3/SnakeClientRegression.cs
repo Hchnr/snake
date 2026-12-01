@@ -3254,8 +3254,9 @@ namespace SnakeClub.Tests.Editor
                 hudProperty.SetValue(renderer, null); renderer.Draw(state, "you");
                 Require(ring.enabled && (int)selected.GetValue(renderer) == b, "uncovered weak point did not restore guidance");
                 var hudMethod = typeof(SnakeGameApp).GetMethod("FirstBiteHudBounds", BindingFlags.Static | BindingFlags.NonPublic);
-                var hudRects = new Rect[5];
-                hudMethod.Invoke(null, new object[] { hudRects, new Rect(10, 20, 300, 600), 320f, 640f, true });
+                var hudRects = new Rect[7];
+                var contact = new Rect(190, 520, 700, 90); var headline = new Rect(250, 430, 580, 110);
+                hudMethod.Invoke(null, new object[] { hudRects, new Rect(10, 20, 300, 600), 320f, 640f, true, contact, headline });
                 var clearMethod = typeof(ArenaRenderer).GetMethod("FirstBiteClearOfHud", BindingFlags.Static | BindingFlags.NonPublic);
                 foreach (var obstacle in hudRects)
                     Require(obstacle.width > 0 && obstacle.height > 0 &&
@@ -3263,8 +3264,22 @@ namespace SnakeClub.Tests.Editor
                         "fixed HUD area did not block the guide");
                 Require(!(bool)clearMethod.Invoke(null, new object[] { new Vector3(hudRects[2].xMin - 2, hudRects[2].center.y, 1), new[] { hudRects[2] }, 3f }),
                     "ring radius was ignored near a HUD edge");
-                hudMethod.Invoke(null, new object[] { hudRects, new Rect(10, 20, 300, 600), 320f, 640f, false });
-                Require(hudRects[4].width == 0, "hidden power panel left a stale obstacle");
+                hudMethod.Invoke(null, new object[] { hudRects, new Rect(10, 20, 300, 600), 320f, 640f, false, default(Rect), default(Rect) });
+                Require(hudRects[4].width == 0 && hudRects[5].width == 0 && hudRects[6].width == 0,
+                    "hidden transient panels left stale obstacles");
+                // Project a temporary combat panel over the currently selected
+                // real weak segment, then let the renderer choose an alternative.
+                var fromPixels = typeof(SnakeGameApp).GetMethod("NameplateVirtualBounds", BindingFlags.Static | BindingFlags.NonPublic);
+                var fullScreen = new Rect(0, 0, Screen.width, Screen.height);
+                var blockedPixels = new Rect(chosenPixel.x - 1, chosenPixel.y - 1, 2, 2);
+                var virtualPanel = (Rect)fromPixels.Invoke(null, new object[] { blockedPixels, fullScreen, (float)Screen.width, (float)Screen.height });
+                hudMethod.Invoke(null, new object[] { hudRects, fullScreen, (float)Screen.width, (float)Screen.height, false, virtualPanel, default(Rect) });
+                hudProperty.SetValue(renderer, new[] { hudRects[5] }); renderer.Draw(state, "you");
+                Require(!ring.enabled, "transient combat panel did not hide the covered first-bite cue");
+                target.segments[a] = new Point(8f, 0); renderer.Draw(state, "you");
+                Require(ring.enabled && (int)selected.GetValue(renderer) == a, "transient panel prevented an uncovered alternative");
+                target.segments[a] = new Point(16f, 0); hudProperty.SetValue(renderer, null); renderer.Draw(state, "you");
+                Require(ring.enabled && (int)selected.GetValue(renderer) == b, "guide did not return after transient panel cleared");
                 var screenCheck = typeof(ArenaRenderer).GetMethod("FirstBitePointOnScreen", BindingFlags.Static | BindingFlags.NonPublic);
                 bool OnScreen(Vector3 p, Rect safe, bool previous = false, float radius = 0f) => (bool)screenCheck.Invoke(null, new object[] { p, safe, 200f, 400f, previous, radius });
                 var inset = new Rect(10, 20, 180, 350);
