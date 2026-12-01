@@ -127,6 +127,7 @@ namespace SnakeClub.Tests.Editor
                 TestAmbientFloorGlints();
                 TestReferenceLayers();
                 TestStrengthPickupWarningVisual();
+                TestFeedbackGeneratedClipCleanup();
                 TestArenaOwnedResourceCleanup();
                 TestStrengthLevelVisual();
                 TestFirstBiteGuidanceVisual();
@@ -3041,6 +3042,36 @@ namespace SnakeClub.Tests.Editor
                 }
                 Require(before == Snapshot(), "ambient rendering changed simulation diagnostics");
                 Debug.Log("PASS Unity ambient floor glints are bounded, pause-safe and visual-only");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestFeedbackGeneratedClipCleanup()
+        {
+            var root = new GameObject("Feedback clip cleanup");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var feedback = root.AddComponent<ArenaFeedback>();
+                var type = typeof(ArenaFeedback);
+                var clips = new System.Collections.Generic.List<AudioClip>();
+                type.GetField("soundClipLoaderOverride", flags).SetValue(feedback,
+                    new Func<string, float, float, float, AudioClip>((name, from, to, seconds) =>
+                    {
+                        var clip = AudioClip.Create(name, 128, 1, 22050, false);
+                        clips.Add(clip); return clip;
+                    }));
+                type.GetMethod("Initialize", flags).Invoke(feedback, null);
+                var shared = Resources.Load<AudioClip>("Music/Home");
+                type.GetField("homeMusic", flags).SetValue(feedback, shared);
+                Require(clips.Count == 12 && type.GetField("countdown", flags).GetValue(feedback) != null,
+                    "generated sound fixture did not include countdown");
+                // The edit-mode fixture invokes lifecycle cleanup directly;
+                // no audio source is played.
+                type.GetMethod("OnDestroy", flags).Invoke(feedback, null);
+                Require(clips.TrueForAll(clip => clip == null), "a generated feedback clip was not released");
+                if (shared != null) Require(Resources.Load<AudioClip>("Music/Home") == shared, "shared background music was destroyed");
+                Debug.Log("PASS Unity generated feedback clips are released without destroying shared music");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

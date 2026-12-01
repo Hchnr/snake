@@ -336,13 +336,20 @@ namespace SnakeClub
             return clip;
         }
 
+        private static void ReleaseGenerated(AudioClip clip)
+        {
+            if (clip == null) return;
+            if (Application.isPlaying) Destroy(clip);
+            else DestroyImmediate(clip);
+        }
+
         private void OnDestroy()
         {
-            if (homeGenerated && homeMusic != null) Destroy(homeMusic); if (battleGenerated && battleMusic != null) Destroy(battleMusic);
-            if (growth != null) Destroy(growth); if (rebound != null) Destroy(rebound);
-            if (elimination != null) Destroy(elimination); if (capture != null) Destroy(capture); if (star != null) Destroy(star); if (finish != null) Destroy(finish);
-            if (strengthBite != null) Destroy(strengthBite); if (strengthCombo != null) Destroy(strengthCombo); if (strengthDamage != null) Destroy(strengthDamage);
-            if (strengthLevelUp != null) Destroy(strengthLevelUp); if (strengthPickup != null) Destroy(strengthPickup);
+            if (homeGenerated) ReleaseGenerated(homeMusic); if (battleGenerated) ReleaseGenerated(battleMusic);
+            ReleaseGenerated(growth); ReleaseGenerated(rebound);
+            ReleaseGenerated(elimination); ReleaseGenerated(capture); ReleaseGenerated(star); ReleaseGenerated(finish); ReleaseGenerated(countdown);
+            ReleaseGenerated(strengthBite); ReleaseGenerated(strengthCombo); ReleaseGenerated(strengthDamage);
+            ReleaseGenerated(strengthLevelUp); ReleaseGenerated(strengthPickup);
         }
     }
 }
