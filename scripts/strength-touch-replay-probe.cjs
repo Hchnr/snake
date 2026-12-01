@@ -22,7 +22,7 @@ const chrome = spawn(process.argv[2], [
   '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'
 ], { stdio: 'ignore' });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-let ws, cdp, events = [], failure, multiFruitCapture, firstBiteCapture, headThreatCapture, recentHeadCapture, suppressedHeadCapture;
+let ws, cdp, events = [], failure, multiFruitCapture, firstBiteCapture, headThreatCapture, recentHeadCapture, suppressedHeadCapture, protectedBiteCapture;
 chrome.on('error', error => { failure = 'Chrome failed to start: ' + error.message; if (cdp) cdp.fail(Error(failure)); });
 function stopChrome() {
   if (chrome.exitCode !== null || chrome.signalCode !== null) return;
@@ -95,6 +95,8 @@ async function main() {
     if (message.method === 'Runtime.consoleAPICalled') {
       const text = message.params.args.map(a => a.value || a.description || '').join(' ');
       if (text.includes('SNAKE_TOUCH_') || text.includes('SNAKE_STRENGTH_E2E ')) events.push(text);
+      if (process.env.SNAKE_STRENGTH_REQUIRE_PROTECTED_BITE === '1' && text.includes('SNAKE_TOUCH_PROTECTED_BITE ') && !protectedBiteCapture)
+        protectedBiteCapture = (async () => { await delay(40); await capture('actual-protected-bite'); })();
       if (process.env.SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT === '1' && text.includes('SNAKE_TOUCH_REAL_MULTI_FRUIT ') && !multiFruitCapture)
         multiFruitCapture = (async () => { await delay(40); await capture('actual-multi-fruit'); })();
       if (process.env.SNAKE_STRENGTH_CAPTURE_FIRST_BITE === '1' && text.includes('SNAKE_TOUCH_REAL_FIRST_BITE ') && !firstBiteCapture)
@@ -232,6 +234,14 @@ async function main() {
     console.log('PASS actual timer display: ' + timer);
   }
   await waitFor(() => hasSince(0, 'SNAKE_STRENGTH_E2E '), 'complete actual-touch match and local replay', matchTimeoutSeconds * 1000);
+  if (process.env.SNAKE_STRENGTH_REQUIRE_PROTECTED_BITE === '1') {
+    const line = events.find(e => /SNAKE_TOUCH_PROTECTED_BITE \d+ \d+ \d+ -?\d+/.test(e));
+    const match = line && line.match(/SNAKE_TOUCH_PROTECTED_BITE (\d+) (\d+) (\d+) (-?\d+)/);
+    if (!match || Number(match[1]) < 60 || Number(match[1]) >= 80 || Number(match[2]) < 1 ||
+        Number(match[3]) < 1 || Number(match[4]) >= Number(match[1])) throw Error('Missing or invalid actual protected bite: ' + line);
+    if (protectedBiteCapture) await protectedBiteCapture;
+    console.log('PASS actual protected bite: tick ' + match[1] + ', shield ticks ' + match[2] + ', segments ' + match[3]);
+  }
   let headThreatMissing = false, recentHeadMissing = false, suppressedHeadMissing = false;
   if (process.env.SNAKE_STRENGTH_CAPTURE_HEAD_THREAT === '1') {
     const headThreat = events.find(e => /SNAKE_TOUCH_REAL_HEAD_THREAT \d+ \S+/.test(e));
