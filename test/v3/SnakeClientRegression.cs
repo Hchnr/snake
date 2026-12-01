@@ -3108,7 +3108,14 @@ namespace SnakeClub.Tests.Editor
                     fruitRings[0].enabled && fruitRings[1].enabled && Mathf.Abs(fruitRings[0].GetPosition(0).x - .65f) < .01f &&
                     Mathf.Abs(fruitRings[1].GetPosition(0).x - .75f) < .01f, "simultaneous pickup cues missed actual positions or their bound");
                 var fruitSparks = (System.Collections.Generic.List<Matrix4x4>)typeof(ArenaRenderer).GetField("sparks", flags).GetValue(renderer);
-                Require(fruitSparks.Count == 12, "simultaneous pickups did not produce four bounded sparks per visible fruit");
+                Require(fruitSparks.Count == 18, "simultaneous pickups and level-up did not produce bounded sparks");
+                Vector3 levelCenter = new Vector3(match.Fighters[0].motion.X / 1000f, .55f, match.Fighters[0].motion.Y / 1000f);
+                for (int i = 12; i < 18; i++)
+                {
+                    Vector3 spark = fruitSparks[i].GetColumn(3);
+                    Require(Mathf.Abs(Vector2.Distance(new Vector2(spark.x, spark.z), new Vector2(levelCenter.x, levelCenter.z)) - .7f) < .01f &&
+                        Mathf.Abs(spark.y - levelCenter.y) < .01f, "level-up spark was not at the actual player");
+                }
                 foreach (var fruitPoint in match.LastPlayerFruitPoints)
                 {
                     int nearby = 0;
@@ -3119,15 +3126,24 @@ namespace SnakeClub.Tests.Editor
                     }
                     Require(nearby >= 4, "fruit sparks missed a real pickup position");
                 }
+                var clock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
+                Vector3 firstLevelSpark = fruitSparks[12].GetColumn(3);
+                clock.Advance(.2f, false); renderer.Draw(match.RenderState(), "you");
+                Vector3 movingLevelSpark = fruitSparks[12].GetColumn(3);
+                Require(movingLevelSpark.y > firstLevelSpark.y && (movingLevelSpark - firstLevelSpark).sqrMagnitude > .01f,
+                    "level-up sparks did not rise and move over time");
+                renderer.MotionPaused = true; clock.Advance(.3f, true); renderer.Draw(match.RenderState(), "you");
+                Require(((Vector3)fruitSparks[12].GetColumn(3) - movingLevelSpark).sqrMagnitude < .000001f,
+                    "paused level-up sparks continued moving");
+                renderer.MotionPaused = false;
                 renderer.ReducedEffects = true; renderer.Draw(match.RenderState(), "you");
-                Require(fruitSparks.Count == 0, "reduced effects retained pickup sparks");
+                Require(fruitSparks.Count == 0, "reduced effects retained pickup or level-up sparks");
                 Require(ring.enabled && ring.widthMultiplier > 0 && fruitRing.enabled && fruitRing.widthMultiplier > 0, "reduced effects hid a pickup or level cue");
                 var nextFruit = (System.Collections.Generic.List<PveFixedFruit>)match.Fruit;
                 nextFruit.Clear(); nextFruit.Add(new PveFixedFruit(new CapturePoint(600, 0), 0));
                 match.Step(0, false); renderer.Draw(match.RenderState(), "you");
                 Require(match.LastPlayerFruitPoints.Count == 1 && fruitRing.enabled && !fruitRings[0].enabled && !fruitRings[1].enabled,
                     "a later single pickup retained stale burst positions");
-                var clock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
                 clock.Advance(1f, false); renderer.Draw(match.RenderState(), "you");
                 Require(!ring.enabled && !fruitRing.enabled && !fruitRings[0].enabled && !fruitRings[1].enabled, "an expired level or pickup effect replayed");
                 renderer.MotionPaused = true;

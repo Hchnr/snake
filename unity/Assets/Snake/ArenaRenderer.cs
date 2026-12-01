@@ -1020,6 +1020,19 @@ namespace SnakeClub
                 float progress = levelAge / .8f;
                 PlaceRing(strengthLevelRing, new Vector3(head.x, .34f, head.y), ReducedEffects ? 1.3f : Mathf.Lerp(1.1f, 2.1f, progress));
                 strengthLevelRing.widthMultiplier = ReducedEffects ? .16f : .20f * (1f - progress);
+                if (!ReducedEffects)
+                {
+                    // Reuse the existing pickup spark batch; no new objects or
+                    // draw call, and only a real player level-up starts it.
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float angle = i * Mathf.PI / 3f + progress * .7f;
+                        float radius = .7f + 1.1f * progress;
+                        Vector3 point = new Vector3(head.x + Mathf.Cos(angle) * radius, .55f + 2f * progress,
+                            head.y + Mathf.Sin(angle) * radius);
+                        sparks.Add(Matrix4x4.TRS(point, Quaternion.identity, Vector3.one * (.20f * (1f - progress))));
+                    }
+                }
             }
             DrawStrengthImpact(strengthAttackRing, strengthAttackPoint, strengthAttackStarted, streak: strengthAttackStreak);
             DrawStrengthImpact(strengthDamageRing, strengthDamagePoint, strengthDamageStarted, true);
