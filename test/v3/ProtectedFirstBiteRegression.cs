@@ -38,9 +38,10 @@ public static class ProtectedFirstBiteRegression
         Check(world.BirthProtectedBiteActive && state.snakes[1].strengthWeakSegments.Contains(true), "valid target was not marked while protected");
         Check(!state.snakes[0].strengthThreatSegments.Contains(true), "protected player's body incorrectly marked threatened");
         var notice = new StrengthProtectionNotice(); notice.Observe(world, state, "you");
-        Check(notice.Text(world, state, "you", false).Contains("可吃无保护弱身体"), "birth protection cue disagrees with candidate");
+        Check(notice.Text(world, state, "you", false).Contains("金点可尝试吞食"), "unprotected-opponent cue disagrees with candidate");
         fighters[1].shieldTicks = 1; state = world.RenderState();
         Check(!state.snakes[1].strengthWeakSegments.Contains(true), "protected defender marked edible");
+        Check(notice.Text(world, state, "you", false).Contains("对手也有保护"), "protected-opponent cue incorrectly suggested a bite");
         fighters[1].shieldTicks = 0; fighters[0].squeezeEscapeTicks = 1; state = world.RenderState();
         Check(!world.BirthProtectedBiteActive && !state.snakes[1].strengthWeakSegments.Contains(true), "squeeze protection allowed protected bite");
         fighters[0].squeezeEscapeTicks = 0; fighters[0].shieldTicks = 0; state = world.RenderState();
