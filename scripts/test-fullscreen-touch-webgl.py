@@ -12,6 +12,7 @@ Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
 temporary strength-practice skin trial; no account or network service is used.
 Set SNAKE_TOUCH_FRUIT_SCREENSHOT to capture a real pickup in a controlled scene.
 Set SNAKE_TOUCH_FRUIT_MULTIPLE=1 with that option to exercise a same-step burst.
+Set SNAKE_TOUCH_LEVEL_SPARKS=1 with both options to trigger a real level-up.
 Set SNAKE_TOUCH_FIRST_BITE_DISTANT=1 with SNAKE_TOUCH_FIRST_BITE_SCREENSHOT to
 check an eligible weak-body guide more than ten world units away.
 Set SNAKE_TOUCH_FIRST_BITE_SCREENSHOT to capture an eligible weak-body guide
@@ -96,6 +97,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+    if os.environ.get('SNAKE_TOUCH_LEVEL_SPARKS') == '1' and (not os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FRUIT_MULTIPLE') != '1'):
+        sys.exit('Level sparkle fixture requires multi-fruit screenshot.')
     if os.environ.get('SNAKE_TOUCH_BOUNDARY_SCREENSHOT') and os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
         sys.exit('Choose either boundary or growth fixture.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1' and os.environ.get('SNAKE_TOUCH_GROWTH_BEST') != '1':
@@ -468,6 +471,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             shield_override += '''            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 700, fixedPve.Fighters[0].motion.Y + 500), 0));
             diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 700, fixedPve.Fighters[0].motion.Y - 500), 0));
 '''
+        if os.environ.get('SNAKE_TOUCH_LEVEL_SPARKS') == '1':
+            shield_override += '''            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 300, fixedPve.Fighters[0].motion.Y + 650), 0));
+            diagnosticFruit.Add(new PveFixedFruit(new CapturePoint(fixedPve.Fighters[0].motion.X + 300, fixedPve.Fighters[0].motion.Y - 650), 0));
+'''
     if os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1':
         shield_override += '''            if (!fixedPve.LocalMultiOpening) throw new InvalidOperationException("Expected multi-opening candidate");
             Debug.Log("SNAKE_TOUCH_MULTI_OPENING_OK");
@@ -636,6 +643,14 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             if (!diagnosticFruitFrozen && strengthFruitStarted >= 0f && fruitAge >= .2f && fruitAge < .45f)
             { diagnosticFruitFrozen = true; Debug.Log("SNAKE_TOUCH_FRUIT_REAL tick=" + seenStrengthFruitTick + " additional=" + additionalFruitCount); }
 '''
+        renderer = inject_once(renderer, before, after)
+    if os.environ.get('SNAKE_TOUCH_LEVEL_SPARKS') == '1':
+        before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
+        renderer = inject_once(renderer, before, '        private bool diagnosticLevelSparkLogged;\n' + before)
+        before = '            DrawStrengthImpact(strengthAttackRing, strengthAttackPoint, strengthAttackStarted, streak: strengthAttackStreak);'
+        after = '''            if (!diagnosticLevelSparkLogged && strengthLevelRing.enabled && seenStrengthLevelTick == state.tick)
+            { diagnosticLevelSparkLogged = true; Debug.Log("SNAKE_TOUCH_LEVEL_SPARKS " + state.tick + " " + sparks.Count); }
+''' + before
         renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
         before = '        public bool TryCharacterScreenBounds(string id, out Rect screenBounds)'
