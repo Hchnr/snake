@@ -127,6 +127,7 @@ namespace SnakeClub.Tests.Editor
                 TestAmbientFloorGlints();
                 TestReferenceLayers();
                 TestStrengthPickupWarningVisual();
+                TestArenaOwnedResourceCleanup();
                 TestStrengthLevelVisual();
                 TestFirstBiteGuidanceVisual();
                 var client = owner.AddComponent<GameApiClient>();
@@ -3042,6 +3043,34 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity ambient floor glints are bounded, pause-safe and visual-only");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestArenaOwnedResourceCleanup()
+        {
+            var sharedGround = Resources.Load<Texture2D>("ArenaStage");
+            for (int cycle = 0; cycle < 3; cycle++)
+            {
+                var root = new GameObject("Arena owned resource cleanup");
+                var renderer = root.AddComponent<ArenaRenderer>();
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                var owned = (System.Collections.Generic.List<UnityEngine.Object>)typeof(ArenaRenderer).GetField("ownedResources", flags).GetValue(renderer);
+                var captured = owned.ToArray();
+                Require(captured.Length >= 20 && Array.TrueForAll(captured, value => value != null), "runtime resources were not tracked");
+                var sharedSphere = (Mesh)typeof(ArenaRenderer).GetField("sphere", flags).GetValue(renderer);
+                var sharedMaterial = Resources.Load<Material>("ArenaMaterial");
+                Require(Array.IndexOf(captured, sharedGround) < 0 && Array.IndexOf(captured, sharedSphere) < 0 &&
+                    Array.IndexOf(captured, sharedMaterial) < 0, "shared assets or built-in mesh were incorrectly owned");
+                // Edit-mode fixtures are not guaranteed to receive OnDestroy;
+                // invoke it explicitly, then verify all owned native objects.
+                typeof(ArenaRenderer).GetMethod("OnDestroy", flags).Invoke(renderer, null);
+                Require(Array.TrueForAll(captured, value => value == null), "renderer left a runtime material, mesh or texture alive");
+                UnityEngine.Object.DestroyImmediate(root);
+                if (sharedGround != null) Require(Resources.Load<Texture2D>("ArenaStage") == sharedGround, "renderer destroyed a shared ground asset");
+                Require(sharedSphere != null && (sharedMaterial == null || Resources.Load<Material>("ArenaMaterial") == sharedMaterial),
+                    "renderer destroyed a shared primitive or material");
+            }
+            Debug.Log("PASS Unity arena runtime-owned resources are released without destroying shared assets");
         }
 
         private static void TestStrengthLevelVisual()

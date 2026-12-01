@@ -52,6 +52,14 @@ namespace SnakeClub
         private readonly Dictionary<string, LineRenderer> opponentMarkers = new Dictionary<string, LineRenderer>();
         private readonly Dictionary<string, LineRenderer> protectionMarkers = new Dictionary<string, LineRenderer>();
         private readonly List<Transform> crystals = new List<Transform>();
+        // Only runtime-created objects belong here. Resources-loaded assets and
+        // built-in primitive meshes remain shared and must never be destroyed.
+        private readonly List<UnityEngine.Object> ownedResources = new List<UnityEngine.Object>();
+        private T Own<T>(T value) where T : UnityEngine.Object
+        {
+            if (value != null) ownedResources.Add(value);
+            return value;
+        }
         private Material[] bodyMaterials;
         private Material[] fruitMaterials;
         private Material eyeMaterial;
@@ -256,7 +264,7 @@ namespace SnakeClub
             var cylinderSample = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             cylinder = cylinderSample.GetComponent<MeshFilter>().sharedMesh;
             Destroy(cylinderSample);
-            cone = CreateCone();
+            cone = Own(CreateCone());
             bodyMaterials = new Material[Palette.Length];
             fruitMaterials = new Material[FruitColors.Length];
             for (int i = 0; i < Palette.Length; i++) bodyMaterials[i] = MakeMaterial(Palette[i], .28f);
@@ -277,9 +285,9 @@ namespace SnakeClub
             ambientMaterial = MakeMaterial(new Color(.18f, .46f, .49f), 0f);
             CreateAmbientMesh();
             var lineShader = Shader.Find("Sprites/Default");
-            trailLineMaterial = lineShader != null ? new Material(lineShader) : MakeMaterial(Color.white, 0);
+            trailLineMaterial = lineShader != null ? Own(new Material(lineShader)) : MakeMaterial(Color.white, 0);
             var impactShader = Resources.Load<Shader>("ImpactOverlay");
-            if (impactShader != null && impactShader.isSupported) damageImpactMaterial = new Material(impactShader);
+            if (impactShader != null && impactShader.isSupported) damageImpactMaterial = Own(new Material(impactShader));
             SetupScene();
         }
 
@@ -291,7 +299,7 @@ namespace SnakeClub
             material.SetFloat("_Metallic", metallic);
             material.SetFloat("_Glossiness", .55f);
             material.enableInstancing = true;
-            return material;
+            return Own(material);
         }
 
         private void SetupScene()
@@ -345,7 +353,7 @@ namespace SnakeClub
             }
             else
             {
-                var grid = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+                var grid = Own(new Texture2D(64, 64, TextureFormat.RGBA32, false));
                 grid.wrapMode = TextureWrapMode.Repeat;
                 for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++)
                 {
@@ -366,7 +374,7 @@ namespace SnakeClub
             Destroy(outerFloor.GetComponent<Collider>());
             outerFloor.transform.position = new Vector3(0, -.12f, 0);
             outerFloor.transform.localScale = Vector3.one * (Arena.WorldHalfSize * 4 / 10f);
-            outerBackdropMaterial = new Material(floorMat) { color = new Color(.30f, .48f, .52f) };
+            outerBackdropMaterial = Own(new Material(floorMat) { color = new Color(.30f, .48f, .52f) });
             outerBackdropMaterial.mainTextureScale = floorMat.mainTextureScale * 2;
             outerFloor.GetComponent<Renderer>().sharedMaterial = outerBackdropMaterial;
 
@@ -1202,12 +1210,13 @@ namespace SnakeClub
             if (captureSweepMesh != null) Destroy(captureSweepMesh);
             if (crystalInlayMesh != null) Destroy(crystalInlayMesh);
             if (ambientMesh != null) Destroy(ambientMesh);
-            if (ambientMaterial != null) Destroy(ambientMaterial);
-            if (damageImpactMaterial != null) Destroy(damageImpactMaterial);
-            if (trailPulseMaterial != null) Destroy(trailPulseMaterial);
-            if (weakPointMaterial != null) Destroy(weakPointMaterial);
-            if (threatMaterial != null) Destroy(threatMaterial);
-            if (outerBackdropMaterial != null) Destroy(outerBackdropMaterial);
+            foreach (var resource in ownedResources)
+            {
+                if (resource == null) continue;
+                if (Application.isPlaying) Destroy(resource);
+                else DestroyImmediate(resource);
+            }
+            ownedResources.Clear();
         }
 
         private int ResolveVisualSkin(SnakeState snake, string playerId, int playerVisual)
