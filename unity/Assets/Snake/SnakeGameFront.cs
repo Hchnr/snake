@@ -50,7 +50,7 @@ namespace SnakeClub
         private bool opportunityPracticeCompleted;
         private const string LocalGrowthXpKey = "snake.v034.localGrowthXp", LocalGrowthTutorialKey = "snake.v034.localGrowthTutorial", ProtectedBiteTutorialKey = "snake.v034.protectedBiteTutorial";
         private string LocalGrowthTutorialStorageKey => api != null && api.Config.ProtectedBitePreview ? ProtectedBiteTutorialKey : LocalGrowthTutorialKey;
-        private bool localGrowthLoaded, localGrowthReadFailed, localGrowthSaveFailed, localGrowthTutorialComplete;
+        private bool localGrowthLoaded, localGrowthReadFailed, localGrowthInvalidData, localGrowthSaveFailed, localGrowthTutorialComplete;
         private int localGrowthXp;
         private bool protectedFirstReplayArmed;
         private PveFixedWorld protectedFirstReplayWorld;
@@ -482,10 +482,15 @@ namespace SnakeClub
             localGrowthLoaded = true;
             try
             {
-                int xp = StrengthLocalGrowth.ClampExperience(localGrowthRead(LocalGrowthXpKey, 0));
-                bool tutorialComplete = localGrowthRead(LocalGrowthTutorialStorageKey, 0) == 1;
+                int xp = localGrowthRead(LocalGrowthXpKey, 0);
+                int tutorial = localGrowthRead(LocalGrowthTutorialStorageKey, 0);
+                if (xp < 0 || xp > StrengthLocalGrowth.MaxExperience || (tutorial != 0 && tutorial != 1))
+                {
+                    localGrowthInvalidData = localGrowthReadFailed = true;
+                    return;
+                }
                 localGrowthXp = xp;
-                localGrowthTutorialComplete = tutorialComplete;
+                localGrowthTutorialComplete = tutorial == 1;
             }
             catch (Exception) { localGrowthReadFailed = true; }
         }
@@ -503,7 +508,7 @@ namespace SnakeClub
             if (localGrowthReadFailed)
             {
                 localGrowthRecordedWorld = world;
-                return localGrowthRecordedText = "本机进度读取失败 · 本局未保存";
+                return localGrowthRecordedText = localGrowthInvalidData ? "本机进度异常 · 本局未保存" : "本机进度读取失败 · 本局未保存";
             }
             int before = localGrowthXp;
             int earned = StrengthLocalGrowth.EarnedExperience(true, actions, world.Tick, world.PlayerSegmentsEaten, world.Fighters[0].kills);

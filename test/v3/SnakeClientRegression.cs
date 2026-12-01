@@ -3408,9 +3408,10 @@ namespace SnakeClub.Tests.Editor
                 FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
                 void Call(string name) => type.GetMethod(name, flags).Invoke(app, null);
                 var growthHudTitle = type.GetMethod("LocalGrowthHudTitle", BindingFlags.Static | BindingFlags.NonPublic);
-                Require((string)growthHudTitle.Invoke(null, new object[] { 2, false, false }) == "本机成长 2级" &&
-                    (string)growthHudTitle.Invoke(null, new object[] { 1, true, true }) == "读取失败 · 不保存" &&
-                    (string)growthHudTitle.Invoke(null, new object[] { 2, false, true }) == "保存异常 · 进度未确认",
+                Require((string)growthHudTitle.Invoke(null, new object[] { 2, false, false, false }) == "本机成长 2级" &&
+                    (string)growthHudTitle.Invoke(null, new object[] { 1, true, true, false }) == "读取失败 · 不保存" &&
+                    (string)growthHudTitle.Invoke(null, new object[] { 2, false, true, false }) == "保存异常 · 进度未确认" &&
+                    (string)growthHudTitle.Invoke(null, new object[] { 1, true, false, true }) == "进度异常 · 不保存",
                     "growth HUD did not distinguish a failed read from saved progress");
                 Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
                 Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
@@ -3496,6 +3497,36 @@ namespace SnakeClub.Tests.Editor
                             "later match overwrote progress after read failure");
                     }
                     finally { UnityEngine.Object.DestroyImmediate(failedRoot); }
+                }
+                foreach (var invalid in new[] { (key: xpKey, value: -1), (key: xpKey, value: StrengthLocalGrowth.MaxExperience + 1),
+                    (key: xpKey, value: int.MaxValue), (key: tutorialKey, value: -1), (key: tutorialKey, value: 2), (key: tutorialKey, value: int.MaxValue) })
+                {
+                    var invalidRoot = new GameObject("Invalid local growth data");
+                    try
+                    {
+                        int writes = 0, saves = 0;
+                        var data = new System.Collections.Generic.Dictionary<string, int> { [xpKey] = 54, [tutorialKey] = 1 };
+                        data[invalid.key] = invalid.value;
+                        var bad = invalidRoot.AddComponent<SnakeGameApp>(); var badApi = invalidRoot.AddComponent<GameApiClient>(); badApi.Configure(config);
+                        Field("api").SetValue(bad, badApi); Field("arenaRenderer").SetValue(bad, invalidRoot.AddComponent<ArenaRenderer>());
+                        Field("connection").SetValue(bad, invalidRoot.AddComponent<RoomConnection>());
+                        Field("localGrowthRead").SetValue(bad, new Func<string, int, int>((key, fallback) => data.TryGetValue(key, out int value) ? value : fallback));
+                        Field("localGrowthWrite").SetValue(bad, new Action<string, int>((key, value) => { writes++; data[key] = value; }));
+                        Field("localGrowthSave").SetValue(bad, new Action(() => saves++));
+                        type.GetMethod("StartMain", flags).Invoke(bad, null);
+                        var badWorld = (PveFixedWorld)Field("fixedPve").GetValue(bad);
+                        Require(badWorld.LocalGrowthLevel == 1 && (bool)Field("localGrowthReadFailed").GetValue(bad) && (bool)Field("localGrowthInvalidData").GetValue(bad),
+                            "invalid stored value was used as progress");
+                        badWorld.Fighters[0].alive = false; badWorld.Step(0, false); Field("controlActions").SetValue(bad, 1);
+                        type.GetMethod("RecordResult", flags).Invoke(bad, null);
+                        Require(data[invalid.key] == invalid.value && writes == 0 && saves == 0 &&
+                            ((string)Field("resultNote").GetValue(bad)).Contains("本机进度异常 · 本局未保存"), "invalid progress was overwritten or not explained");
+                        type.GetMethod("StartMain", flags).Invoke(bad, null);
+                        var second = (PveFixedWorld)Field("fixedPve").GetValue(bad); second.Fighters[0].alive = false; second.Step(0, false);
+                        Field("controlActions").SetValue(bad, 1); type.GetMethod("RecordResult", flags).Invoke(bad, null);
+                        Require(data[invalid.key] == invalid.value && writes == 0 && saves == 0, "later round overwrote invalid data");
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(invalidRoot); }
                 }
                 for (int failAt = 1; failAt <= 3; failAt++)
                 {

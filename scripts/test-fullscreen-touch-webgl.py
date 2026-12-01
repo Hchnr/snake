@@ -26,6 +26,7 @@ Set SNAKE_TOUCH_TIMER_SCREENSHOT to inspect a display-only five-second timer.
 Set SNAKE_TOUCH_COACHING_SCREENSHOT to capture an artificially ended no-bite
 practice result; this fixture does not represent a natural defeat.
 Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
+Set SNAKE_TOUCH_GROWTH_INVALID=1 with local growth/coaching screenshot to test invalid stored XP.
 Set SNAKE_TOUCH_MULTI_OPENING=1 with SNAKE_GROWTH_CAPTURE_DIR or
 SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to check the corresponding isolated scene.
 Set SNAKE_TOUCH_BOUNDARY_SCREENSHOT to capture a fixed position near the rail.
@@ -105,6 +106,9 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         if not os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
             sys.exit('Local growth layout fixture requires SNAKE_TOUCH_COACHING_SCREENSHOT.')
         config['experimentalLocalGrowth'] = True
+    if os.environ.get('SNAKE_TOUCH_GROWTH_INVALID') == '1':
+        if os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') != '1' or os.environ.get('SNAKE_TOUCH_GROWTH_READ_FAILURE') == '1':
+            sys.exit('Invalid growth fixture requires local growth and cannot combine with read failure.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_READ_FAILURE') == '1':
         if os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') != '1':
             sys.exit('Growth read failure fixture requires SNAKE_TOUCH_LOCAL_GROWTH=1.')
@@ -187,6 +191,9 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         front_path.write_text(inject_once(front, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_GROWTH_INVALID') == '1':
+        before = '            if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete || (api.Config.ProtectedBitePreview && protectedFirstReplayArmed); }'
+        code = inject_once(code, before, '            PlayerPrefs.SetInt("snake.v034.localGrowthXp", 2500); // diagnostic invalid stored value\n' + before)
     if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
         before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
         code = inject_once(code, before, '            firstRun = false; // disposable head-threat fixture\n' + before)
@@ -541,6 +548,9 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     app_path.write_text(code)
     front_path = project / 'Assets/Snake/SnakeGameFront.cs'
     front = front_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_GROWTH_INVALID') == '1':
+        before = '                    string growth = RecordLocalGrowth(world, controlActions);'
+        front = inject_once(front, before, before + '\n                    Debug.Log("SNAKE_TOUCH_GROWTH_INVALID_STORED " + PlayerPrefs.GetInt("snake.v034.localGrowthXp", -1));')
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
         before = '                index => previewSkin = index, EquipPreviewSkin, TrialPreviewSkin);'
         after = '''                index => { previewSkin = index; Debug.Log("SNAKE_TOUCH_CONNECTED_SELECTED " + index); }, EquipPreviewSkin,
