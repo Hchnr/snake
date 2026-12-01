@@ -8,6 +8,7 @@ Set SNAKE_STRENGTH_CAPTURE_TIMER=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 inspect an actual five-second timer and count any countdown sound events.
 Set SNAKE_STRENGTH_NORMAL_BEST=1 to check the local record on a normal run.
 Set SNAKE_STRENGTH_NORMAL_WAIT=1 to check first-input waiting on a normal run.
+Set SNAKE_STRENGTH_REQUIRE_PROTECTED_BITE=1 to require a real protected first bite.
 Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 capture an actual same-step multi-fruit effect without freezing the match.
 Set SNAKE_STRENGTH_CAPTURE_FIRST_BITE=1 and SNAKE_STRENGTH_CAPTURE_DIR to
@@ -50,6 +51,9 @@ if multi_opening not in ('0', '1') or (multi_opening == '1' and opportunity == '
     sys.exit('SNAKE_STRENGTH_MULTI_OPENING must be 0 or 1 and cannot combine with opportunity.')
 protected_bite = os.environ.get('SNAKE_STRENGTH_PROTECTED_BITE', '0')
 replay_protected = os.environ.get('SNAKE_STRENGTH_REPLAY_PROTECTED', '0')
+require_protected_bite = os.environ.get('SNAKE_STRENGTH_REQUIRE_PROTECTED_BITE', '0')
+if require_protected_bite not in ('0', '1') or (require_protected_bite == '1' and protected_bite != '1'):
+    sys.exit('Protected bite evidence requires the protected-bite candidate.')
 if replay_protected not in ('0', '1') or (replay_protected == '1' and protected_bite != '1'):
     sys.exit('Protected replay requires the protected-bite candidate.')
 if protected_bite not in ('0', '1') or (protected_bite == '1' and (growth != '1' or multi_opening != '1')):
@@ -348,6 +352,10 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 }
                 Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));
                 runInputs.Add(heading);'''
+    if require_protected_bite == '1':
+        after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.LastPlayerAttackTick == fixedPve.Tick && fixedPve.BirthProtectedBiteActive)
+                    Debug.Log("SNAKE_TOUCH_PROTECTED_BITE " + fixedPve.Tick + " " + fixedPve.Fighters[0].shieldTicks + " " + fixedPve.LastPlayerAttackCount + " " + fixedPve.LastPlayerDamageTick);
+                runInputs.Add(heading);''')
     code = inject_once(code, before, after)
     before = '            if (showGuidance)\n'
     after = '''            string visibleProtectionCue = showProtection ? protectionText :
@@ -451,6 +459,10 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             if gate_pass not in result.stdout:
                 sys.exit('Missing first-input waiting evidence.')
             print(gate_pass, flush=True)
+        if require_protected_bite == '1':
+            evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual protected bite: ')), '')
+            if not evidence: sys.exit('Missing actual protected bite evidence.')
+            print(evidence, flush=True)
         if growth == '1':
             first_prefix = 'PASS first-run practice preserved local experience: ' if replay_protected == '1' else 'PASS actual match settled local growth: '
             for prefix in (first_prefix, 'PASS local growth persisted across page reload: '):
