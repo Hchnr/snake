@@ -136,7 +136,7 @@ async function main() {
     console.log('PASS first-input gate preserved the opening until a real drag');
   }
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_TICK'), 'first simulation tick');
-  await waitFor(() => events.some(e => e.includes('SNAKE_TOUCH_CUE') && e.includes(process.env.SNAKE_STRENGTH_PROTECTED_BITE === '1' ? '可吃无保护弱身体' : '暂不能与对手互吃') && e.includes('全屏拖动转向') && e.includes('双指加速')), 'visible protection and control explanation');
+  await waitFor(() => events.some(e => e.includes('SNAKE_TOUCH_CUE') && (e.includes('暂不能与对手互吃') || (process.env.SNAKE_STRENGTH_PROTECTED_BITE === '1' && e.includes('对手也有保护'))) && e.includes('全屏拖动转向') && e.includes('双指加速')), 'visible protection and control explanation');
   await capture('ready');
   if (process.env.SNAKE_STRENGTH_CAPTURE_FRUIT === '1') {
     const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_FRUIT \d+ \d+/.test(e)), 'actual attracted fruit', 60000);
@@ -195,6 +195,15 @@ async function main() {
   console.log('PASS actual second-finger boost used the free allowance and displayed the notice');
   await touch('touchEnd', [point(350, 500, 2)]); await delay(150); await touch('touchEnd', []);
   await capture('protection'); await capture('battle');
+  if (process.env.SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION === '1') {
+    const initial = events.find(e => /SNAKE_TOUCH_CUE \d+ .*对手也有保护/.test(e));
+    if (!initial) throw Error('Did not show protected-opponent guidance');
+    const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_CUE \d+ .*金点可尝试吞食/.test(e)), 'opponent protection transition');
+    const match = line.match(/SNAKE_TOUCH_CUE (\d+) /);
+    if (!match || Number(match[1]) < 60 || Number(match[1]) >= 80) throw Error('Protection transition outside actual shield window: ' + line);
+    await capture('opponents-unprotected');
+    console.log('PASS actual opponent protection transition: tick ' + match[1]);
+  }
   if (!requireProtectionCue) {
     console.log('SKIP protection-expiry text assertion (explicit opt-out)');
   } else {

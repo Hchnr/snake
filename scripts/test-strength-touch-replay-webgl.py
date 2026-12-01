@@ -9,6 +9,7 @@ inspect an actual five-second timer and count any countdown sound events.
 Set SNAKE_STRENGTH_NORMAL_BEST=1 to check the local record on a normal run.
 Set SNAKE_STRENGTH_NORMAL_WAIT=1 to check first-input waiting on a normal run.
 Set SNAKE_STRENGTH_REQUIRE_PROTECTED_BITE=1 to require a real protected first bite.
+Set SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION=1 with capture dir to inspect the two birth-shield cues.
 Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 capture an actual same-step multi-fruit effect without freezing the match.
 Set SNAKE_STRENGTH_CAPTURE_FIRST_BITE=1 and SNAKE_STRENGTH_CAPTURE_DIR to
@@ -58,6 +59,9 @@ if replay_protected not in ('0', '1') or (replay_protected == '1' and protected_
     sys.exit('Protected replay requires the protected-bite candidate.')
 if protected_bite not in ('0', '1') or (protected_bite == '1' and (growth != '1' or multi_opening != '1')):
     sys.exit('Protected bite requires the local-growth and multi-opening candidates.')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION') == '1':
+    if protected_bite != '1' or not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR') or os.environ.get('SNAKE_STRENGTH_NORMAL_WAIT') == '1':
+        sys.exit('Protection transition capture requires protected first-run candidate and capture directory.')
 root = Path(__file__).resolve().parent.parent
 editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/6000.0.85f2/Unity.app/Contents/MacOS/Unity'))
 chrome = Path(os.environ.get('SNAKE_CHROME', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
@@ -474,6 +478,10 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 evidence = next((line for line in result.stdout.splitlines() if line.startswith(prefix)), '')
                 if not evidence: sys.exit('Missing local best evidence: ' + prefix)
                 print(evidence, flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION') == '1':
+            evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual opponent protection transition: ')), '')
+            if not evidence: sys.exit('Missing opponent protection transition evidence.')
+            print(evidence, flush=True)
         guidance_heading = 128 if opening_left == '1' else 64
         guidance_pass = 'PASS protection guidance drag -> heading ' + str(guidance_heading)
         if guidance_pass not in result.stdout:

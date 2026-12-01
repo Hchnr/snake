@@ -333,8 +333,18 @@ namespace SnakeClub.Core
             if (player == null || !player.alive) return "";
             float shield = BirthShield(world, player, playerId);
             if (shield > 0)
-                return world.BirthProtectedBiteActive ? "保护 " + (int)Math.Ceiling(shield) + " 秒 · 可吃无保护弱身体\n全屏拖动转向 · 双指加速" :
-                    "保护 " + (int)Math.Ceiling(shield) + " 秒 · 暂不能与对手互吃\n先吃果实 · 全屏拖动转向 · 双指加速";
+            {
+                if (world.BirthProtectedBiteActive)
+                {
+                    bool opponentUnprotected = false;
+                    if (state.snakes != null) foreach (var opponent in state.snakes)
+                        if (opponent != null && opponent.alive && opponent.id != playerId && opponent.shield <= 0)
+                        { opponentUnprotected = true; break; }
+                    return "保护 " + (int)Math.Ceiling(shield) + " 秒 · " +
+                        (opponentUnprotected ? "金点可尝试吞食\n全屏拖动转向 · 双指加速" : "对手也有保护\n先吃果实 · 全屏拖动转向 · 双指加速");
+                }
+                return "保护 " + (int)Math.Ceiling(shield) + " 秒 · 暂不能与对手互吃\n先吃果实 · 全屏拖动转向 · 双指加速";
+            }
             return IsExpiryActive(world, state, playerId, suspended) ? EndedText : "";
         }
     }
