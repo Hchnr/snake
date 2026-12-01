@@ -382,6 +382,11 @@ namespace SnakeClub.Tests.Editor
                 Require(coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height &&
                     coachingDetails.text.Contains("不计账号奖励") && coachingDetails.text.Contains("最高吞食") && coachingDetails.text.Contains("寻找尾巴"),
                     "head-loss guidance, local record, and reward notice did not fit together: preferred=" + coachingDetails.preferredHeight + " height=" + coachingDetails.rectTransform.rect.height);
+                screen.SetResult("吞食结束", "最长 16", "正面攻防较弱，被淘汰",
+                    "四向成长试玩 · 不计账号奖励/排行\n本机经验 +5 · 41级 满级\n新纪录 · 本机41级最高吞食 999 节\n下局试试：避开正面，寻找尾巴", false, false, 0);
+                Canvas.ForceUpdateCanvases();
+                Require(coachingDetails.preferredHeight <= coachingDetails.rectTransform.rect.height && coachingDetails.text.Contains("本机41级最高吞食") && coachingDetails.text.Contains("<color=#FFE28A>新纪录</color>"),
+                    "growth record and coaching exceeded the result card: " + coachingDetails.preferredHeight + "/" + coachingDetails.rectTransform.rect.height);
                 var headLossOutcome = FindText("Result outcome");
                 Require(headLossOutcome.resizeTextForBestFit && headLossOutcome.resizeTextMaxSize >= 40 &&
                     headLossOutcome.preferredWidth <= headLossOutcome.rectTransform.rect.width,
@@ -3296,7 +3301,9 @@ namespace SnakeClub.Tests.Editor
 
         private static void TestLocalStrengthBest()
         {
-            string[] keys = { "snake.v3.bestBites.v16", "snake.v3.bestBites.v17", "snake.v3.bestBites.multiOpening1" };
+            string[] keys = { "snake.v3.bestBites.v16", "snake.v3.bestBites.v17", "snake.v3.bestBites.multiOpening1",
+                "snake.v3.bestBites.growth1.level2", "snake.v3.bestBites.multiGrowth1.level2", "snake.v3.bestBites.protectedGrowth1.level2",
+                "snake.v3.bestBites.protectedGrowth1.level3" };
             bool[] present = Array.ConvertAll(keys, PlayerPrefs.HasKey);
             int[] saved = Array.ConvertAll(keys, key => PlayerPrefs.GetInt(key, 0));
             try
@@ -3304,11 +3311,11 @@ namespace SnakeClub.Tests.Editor
                 foreach (string key in keys) PlayerPrefs.DeleteKey(key);
                 var method = typeof(SnakeGameApp).GetMethod("SaveStrengthPracticeBest", BindingFlags.Static | BindingFlags.NonPublic);
                 Require(method != null, "local best handler missing");
-                PveFixedWorld World(bool guard, bool multi = false) => new PveFixedWorld(1, false, null, true, localAdvantage: true, localOpeningFood: true,
+                PveFixedWorld World(bool guard, bool multi = false, int level = 0, bool protectedBite = false) => new PveFixedWorld(1, false, null, true, localAdvantage: true, localOpeningFood: true,
                     localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
                     localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
                     localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true,
-                    localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: guard, localMultiOpening: multi);
+                    localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: guard, localGrowthLevel: level, localMultiOpening: multi, localProtectedBite: protectedBite);
                 string Save(PveFixedWorld world, bool first, int actions, bool offline) =>
                     (string)method.Invoke(null, new object[] { world, first, actions, offline });
                 void Set(PveFixedWorld world, string property, object value) =>
@@ -3337,6 +3344,23 @@ namespace SnakeClub.Tests.Editor
                 Set(candidate, "PlayerSegmentsEaten", 3);
                 Require(Save(candidate, false, 1, true) == "四向开局本机最高吞食 5 节" && PlayerPrefs.GetInt(keys[2]) == 5,
                     "lower candidate result overwrote local best");
+                var growthVariants = new[] { World(false, false, 2), World(false, true, 2), World(false, true, 2, true), World(false, true, 3, true) };
+                for (int i = 0; i < growthVariants.Length; i++)
+                {
+                    var growth = growthVariants[i]; Set(growth, "PlayerSegmentsEaten", i + 3);
+                    Require(Save(growth, false, 1, true) == "" && !PlayerPrefs.HasKey(keys[i + 3]), "unfinished growth practice saved a record");
+                    Set(growth, "Finished", true);
+                    Require(Save(growth, true, 1, true) == "" && Save(growth, false, 0, true) == "" && Save(growth, false, 1, false) == "",
+                        "tutorial, unattended or online growth practice saved a record");
+                    string label = "本机" + growth.LocalGrowthLevel + "级最高吞食 " + (i + 3) + " 节";
+                    Require(Save(growth, false, 1, true) == "新纪录 · " + label && PlayerPrefs.GetInt(keys[i + 3]) == i + 3,
+                        "growth record missing or mixed across rules or start levels");
+                    Set(growth, "PlayerSegmentsEaten", 1);
+                    Require(Save(growth, false, 1, true) == label && PlayerPrefs.GetInt(keys[i + 3]) == i + 3,
+                        "smaller growth result overwrote the record");
+                }
+                Require(PlayerPrefs.GetInt(keys[0]) == 7 && PlayerPrefs.GetInt(keys[1]) == 4 && PlayerPrefs.GetInt(keys[2]) == 5,
+                    "growth records changed older practice records");
                 Debug.Log("PASS Unity local strength best is isolated by rule and only records completed active practice");
             }
             finally

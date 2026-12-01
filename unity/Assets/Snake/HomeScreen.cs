@@ -291,7 +291,7 @@ namespace SnakeClub
             foreach (var spark in resultSparks)
                 if (spark != null && spark.gameObject.activeSelf != showSpark) spark.gameObject.SetActive(showSpark);
             Set(resultTitle, title); Set(resultStats, stats); Set(resultHighlight, highlight ?? "");
-            string detailsText = (details ?? "").Replace("新纪录 · 本机普通局最高吞食", "<b><color=#FFE28A>新纪录</color></b> · 本机普通局最高吞食");
+            string detailsText = (details ?? "").Replace("新纪录 · ", "<b><color=#FFE28A>新纪录</color></b> · ");
             Set(resultOutcome, outcome ?? ""); Set(resultDetails, detailsText);
             resultRetry.interactable = !busy;
             if (resultShare.gameObject.activeSelf != canShare) resultShare.gameObject.SetActive(canShare);
@@ -309,14 +309,14 @@ namespace SnakeClub
             Panel("Result glow", resultCard, new Rect(0, 0, 930, 1370), new Color(.045f, .15f, .22f, .96f));
             Panel("Result accent", resultCard, new Rect(95, 120, 740, 660), new Color(.11f, .42f, .43f, .28f));
             resultTitle = MakeText("Result title", resultCard, new Rect(90, 50, 750, 95), "围猎结束", 55, new Color(1f, .93f, .70f), TextAnchor.MiddleCenter, true);
-            resultPortrait = MakeRaw("Result character", resultCard, new Rect(205, 135, 520, 520), null); resultPortrait.raycastTarget = false;
-            resultStats = MakeText("Result stats", resultCard, new Rect(45, 570, 840, 130), "", 40, Color.white, TextAnchor.MiddleCenter, true);
+            resultPortrait = MakeRaw("Result character", resultCard, new Rect(250, 135, 430, 430), null); resultPortrait.raycastTarget = false;
+            resultStats = MakeText("Result stats", resultCard, new Rect(45, 505, 840, 130), "", 40, Color.white, TextAnchor.MiddleCenter, true);
             resultStats.resizeTextForBestFit = true; resultStats.resizeTextMinSize = 24; resultStats.resizeTextMaxSize = 40;
-            resultHighlight = MakeText("Result highlight", resultCard, new Rect(45, 700, 840, 48), "", 34, new Color(1f, .88f, .56f), TextAnchor.MiddleCenter, true);
+            resultHighlight = MakeText("Result highlight", resultCard, new Rect(45, 635, 840, 48), "", 34, new Color(1f, .88f, .56f), TextAnchor.MiddleCenter, true);
             resultHighlight.resizeTextForBestFit = true; resultHighlight.resizeTextMinSize = 21; resultHighlight.resizeTextMaxSize = 34;
-            resultOutcome = MakeText("Result outcome", resultCard, new Rect(45, 748, 840, 60), "", 46, Color.white, TextAnchor.MiddleCenter);
+            resultOutcome = MakeText("Result outcome", resultCard, new Rect(45, 683, 840, 60), "", 46, Color.white, TextAnchor.MiddleCenter);
             resultOutcome.resizeTextForBestFit = true; resultOutcome.resizeTextMinSize = 22; resultOutcome.resizeTextMaxSize = 46;
-            resultDetails = MakeText("Result details", resultCard, new Rect(45, 808, 840, 195), "", 46, new Color(.78f, .93f, .90f), TextAnchor.MiddleCenter);
+            resultDetails = MakeText("Result details", resultCard, new Rect(45, 743, 840, 260), "", 46, new Color(.78f, .93f, .90f), TextAnchor.MiddleCenter);
             resultDetails.resizeTextForBestFit = true; resultDetails.resizeTextMinSize = 21; resultDetails.resizeTextMaxSize = 46;
             resultRetry = MakeButton("Result retry", resultCard, new Rect(125, 1015, 680, 120), new Color(.08f, .72f, .56f, 1f), () => onResultRetry?.Invoke());
             resultRetryRect = resultRetry.GetComponent<RectTransform>();
