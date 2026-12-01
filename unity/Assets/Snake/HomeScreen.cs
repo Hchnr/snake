@@ -82,8 +82,11 @@ namespace SnakeClub
             layout.sizeDelta = new Vector2(1080, 1920); layout.anchoredPosition = Vector2.zero;
 
             Panel("Top shade", layout, new Rect(55, 45, 970, 115), new Color(.025f, .09f, .16f, .82f));
-            level = MakeText("Level", layout, new Rect(95, 62, 430, 70), "等级 1", 29, Color.white, TextAnchor.MiddleLeft, true);
-            coins = MakeText("Coins", layout, new Rect(580, 62, 390, 70), "金币 0", 29, new Color(1f, .88f, .54f), TextAnchor.MiddleRight, true);
+            level = MakeText("Level", layout, new Rect(95, 62, 430, 70), "等级 1", 36, Color.white, TextAnchor.MiddleLeft, true);
+            coins = MakeText("Coins", layout, new Rect(580, 62, 390, 70), "金币 0", 36, new Color(1f, .88f, .54f), TextAnchor.MiddleRight, true);
+            level.resizeTextForBestFit = coins.resizeTextForBestFit = true;
+            level.resizeTextMinSize = coins.resizeTextMinSize = 24;
+            level.resizeTextMaxSize = coins.resizeTextMaxSize = 36;
 
             MakeText("Brand", layout, new Rect(140, 190, 800, 54), "S N A K E   C L U B", 26, new Color(.69f, 1f, .93f), TextAnchor.MiddleCenter, true);
             var title = MakeText("Title", layout, new Rect(100, 245, 880, 120), "小蛇吃大蛇", 82, Color.white, TextAnchor.MiddleCenter, true);
@@ -249,6 +252,23 @@ namespace SnakeClub
             skinTrial.interactable = !busy;
             Set(skinTrialText, strengthTrialAvailable ? (restoreTrial ? "结束试玩 · 恢复账号造型" : "免费试玩 · 仅强弱模式") : "看 1 次广告，试穿 1 局");
             if (strengthTrialAvailable && selectedPreview == strengthTrialSkin && available) Set(skinNotice, "本次会话试玩 · 不解锁、不保存");
+        }
+
+        // Only used by the isolated device-growth preview; account balances
+        // remain controlled by SetState in every other mode.
+        public void SetLocalGrowthSummary(int xp, bool readFailed, bool saveFailed, bool invalidData)
+        {
+            if (level == null || coins == null) return;
+            if (readFailed)
+            {
+                Set(level, invalidData ? "本机进度异常" : "本机读取失败");
+                Set(coins, "本局暂不保存");
+                return;
+            }
+            int current = StrengthLocalGrowth.Level(xp);
+            Set(level, "本机成长 " + current + "级");
+            Set(coins, saveFailed ? "保存未确认" : current == StrengthLocalGrowth.MaxLevel ? "已满级" :
+                "下级 " + (xp % StrengthLocalGrowth.ExperiencePerLevel) + "/" + StrengthLocalGrowth.ExperiencePerLevel);
         }
 
         private void BuildSettings()

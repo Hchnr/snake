@@ -100,6 +100,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         sys.exit('Choose either boundary or growth fixture.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1' and os.environ.get('SNAKE_TOUCH_GROWTH_BEST') != '1':
         sys.exit('Existing growth best fixture requires SNAKE_TOUCH_GROWTH_BEST=1.')
+    if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
+        config.update(experimentalMultiOpening=True, experimentalLocalGrowth=True, experimentalProtectedBite=True)
     if os.environ.get('SNAKE_TOUCH_GROWTH_BEST') == '1':
         if not os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1' or os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') == '1':
             sys.exit('Growth best fixture requires local-best capture and its own combined settings.')
@@ -330,6 +332,22 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticGrowthHome;\n' + before)
+        before = '                        LoadLocalGrowthOnce();\n                        homeScreen.SetLocalGrowthSummary(localGrowthXp, localGrowthReadFailed, localGrowthSaveFailed, localGrowthInvalidData);'
+        after = '''                        if (!diagnosticGrowthHome) PlayerPrefs.SetInt("snake.v034.localGrowthXp", 64);
+                        LoadLocalGrowthOnce();
+                        homeScreen.SetLocalGrowthSummary(localGrowthXp, localGrowthReadFailed, localGrowthSaveFailed, localGrowthInvalidData);
+                        if (!diagnosticGrowthHome)
+                        {
+                            diagnosticGrowthHome = true;
+                            var f = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                            var level = (UnityEngine.UI.Text)typeof(HomeScreen).GetField("level", f).GetValue(homeScreen);
+                            var coins = (UnityEngine.UI.Text)typeof(HomeScreen).GetField("coins", f).GetValue(homeScreen);
+                            Debug.Log("SNAKE_TOUCH_GROWTH_HOME " + level.text + " | " + coins.text);
+                        }'''
+        code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1':
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private bool diagnosticNameplateLogged;\n        private int diagnosticNameplateProbeTick = -1;\n        private float diagnosticNameplateFreezeUntil;\n' + before)
