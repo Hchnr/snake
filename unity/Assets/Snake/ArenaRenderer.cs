@@ -984,13 +984,7 @@ namespace SnakeClub
                 var center = new Vector3(strengthFruitPoint.x, .36f, strengthFruitPoint.y);
                 PlaceRing(strengthFruitRing, center, ReducedEffects ? .6f : Mathf.Lerp(.35f, 1.2f, progress));
                 strengthFruitRing.widthMultiplier = ReducedEffects ? .13f : .16f * (1f - progress);
-                if (!ReducedEffects)
-                    for (int i = 0; i < 4; i++)
-                    {
-                        float angle = i * Mathf.PI / 2f + .4f;
-                        Vector3 offset = new Vector3(Mathf.Cos(angle), .65f * progress, Mathf.Sin(angle)) * (.28f + .75f * progress);
-                        sparks.Add(Matrix4x4.TRS(center + offset, Quaternion.identity, Vector3.one * (.18f * (1f - progress))));
-                    }
+                if (!ReducedEffects) AddFruitSparks(center, progress);
             }
             for (int i = 0; i < additionalFruitRings.Length; i++)
             {
@@ -1002,6 +996,7 @@ namespace SnakeClub
                 var center = new Vector3(additionalFruitPoints[i].x, .36f, additionalFruitPoints[i].y);
                 PlaceRing(ring, center, ReducedEffects ? .6f : Mathf.Lerp(.35f, 1.2f, progress));
                 ring.widthMultiplier = ReducedEffects ? .13f : .16f * (1f - progress);
+                if (!ReducedEffects) AddFruitSparks(center, progress);
             }
             var levelPlayer = state.snakes.Find(item => item.id == playerId && item.alive && item.segments.Count > 0);
             float levelAge = visualClock.Time - strengthLevelStarted;
@@ -1430,6 +1425,16 @@ namespace SnakeClub
         // Use the same world height as the real fruit batch. This is a visual
         // projection only; it does not change pickup or collision geometry.
         public Vector3 FruitToScreen(Point point) => view.WorldToScreenPoint(new Vector3(point.x, .52f, point.y));
+
+        private void AddFruitSparks(Vector3 center, float progress)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = i * Mathf.PI / 2f + .4f;
+                Vector3 offset = new Vector3(Mathf.Cos(angle), .65f * progress, Mathf.Sin(angle)) * (.28f + .75f * progress);
+                sparks.Add(Matrix4x4.TRS(center + offset, Quaternion.identity, Vector3.one * (.18f * (1f - progress))));
+            }
+        }
 
         private void DrawBatch(List<Matrix4x4> matrices, Material material, Mesh mesh = null)
         {
