@@ -85,6 +85,14 @@ async function main() {
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `for (const type of ['touchstart','touchend','touchcancel']) document.addEventListener(type, e => console.log('SNAKE_TOUCH_DOM ' + type + ' ' + [...e.changedTouches].map(t => t.identifier).join(',') + ' ' + [...e.touches].map(t => t.identifier).join(',')), true);` });
   await call('Page.navigate', { url: process.argv[3] });
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_HOME'), 'Unity home', 50000);
+  if (process.env.SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT) {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_GROWTH_HOME 本机成长 2级 | 下级 14/50'), 'local growth home state');
+    await delay(300);
+    const shot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+    console.log('PASS home shows loaded local growth level and progress');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT) {
     await delay(500); await tap(270, 640); await delay(500);
     const chooser = await call('Page.captureScreenshot', { format: 'png' });

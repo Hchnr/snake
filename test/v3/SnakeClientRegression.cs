@@ -271,6 +271,16 @@ namespace SnakeClub.Tests.Editor
                 }
                 var homeFlags = BindingFlags.Instance | BindingFlags.NonPublic;
                 Text HomeText(string name) => (Text)typeof(HomeScreen).GetField(name, homeFlags).GetValue(screen);
+                screen.SetLocalGrowthSummary(64, false, false, false);
+                Require(HomeText("level").text == "本机成长 2级" && HomeText("coins").text == "下级 14/50", "home lost local growth progress");
+                screen.SetLocalGrowthSummary(StrengthLocalGrowth.MaxExperience, false, false, false);
+                Require(HomeText("level").text == "本机成长 41级" && HomeText("coins").text == "已满级", "home did not explain max growth");
+                screen.SetLocalGrowthSummary(64, false, true, false);
+                Require(HomeText("coins").text == "保存未确认", "home hid unsaved local growth");
+                screen.SetLocalGrowthSummary(0, true, false, false);
+                Require(HomeText("level").text == "本机读取失败" && HomeText("coins").text == "本局暂不保存", "home hid read failure");
+                screen.SetLocalGrowthSummary(0, true, false, true);
+                Require(HomeText("level").text == "本机进度异常" && HomeText("coins").text == "本局暂不保存", "home hid invalid data");
                 screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false, accountServiceAvailable: false);
                 Require(HomeText("level").text == "试玩模式" && HomeText("coins").text == "不计奖励" &&
                     HomeText("caveTileSubtitle").text == "试玩暂不开放" && HomeText("moreTileSubtitle").text == "旧版玩法" && HomeText("caveText").text == "离线试玩 · 不计账号奖励" &&
