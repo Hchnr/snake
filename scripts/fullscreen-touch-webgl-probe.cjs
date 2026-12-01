@@ -293,7 +293,11 @@ async function main() {
   if (process.env.SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT) {
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
-    const expected = process.env.SNAKE_TOUCH_MULTI_OPENING === '1'
+    const expected = process.env.SNAKE_TOUCH_GROWTH_BEST_EXISTING === '1'
+      ? 'SNAKE_TOUCH_LOCAL_BEST 四向成长试玩 · 不计账号奖励/排行 | 本机经验 +5 · 1级 5/50 | 本机1级最高吞食 7 节 | 下局试试：留意金点，从尾部接近 stored=7'
+      : process.env.SNAKE_TOUCH_GROWTH_BEST === '1'
+      ? 'SNAKE_TOUCH_LOCAL_BEST 四向成长试玩 · 不计账号奖励/排行 | 本机经验 +12 · 1级 12/50 | 新纪录 · 本机1级最高吞食 7 节 stored=7'
+      : process.env.SNAKE_TOUCH_MULTI_OPENING === '1'
       ? 'SNAKE_TOUCH_LOCAL_BEST 开局候选试玩 · 不计账号奖励或排行 | 新纪录 · 四向开局本机最高吞食 7 节 stored=7'
       : 'SNAKE_TOUCH_LOCAL_BEST 试玩 · 不计账号奖励或排行 | 新纪录 · 本机普通局最高吞食 7 节 stored=7';
     await waitFor(() => hasSince(0, expected), 'local best result');

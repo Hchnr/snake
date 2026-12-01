@@ -98,6 +98,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
     if os.environ.get('SNAKE_TOUCH_BOUNDARY_SCREENSHOT') and os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
         sys.exit('Choose either boundary or growth fixture.')
+    if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1' and os.environ.get('SNAKE_TOUCH_GROWTH_BEST') != '1':
+        sys.exit('Existing growth best fixture requires SNAKE_TOUCH_GROWTH_BEST=1.')
+    if os.environ.get('SNAKE_TOUCH_GROWTH_BEST') == '1':
+        if not os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1' or os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') == '1':
+            sys.exit('Growth best fixture requires local-best capture and its own combined settings.')
+        config.update(experimentalMultiOpening=True, experimentalLocalGrowth=True, experimentalProtectedBite=True)
     if os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1':
         if not (os.environ.get('SNAKE_GROWTH_CAPTURE_DIR') or os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT')) or os.environ.get('SNAKE_TOUCH_LOCAL_GROWTH') == '1':
             sys.exit('Multi-opening fixture requires growth or local-best capture and cannot combine with local growth.')
@@ -310,7 +316,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
         before = '            var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;'
-        code = inject_once(code, before, '            firstRun = false; // disposable result fixture\n' + before)
+        setup = '            firstRun = false; // disposable result fixture\n'
+        if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1':
+            setup += '            PlayerPrefs.SetInt("snake.v3.bestBites.protectedGrowth1.level1", 7);\n'
+        code = inject_once(code, before, setup + before)
         before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
         code = inject_once(code, before, before + '\n            if (controlActions == 0) return; // wait for an actual drag')
     if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
@@ -467,12 +476,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                 }
                 runInputs.Add(heading);''')
     if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
+        eaten = 0 if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1' else 7
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 2)
                 {
-                    typeof(PveFixedWorld).GetProperty("PlayerSegmentsEaten").SetValue(fixedPve, 7);
+                    typeof(PveFixedWorld).GetProperty("PlayerSegmentsEaten").SetValue(fixedPve, EATEN);
                     typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
                 }
-                runInputs.Add(heading);''')
+                runInputs.Add(heading);'''.replace('EATEN', str(eaten)))
     if os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 40) { fixedPve.Fighters[0].motion.Grow(32); Debug.Log("SNAKE_TOUCH_GROWN"); }
                 if (fixedPve.Tick == 200) {
@@ -509,7 +519,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT'):
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
-        best_key = 'snake.v3.bestBites.multiOpening1' if os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1' else 'snake.v3.bestBites.v16'
+        best_key = 'snake.v3.bestBites.protectedGrowth1.level1' if os.environ.get('SNAKE_TOUCH_GROWTH_BEST') == '1' else 'snake.v3.bestBites.multiOpening1' if os.environ.get('SNAKE_TOUCH_MULTI_OPENING') == '1' else 'snake.v3.bestBites.v16'
         after = '                        Debug.Log("SNAKE_TOUCH_LOCAL_BEST " + details.Replace("\\n", " | ") + " stored=" + PlayerPrefs.GetInt("' + best_key + '", 0));\n' + before
         code = inject_once(code, before, after)
     before = 'paused = !paused;'

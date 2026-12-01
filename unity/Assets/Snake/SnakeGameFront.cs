@@ -592,7 +592,10 @@ namespace SnakeClub
             if (!offline || first || actions <= 0 || world == null || !world.Finished || world.PlayerSegmentsEaten < 0) return "";
             string key = world.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules ? "snake.v3.bestBites.v16" :
                 world.RulesVersion == PveFixedRecording.LocalStrengthBiteGuardRules ? "snake.v3.bestBites.v17" :
-                world.RulesVersion == PveFixedRecording.LocalStrengthMultiOpeningRules ? "snake.v3.bestBites.multiOpening1" : "";
+                world.RulesVersion == PveFixedRecording.LocalStrengthMultiOpeningRules ? "snake.v3.bestBites.multiOpening1" :
+                world.RulesVersion == PveFixedRecording.LocalStrengthGrowthRules ? "snake.v3.bestBites.growth1.level" + world.LocalGrowthLevel :
+                world.RulesVersion == PveFixedRecording.LocalStrengthMultiGrowthRules ? "snake.v3.bestBites.multiGrowth1.level" + world.LocalGrowthLevel :
+                world.RulesVersion == PveFixedRecording.LocalStrengthProtectedBiteRules ? "snake.v3.bestBites.protectedGrowth1.level" + world.LocalGrowthLevel : "";
             if (string.IsNullOrEmpty(key)) return "";
             try
             {
@@ -600,7 +603,8 @@ namespace SnakeClub
                 int best = Mathf.Max(previous, world.PlayerSegmentsEaten);
                 if (best == 0) return "";
                 if (best > previous) { PlayerPrefs.SetInt(key, best); PlayerPrefs.Save(); }
-                string label = world.LocalMultiOpening ? "四向开局本机最高吞食 " : "本机普通局最高吞食 ";
+                string label = world.LocalGrowthLevel > 0 ? "本机" + world.LocalGrowthLevel + "级最高吞食 " :
+                    world.LocalMultiOpening ? "四向开局本机最高吞食 " : "本机普通局最高吞食 ";
                 return (best > previous ? "新纪录 · " : "") + label + best + " 节";
             }
             catch (Exception) { return ""; }
