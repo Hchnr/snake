@@ -186,7 +186,7 @@ with tempfile.TemporaryDirectory(prefix='snake-combo-surge-') as temp:
             diagnosticAttackFactor = DiagnosticAttackOnly && DiagnosticComboCandidate && fighter.id == "you" && Tick <= diagnosticComboUntil && StrengthLoopTicks(fighter.id) == 0 ? DiagnosticAttackFactor : 1000,
             diagnosticDefenseFactor = DiagnosticDefenseOnly && DiagnosticComboCandidate && fighter.id == "you" && Tick <= diagnosticComboUntil && StrengthLoopTicks(fighter.id) == 0 ? DiagnosticDefenseFactor : 1000,
             diagnosticBiteCap = DiagnosticCapOnly && DiagnosticComboCandidate && fighter.id == "you" && Tick <= diagnosticComboUntil ? 1 : 0''')
-    before = '                var bites = strengthCombat.ResolveBuffered(Tick, fighters, strengthInputs, LocalStableBlocked, LocalMultiBite);'
+    before = '                var bites = strengthCombat.ResolveBuffered(Tick, fighters, strengthInputs, LocalStableBlocked, LocalMultiBite, guardActive ? "you" : null, BirthProtectedBiteActive);'
     after = '''                bool diagnosticDefenseWasActive = strengthInputs[0].diagnosticDefenseFactor > 1000;
                 bool diagnosticCapWasActive = strengthInputs[0].diagnosticBiteCap == 1;
 ''' + before + '''
@@ -258,8 +258,8 @@ with tempfile.TemporaryDirectory(prefix='snake-combo-surge-') as temp:
     before = '        private readonly Dictionary<(string attacker, string defender), long> nextHit'
     if combat.count(before) != 1: raise SystemExit('Temporary combat counter hook changed')
     combat = combat.replace(before, '        public static int DiagnosticCappedSegments;\n' + before, 1)
-    before = '                    if (count == 0) continue;\n                    candidate.count = count;'
-    after = '''                    if (count == 0) continue;
+    before = '                    if (fighters[candidate.defender].id == guardedDefender) count = Math.Min(count, 1);\n                    candidate.count = count;'
+    after = '''                    if (fighters[candidate.defender].id == guardedDefender) count = Math.Min(count, 1);
                     if (powers[candidate.defender].diagnosticBiteCap == 1 && count > 1)
                     { DiagnosticCappedSegments += count - 1; count = 1; }
                     candidate.count = count;'''
