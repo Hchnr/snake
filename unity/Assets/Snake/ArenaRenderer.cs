@@ -559,7 +559,9 @@ namespace SnakeClub
                 PlaceRing(captureFlare, new Vector3(hit.x, .29f, hit.y), Mathf.Lerp(.15f, .9f, captureAge / .4f));
                 captureFlare.widthMultiplier = .12f * (1f - captureAge / .4f);
             }
-            SnakeState focus = state.snakes.Find(s => s.id == playerId && s.alive);
+            SnakeState focus = null;
+            foreach (var candidate in state.snakes)
+                if (candidate.id == playerId && candidate.alive) { focus = candidate; break; }
             if (focus == null) focus = state.snakes.Find(s => s.alive);
             BuildAmbient(focus);
             bool findFirstBite = GuideFirstBite && StrengthBodyVisual && state.phase == "running" &&
@@ -868,8 +870,9 @@ namespace SnakeClub
                     bool hasDanger = LegacyDangerWarning && (DangerProbe.Find(state, playerId, out danger) || DangerProbe.FindBeforeProtectionEnds(state, playerId, out danger));
                     if (!hasDanger && StrengthBodyVisual && !MotionPaused && state.phase == "running" && !string.IsNullOrEmpty(state.strengthHeadThreat))
                     {
-                        var threat = state.snakes.Find(item => item.id == state.strengthHeadThreat && item.alive && item.shield <= 0 && item.segments.Count > 0);
-                        if (threat != null) { danger = threat.segments[0]; hasDanger = true; }
+                        foreach (var threat in state.snakes)
+                            if (threat.id == state.strengthHeadThreat && threat.alive && threat.shield <= 0 && threat.segments.Count > 0)
+                            { danger = threat.segments[0]; hasDanger = true; break; }
                     }
                     if (hasDanger)
                     {
@@ -998,7 +1001,9 @@ namespace SnakeClub
                 ring.widthMultiplier = ReducedEffects ? .13f : .16f * (1f - progress);
                 if (!ReducedEffects) AddFruitSparks(center, progress);
             }
-            var levelPlayer = state.snakes.Find(item => item.id == playerId && item.alive && item.segments.Count > 0);
+            SnakeState levelPlayer = null;
+            foreach (var candidate in state.snakes)
+                if (candidate.id == playerId && candidate.alive && candidate.segments.Count > 0) { levelPlayer = candidate; break; }
             float levelAge = visualClock.Time - strengthLevelStarted;
             strengthLevelRing.enabled = StrengthBodyVisual && state.phase == "running" && levelPlayer != null && levelAge >= 0f && levelAge < .8f;
             if (strengthLevelRing.enabled)
