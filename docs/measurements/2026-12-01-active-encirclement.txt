@@ -1,0 +1,40 @@
+Active orbit diagnostic; deterministic bots, not player evidence.
+Command: python3 scripts/evaluate-encirclement-opportunities.py --seed-start 1601 --seeds 100
+core_sha256=becd9f8c29f54942f08242fccfd5a21f50e84f4fb9352cef08f9f0d2300f4cff seeds=1601..1700
+Scripted input only; not human or device evidence.
+rules=v16 first=False policy=straight games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=180000
+rules=v16 first=False policy=fruit games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=7 ticks=174636
+rules=v16 first=False policy=tail games=100 orbitGames=0 loopGames=14 loopEvents=14 activeTicks=1036 biteDuringBuffGames=3 biteDuringBuffSteps=12 deaths=3 ticks=157102
+rules=v16 first=False policy=orbit games=100 orbitGames=98 loopGames=64 loopEvents=195 activeTicks=15018 biteDuringBuffGames=58 biteDuringBuffSteps=195 deaths=32 ticks=153053
+rules=v16 first=True policy=straight games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=120000
+rules=v16 first=True policy=fruit games=100 orbitGames=0 loopGames=1 loopEvents=1 activeTicks=80 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=6 ticks=118616
+rules=v16 first=True policy=tail games=100 orbitGames=0 loopGames=7 loopEvents=7 activeTicks=560 biteDuringBuffGames=5 biteDuringBuffSteps=21 deaths=4 ticks=114055
+rules=v16 first=True policy=orbit games=100 orbitGames=97 loopGames=54 loopEvents=105 activeTicks=8082 biteDuringBuffGames=46 biteDuringBuffSteps=123 deaths=23 ticks=111391
+rules=multi-growth-l1 first=False policy=straight games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=180000
+rules=multi-growth-l1 first=False policy=fruit games=100 orbitGames=0 loopGames=1 loopEvents=1 activeTicks=80 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=4 ticks=176083
+rules=multi-growth-l1 first=False policy=tail games=100 orbitGames=0 loopGames=5 loopEvents=5 activeTicks=337 biteDuringBuffGames=1 biteDuringBuffSteps=1 deaths=7 ticks=153345
+rules=multi-growth-l1 first=False policy=orbit games=100 orbitGames=100 loopGames=63 loopEvents=193 activeTicks=14943 biteDuringBuffGames=55 biteDuringBuffSteps=193 deaths=29 ticks=158423
+rules=multi-growth-l1 first=True policy=straight games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=120000
+rules=multi-growth-l1 first=True policy=fruit games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=3 ticks=118327
+rules=multi-growth-l1 first=True policy=tail games=100 orbitGames=0 loopGames=2 loopEvents=2 activeTicks=160 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=6 ticks=114184
+rules=multi-growth-l1 first=True policy=orbit games=100 orbitGames=100 loopGames=61 loopEvents=123 activeTicks=9727 biteDuringBuffGames=50 biteDuringBuffSteps=135 deaths=17 ticks=113875
+
+Holdout command: python3 scripts/evaluate-encirclement-opportunities.py --seed-start 1701 --seeds 100
+core_sha256=becd9f8c29f54942f08242fccfd5a21f50e84f4fb9352cef08f9f0d2300f4cff seeds=1701..1800
+Scripted input only; not human or device evidence.
+rules=v16 first=False policy=straight games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=180000
+rules=v16 first=False policy=fruit games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=3 ticks=179018
+rules=v16 first=False policy=tail games=100 orbitGames=0 loopGames=12 loopEvents=12 activeTicks=685 biteDuringBuffGames=3 biteDuringBuffSteps=8 deaths=3 ticks=148180
+rules=v16 first=False policy=orbit games=100 orbitGames=100 loopGames=67 loopEvents=211 activeTicks=16426 biteDuringBuffGames=60 biteDuringBuffSteps=183 deaths=30 ticks=155925
+rules=v16 first=True policy=straight games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=120000
+rules=v16 first=True policy=fruit games=100 orbitGames=0 loopGames=1 loopEvents=1 activeTicks=80 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=120000
+rules=v16 first=True policy=tail games=100 orbitGames=0 loopGames=8 loopEvents=9 activeTicks=677 biteDuringBuffGames=4 biteDuringBuffSteps=7 deaths=2 ticks=114699
+rules=v16 first=True policy=orbit games=100 orbitGames=100 loopGames=63 loopEvents=126 activeTicks=9471 biteDuringBuffGames=52 biteDuringBuffSteps=124 deaths=21 ticks=111043
+rules=multi-growth-l1 first=False policy=straight games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=180000
+rules=multi-growth-l1 first=False policy=fruit games=100 orbitGames=0 loopGames=1 loopEvents=1 activeTicks=80 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=1 ticks=179029
+rules=multi-growth-l1 first=False policy=tail games=100 orbitGames=0 loopGames=15 loopEvents=15 activeTicks=1186 biteDuringBuffGames=5 biteDuringBuffSteps=19 deaths=2 ticks=158870
+rules=multi-growth-l1 first=False policy=orbit games=100 orbitGames=100 loopGames=66 loopEvents=201 activeTicks=15514 biteDuringBuffGames=57 biteDuringBuffSteps=141 deaths=26 ticks=159501
+rules=multi-growth-l1 first=True policy=straight games=100 orbitGames=0 loopGames=0 loopEvents=0 activeTicks=0 biteDuringBuffGames=0 biteDuringBuffSteps=0 deaths=0 ticks=120000
+rules=multi-growth-l1 first=True policy=fruit games=100 orbitGames=0 loopGames=1 loopEvents=1 activeTicks=80 biteDuringBuffGames=1 biteDuringBuffSteps=1 deaths=1 ticks=119629
+rules=multi-growth-l1 first=True policy=tail games=100 orbitGames=0 loopGames=8 loopEvents=8 activeTicks=640 biteDuringBuffGames=2 biteDuringBuffSteps=5 deaths=0 ticks=116975
+rules=multi-growth-l1 first=True policy=orbit games=100 orbitGames=100 loopGames=57 loopEvents=116 activeTicks=8754 biteDuringBuffGames=46 biteDuringBuffSteps=106 deaths=16 ticks=112488

@@ -1116,7 +1116,7 @@ namespace SnakeClub
                 Panel(StrengthGuidancePanel, new Color(.025f, .08f, .14f, .90f));
                 Label(new Rect(StrengthGuidancePanel.x + 25, StrengthGuidancePanel.y + 10, StrengthGuidancePanel.width - 50, StrengthGuidancePanel.height - 20),
                     showProtection ? protectionText : showRecovery ? recoveryText : showFirstBiteCoach ? "金圈是弱点 · 碰身体可尝试吃\n小心对手头部" : StrengthTutorialHints.Select(state.tick, hasSteered, tutorialBoosted, fixedPve.LocalOpeningFood, fixedPve.LocalFreeBoost),
-                    showProtection || showRecovery || showFirstBiteCoach ? 30 : 25, new Color(.75f, .97f, .88f), TextAnchor.MiddleCenter, true);
+                    30, new Color(.75f, .97f, .88f), TextAnchor.MiddleCenter, true);
             }
             bool strengthHeadWarning = !paused && fixedPve != null && fixedPve.StrengthPreview && state != null && !string.IsNullOrEmpty(state.strengthHeadThreat);
             if (!ReferenceEquals(recentHeadThreatWorld, state)) { recentHeadThreatWorld = state; recentHeadThreat.Reset(); }
@@ -1216,7 +1216,7 @@ namespace SnakeClub
                 if (strengthGuide)
                 {
                     Label(new Rect(180, 625, 720, 375),
-                        (fixedPve.LocalOpeningFruit ? "开局15秒吸果、攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningDefense ? "开局15秒攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningBoost ? "开局15秒攻防强化（含出生保护）\n" : fixedPve.LocalStrengthAdvantage ? "本局玩家自带攻防优势\n" : "") + "全屏拖动转向 · 双指加速\n" + (fixedPve.LocalBiteGuard ? "吃到身体获3秒护尾 · 受击每位对手最多吃1节\n15秒冷却 · 不防撞头\n" : "") + (fixedPve.LocalFreeBoost ? "累计前8秒加速免耗长度\n" : "") + "更强吃身体 · 较弱会弹开\n金点及箭头指弱点 · 红叉提示危险\n围住对手可短时强化攻防\n时间到比长度，同长比淘汰",
+                        (fixedPve.LocalOpeningFruit ? "开局15秒吸果、攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningDefense ? "开局15秒攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningBoost ? "开局15秒攻防强化（含出生保护）\n" : fixedPve.LocalStrengthAdvantage ? "本局玩家自带攻防优势\n" : "") + "全屏拖动转向 · 双指加速\n" + (fixedPve.LocalBiteGuard ? "吃到身体获3秒护尾 · 受击每位对手最多吃1节\n15秒冷却 · 不防撞头\n" : "") + (fixedPve.LocalFreeBoost ? "累计前8秒加速免耗长度\n" : "") + "更强吃身体 · 较弱会弹开\n金点及箭头指弱点 · 红叉提示危险\n绕回自身身体圈住对手可短时强化\n时间到比长度，同长比淘汰",
                         32, new Color(.76f, .92f, .90f), TextAnchor.MiddleCenter);
                 }
                 if (Button(strengthGuide ? new Rect(265, 1010, 550, 90) : new Rect(265, 825, 550, 90), "继续对战", new Color(.10f, .60f, .49f))) paused = false;
