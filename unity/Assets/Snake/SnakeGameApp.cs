@@ -594,7 +594,8 @@ namespace SnakeClub
                 }
                 else activeTouchIds.Add(touch.fingerId);
             }
-            dragSteering.ReconcileTouches(activeTouchIds);
+            if (dragSteering.ReconcileTouches(activeTouchIds))
+            { suppressPointerUpFrame = Time.frameCount; suppressPendingDragUp = true; }
             for (int i = 0; i < Input.touchCount; i++)
             {
                 Touch touch = Input.GetTouch(i);

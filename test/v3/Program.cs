@@ -1012,16 +1012,19 @@ static void TouchRecovery()
     drag.ReconcileTouches(new[] { 3, 7 });
     Check(drag.IsTracking(3), "second finger stole the steering pointer");
     Check(drag.Move(3, new Point(130, 100), out var right) && right.x > .99f, "steering stopped while both fingers were present");
-    drag.ReconcileTouches(new[] { 7 }); // Host omitted finger 3's end event.
+    Check(drag.ReconcileTouches(new[] { 7 }), "missing drag end did not suppress a delayed GUI release"); // Host omitted finger 3's end event.
     Check(!drag.Active && drag.Begin(7, new Point(200, 200)), "remaining finger could not take over");
     Check(drag.Move(7, new Point(200, 170), out var up) && up.y > .99f, "new steering finger could not move");
-    drag.ReconcileTouches(Array.Empty<int>());
+    Check(drag.ReconcileTouches(Array.Empty<int>()), "missing transferred drag end lost its release status");
     Check(!drag.Active && drag.Begin(-1, new Point(0, 0)), "missing last touch blocked mouse control");
     drag.ReconcileTouches(Array.Empty<int>());
     Check(drag.IsTracking(-1), "normal mouse drag was cancelled without touches");
-    drag.ReconcileTouches(new[] { 9 });
+    Check(!drag.ReconcileTouches(new[] { 9 }), "unmoved emulated mouse was mistaken for a drag");
     Check(!drag.Active && drag.Begin(9, new Point(0, 0)), "real touch could not replace mouse emulation");
     Check(!drag.End(3) && drag.IsTracking(9), "late end from old finger interrupted control");
+    Check(!drag.ReconcileTouches(Array.Empty<int>()), "missing tap end was mistaken for a drag");
+    Check(drag.Begin(-1, new Point(0, 0)) && drag.Move(-1, new Point(20, 0), out _), "mouse drag did not start");
+    Check(drag.ReconcileTouches(new[] { 4 }), "real touch replacing a moved mouse lost its release status");
     drag.Reset(); Check(!drag.Active && drag.Begin(4, new Point(0, 0)), "suspension reset prevented a new gesture");
 }
 
