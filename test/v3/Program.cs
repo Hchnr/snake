@@ -2495,7 +2495,7 @@ static void StrengthWeakPointCases()
         !StrengthTutorialHints.Select(80, true, true).Contains("第二根手指") && StrengthTutorialHints.Select(80, true, true).Contains("金点") &&
         StrengthTutorialHints.Select(80, true, true).Contains("红叉"),
         "strength tutorial did not follow actual steering and boost");
-    Check(StrengthTutorialHints.Select(140, true, true).Contains("围住") && StrengthTutorialHints.Select(200, true, true).Contains("当前长度") &&
+    Check(StrengthTutorialHints.Select(140, true, true).Contains("绕回自己的身体") && StrengthTutorialHints.Select(140, true, true).Contains("圈住对手") && StrengthTutorialHints.Select(200, true, true).Contains("当前长度") &&
         StrengthTutorialHints.Select(260, false, false) == "", "strength tutorial did not complete on time");
     var flags = BindingFlags.Instance | BindingFlags.NonPublic;
     var world = new PveFixedWorld(42, false, null, strengthPreview: true);
