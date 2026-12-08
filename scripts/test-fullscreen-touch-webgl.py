@@ -691,6 +691,31 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                         { diagnostic3DBoundsLogged = true; Debug.Log("SNAKE_TOUCH_REFERENCE_3D_BOUNDS"); }
 '''
         renderer = inject_once(renderer, before, after)
+    if os.environ.get('SNAKE_TOUCH_REFERENCE_EXIT'):
+        if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') != '1':
+            sys.exit('3D exit fixture requires the reference 3D preview.')
+        before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
+        renderer = inject_once(renderer, before, '        private float diagnosticExitAt = -1f, diagnosticExitHoldUntil;\n        private bool diagnosticExitMid, diagnosticExitEnd;\n' + before)
+        before = '                visualClock.Advance(Time.deltaTime, MotionPaused);'
+        renderer = inject_once(renderer, before, '                visualClock.Advance(Time.deltaTime, MotionPaused || Time.realtimeSinceStartup < diagnosticExitHoldUntil);')
+        before = '            foreach (var snake in state.snakes)\n            {\n                if (!snake.alive)'
+        after = '''            if (diagnostic3DReady && diagnosticExitAt < 0f) diagnosticExitAt = Time.realtimeSinceStartup + 1.5f;
+            if (diagnosticExitAt > 0f && Time.realtimeSinceStartup >= diagnosticExitAt)
+                foreach (var item in state.snakes) if (item.id == playerId) item.alive = false; // presentation-only fixture
+''' + before
+        renderer = inject_once(renderer, before, after)
+        before = '                            visibleReferenceModels.Add(snake.id);'
+        after = before + '''
+                            if (!diagnosticExitMid && snake.id == playerId && progress >= .35f)
+                            { diagnosticExitMid = true; diagnosticExitHoldUntil = Time.realtimeSinceStartup + 1f; Debug.Log("SNAKE_TOUCH_REFERENCE_EXIT_MID"); }
+'''
+        renderer = inject_once(renderer, before, after)
+        before = '                        else { referenceExitPoses.Remove(snake.id); referenceBodySnapshots.Remove(snake.id); }'
+        after = before + '''
+                        if (diagnosticExitMid && !exiting && !diagnosticExitEnd && snake.id == playerId)
+                        { diagnosticExitEnd = true; Debug.Log("SNAKE_TOUCH_REFERENCE_EXIT_END"); }
+'''
+        renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_STRENGTH_GLOW_DIR'):
         before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
         renderer = inject_once(renderer, before, '        private float diagnosticGlowStart = -1f;\n        private int diagnosticGlowStage = -1;\n' + before)

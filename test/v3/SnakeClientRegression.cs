@@ -3379,19 +3379,30 @@ namespace SnakeClub.Tests.Editor
                 state.snakes[0].alive = true; renderer.ReducedEffects = true;
                 renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex; renderer.Draw(state, "you");
                 Require(model.gameObject.activeSelf, "3D reference did not return after switching back");
+                var camera = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
+                Vector3 exitCamera = camera.transform.position;
+                state.snakes[1].alive = true; state.snakes[1].segments[0] = new Point(100f, 100f);
                 state.snakes[0].alive = false; renderer.ReducedEffects = false; renderer.Draw(state, "you");
+                Require(Vector3.Distance(camera.transform.position, exitCamera) < .001f,
+                    "camera abandoned the 3D exit for a surviving opponent");
                 Vector3 exitScale = model.transform.localScale;
-                Require(model.gameObject.activeSelf && !sprites["you"].enabled && referenceVertices.Count == 0,
-                    "3D elimination did not start without the 2D sprite");
+                Require(model.gameObject.activeSelf && !sprites["you"].enabled && referenceVertices.Count == parts.Count * 12,
+                    "3D elimination did not preserve the body without the 2D sprite");
+                float exitBodyWidth = Vector3.Distance(referenceVertices[0], referenceVertices[6]);
                 var exitClock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
                 exitClock.Advance(.12f, false); renderer.Draw(state, "you");
-                Require(model.gameObject.activeSelf && model.transform.localScale.x < exitScale.x,
-                    "3D elimination did not shrink with the visual clock");
+                Require(model.gameObject.activeSelf && model.transform.localScale.x < exitScale.x &&
+                    Vector3.Distance(referenceVertices[0], referenceVertices[6]) < exitBodyWidth,
+                    "3D elimination did not shrink the character and body with the visual clock");
                 Vector3 pausedExit = model.transform.localScale;
+                float pausedBodyWidth = Vector3.Distance(referenceVertices[0], referenceVertices[6]);
                 renderer.MotionPaused = true; exitClock.Advance(1f, true); renderer.Draw(state, "you");
-                Require(model.transform.localScale == pausedExit, "3D elimination advanced while paused");
+                Require(model.transform.localScale == pausedExit &&
+                    Mathf.Abs(Vector3.Distance(referenceVertices[0], referenceVertices[6]) - pausedBodyWidth) < .001f,
+                    "3D elimination advanced while paused");
                 renderer.MotionPaused = false; exitClock.Advance(.4f, false); renderer.Draw(state, "you");
-                Require(!model.gameObject.activeSelf && !sprites["you"].enabled, "finished 3D elimination remained visible");
+                Require(!model.gameObject.activeSelf && !sprites["you"].enabled && referenceVertices.Count == 0, "finished 3D elimination remained visible");
+                state.snakes[1].alive = false;
                 state.snakes[0].alive = true; renderer.ReducedEffects = true; renderer.Draw(state, "you");
                 state.snakes[0].alive = false; renderer.Draw(state, "you");
                 Require(!model.gameObject.activeSelf && !sprites["you"].enabled, "reduced effects retained 3D elimination motion");

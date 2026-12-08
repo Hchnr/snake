@@ -51,6 +51,12 @@ namespace SnakeClub
         private readonly EliminationTransition eliminations = new EliminationTransition();
         private readonly Dictionary<string, ExitPose> exitPoses = new Dictionary<string, ExitPose>();
         private readonly Dictionary<string, ExitPose> referenceExitPoses = new Dictionary<string, ExitPose>();
+        private sealed class ReferenceBodySnapshot
+        {
+            public readonly List<Vector3> positions = new List<Vector3>();
+            public StrengthAppearanceValues appearance;
+        }
+        private readonly Dictionary<string, ReferenceBodySnapshot> referenceBodySnapshots = new Dictionary<string, ReferenceBodySnapshot>();
         private int presentationTick = -1;
         private readonly ArenaVisualClock visualClock = new ArenaVisualClock();
         private int visualFrame = -1;
@@ -223,7 +229,7 @@ namespace SnakeClub
                     // New worlds and changes of render target reset separately.
                     hiddenStrengthCamera = StrengthBodyVisual;
                     if (!StrengthBodyVisual) { cameraReady = false; adjustingPausedView = false; }
-                    eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); characterMotions.Clear(); strengthReactions.Clear(); reactionSource = null; presentationTick = -1;
+                    eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); referenceBodySnapshots.Clear(); characterMotions.Clear(); strengthReactions.Clear(); reactionSource = null; presentationTick = -1;
                 }
             }
         }
@@ -336,7 +342,7 @@ namespace SnakeClub
             var previous = transform.Find("Arena Runtime");
             if (previous != null) { previous.gameObject.SetActive(false); Destroy(previous.gameObject); }
             var runtime = new GameObject("Arena Runtime");
-            runtime.transform.SetParent(transform, false); runtimeRoot = runtime.transform; characters.Clear(); referenceHeads.Clear(); referenceModels.Clear(); referenceBodyFallback.Clear(); visibleReferenceModels.Clear(); characterTrails.Clear(); characterTrailVertices.Clear(); opponentMarkers.Clear(); protectionMarkers.Clear();
+            runtime.transform.SetParent(transform, false); runtimeRoot = runtime.transform; characters.Clear(); referenceHeads.Clear(); referenceModels.Clear(); referenceBodySnapshots.Clear(); referenceBodyFallback.Clear(); visibleReferenceModels.Clear(); characterTrails.Clear(); characterTrailVertices.Clear(); opponentMarkers.Clear(); protectionMarkers.Clear();
             RenderSettings.ambientLight = new Color(.44f, .48f, .61f);
             RenderSettings.fog = true;
             RenderSettings.fogColor = new Color(.025f, .045f, .09f);
@@ -555,7 +561,7 @@ namespace SnakeClub
                 if (StrengthBodyVisual) smoothed.Clear();
                 referenceBodyFallback.Clear();
             }
-            if (state.tick < presentationTick) { eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); characterMotions.Clear(); }
+            if (state.tick < presentationTick) { eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); referenceBodySnapshots.Clear(); characterMotions.Clear(); }
             presentationTick = state.tick;
             foreach (var list in bodies) list.Clear();
             foreach (var list in links) list.Clear();
@@ -605,10 +611,14 @@ namespace SnakeClub
                 PlaceRing(captureFlare, new Vector3(hit.x, .29f, hit.y), Mathf.Lerp(.15f, .9f, captureAge / .4f));
                 captureFlare.widthMultiplier = .12f * (1f - captureAge / .4f);
             }
-            SnakeState focus = null;
+            SnakeState focus = null, localPlayer = null;
             foreach (var candidate in state.snakes)
-                if (candidate.id == playerId && candidate.alive) { focus = candidate; break; }
+                if (candidate.id == playerId) { localPlayer = candidate; if (candidate.alive) focus = candidate; break; }
             if (focus == null) focus = state.snakes.Find(s => s.alive);
+            // Keep the local elimination visible before following a survivor.
+            // The same visual clock and reduced-effects policy govern the exit.
+            bool holdExitCamera = cameraReady && Reference3DPreview && !ReducedEffects && localPlayer != null && !localPlayer.alive &&
+                referenceModels.TryGetValue(playerId, out var exitingPlayer) && exitingPlayer != null && exitingPlayer.gameObject.activeSelf;
             BuildAmbient(focus);
             bool findFirstBite = GuideFirstBite && StrengthBodyVisual && state.phase == "running" &&
                 string.IsNullOrEmpty(state.strengthHeadThreat) && focus != null && focus.id == playerId && focus.segments.Count > 0;
@@ -624,7 +634,7 @@ namespace SnakeClub
             Rect guideSafeArea = findFirstBite ? Screen.safeArea : default;
             float guideScreenWidth = findFirstBite ? Screen.width : 0f, guideScreenHeight = findFirstBite ? Screen.height : 0f;
             if (!StrengthBodyVisual) strengthCameraSource = null;
-            if (focus != null && focus.segments.Count > 0)
+            if (!holdExitCamera && focus != null && focus.segments.Count > 0)
             {
                 // Strength worlds retain their projection object throughout a
                 // match. A new projection means retry/new match, not a frame
@@ -687,10 +697,25 @@ namespace SnakeClub
                             deadModel.transform.position = referencePose.position + view.transform.up * (.35f * progress);
                             deadModel.transform.localScale = referencePose.scale * (1f - progress);
                             visibleReferenceModels.Add(snake.id);
+                            if (referenceBodySnapshots.TryGetValue(snake.id, out var snapshot) &&
+                                referenceBodyVertices.Count + snapshot.positions.Count * JadeBodySides <= 65535)
+                            {
+                                float remaining = 1f - progress;
+                                var a = snapshot.appearance;
+                                var shrinking = new StrengthAppearanceValues(a.BodyWidth * remaining, a.HeadScale, a.TailRatio, a.Glow);
+                                AddBodySurface(snapshot.positions, shrinking, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
+                                int last = snapshot.positions.Count - 1;
+                                Vector3 tail = snapshot.positions[last]; tail.y = .30f + (tail.y - .72f) * .5f;
+                                Vector3 axis = snapshot.positions[last - 1] - tail; axis.y = 0f;
+                                Quaternion rotation = axis.sqrMagnitude > .0001f ? Quaternion.LookRotation(axis) : Quaternion.identity;
+                                float width = a.BodyWidth * a.TailRatio;
+                                bodies[8].Add(Matrix4x4.TRS(tail, rotation, new Vector3(width * 1.48f * remaining,
+                                    width * .55f * remaining, Mathf.Max(1.18f, width * 1.75f) * remaining)));
+                            }
                         }
-                        else referenceExitPoses.Remove(snake.id);
+                        else { referenceExitPoses.Remove(snake.id); referenceBodySnapshots.Remove(snake.id); }
                     }
-                    else referenceExitPoses.Remove(snake.id);
+                    else { referenceExitPoses.Remove(snake.id); referenceBodySnapshots.Remove(snake.id); }
                     continue;
                 }
                 if (snake.segments.Count == 0) continue;
@@ -745,7 +770,14 @@ namespace SnakeClub
                 if (!referenceBodyCandidate || continuousReference) referenceBodyFallback.Remove(snake.id);
                 else referenceBodyFallback.Add(snake.id);
                 if (continuousJade) AddJadeBody(positions, appearance);
-                if (continuousReference) AddBodySurface(positions, appearance, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
+                if (continuousReference)
+                {
+                    AddBodySurface(positions, appearance, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
+                    if (!referenceBodySnapshots.TryGetValue(snake.id, out var snapshot))
+                        referenceBodySnapshots[snake.id] = snapshot = new ReferenceBodySnapshot();
+                    snapshot.positions.Clear(); snapshot.positions.AddRange(positions); snapshot.appearance = appearance;
+                }
+                else referenceBodySnapshots.Remove(snake.id);
                 // Segment rotation must use the current positions of both
                 // neighbours, even when rendering from tail to head.
                 for (int i = snake.segments.Count - 1; i >= 0; i--)
