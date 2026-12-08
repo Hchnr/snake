@@ -214,6 +214,17 @@ async function main() {
     console.log('PASS experimental 3D reference prototype created (inspect screenshot for appearance)');
     console.log('PASS 3D reference reports projected bounds for character UI');
   }
+  if (process.env.SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT) {
+    await touch('touchStart', [point(250, 920)]); await delay(100);
+    await touch('touchMove', [point(330, 920)]); await delay(100);
+    await touch('touchEnd', []);
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_BOOST_RESERVE_BITE'), 'actual bite awarded reserve');
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_BOOST_RESERVE_HUD'), 'reserve HUD rendered');
+    const shot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+    console.log('PASS controlled real bite awarded reserve and rendered its HUD');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_REFERENCE_EXIT) {
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_EXIT_MID'), '3D elimination midpoint');
     if (process.env.SNAKE_TOUCH_REFERENCE_EXIT_SEGMENTED === '1')

@@ -216,8 +216,8 @@ with tempfile.TemporaryDirectory(prefix='snake-combo-surge-') as temp:
         public int DiagnosticComboTriggers, DiagnosticComboConsumed, DiagnosticSavedContacts, DiagnosticGrowthGranted, DiagnosticBoostGranted, DiagnosticBoostBanked;
         private int diagnosticComboLast = -1, diagnosticComboUntil = -1, diagnosticComboReady;
 ''')
-    before = '        public int FreeBoostRemaining => LocalFreeBoost ? Math.Max(0, FreeBoostDurationTicks - FreeBoostTicksUsed) : 0;'
-    replace_once(before, '        public int FreeBoostRemaining => LocalFreeBoost ? Math.Max(0, FreeBoostDurationTicks + DiagnosticBoostGranted - DiagnosticBoostBanked - FreeBoostTicksUsed) : 0;')
+    before = '        public int FreeBoostRemaining => LocalFreeBoost ? Math.Max(0, FreeBoostDurationTicks + BoostReserveGranted - BoostReserveBanked - FreeBoostTicksUsed) : 0;'
+    replace_once(before, '        public int FreeBoostRemaining => LocalFreeBoost ? Math.Max(0, FreeBoostDurationTicks + BoostReserveGranted - BoostReserveBanked + DiagnosticBoostGranted - DiagnosticBoostBanked - FreeBoostTicksUsed) : 0;')
     before = '            operationFactor = StrengthLoopTicks(fighter.id) > 0 ? 1100 : 1000'
     replace_once(before, '''            operationFactor = StrengthLoopTicks(fighter.id) > 0 ? 1100 : !DiagnosticAttackOnly && !DiagnosticDefenseOnly && !DiagnosticCapOnly && !DiagnosticGrowthOnly && !DiagnosticBoostRecharge && DiagnosticComboCandidate && fighter.id == "you" && Tick <= diagnosticComboUntil ? 1050 : 1000,
             diagnosticAttackFactor = DiagnosticAttackOnly && DiagnosticComboCandidate && fighter.id == "you" && Tick <= diagnosticComboUntil && StrengthLoopTicks(fighter.id) == 0 ? DiagnosticAttackFactor : 1000,
@@ -248,6 +248,11 @@ with tempfile.TemporaryDirectory(prefix='snake-combo-surge-') as temp:
                             throw new InvalidOperationException("Bite-cap candidate did not limit a real hit to one segment");
 '''
     replace_once(before, after)
+    # Mirror the candidate's pre-movement release when the old allowance is empty.
+    before = '            for (int i = 0; i < fighters.Length; i++) previouslyAlive[i] = fighters[i].alive;'
+    replace_once(before, '''            if (DiagnosticBoostBank && DiagnosticBoostBanked > 0 && fighters[0].alive)
+                DiagnosticBoostBanked -= Math.Min(DiagnosticBoostBanked, FreeBoostDurationTicks - FreeBoostRemaining);
+''' + before)
     before = '                foreach (var bite in bites) RecordStrengthBite(bite);'
     replace_once(before, before + '''
                 if (DiagnosticComboCandidate && fighters[0].alive)

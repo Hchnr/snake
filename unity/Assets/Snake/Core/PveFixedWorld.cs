@@ -11,6 +11,27 @@ namespace SnakeClub.Core
         public PveFixedFruit(CapturePoint position, int color) { this.position = position; this.color = color; }
     }
 
+    // Deterministic device-only reward; one allowance can be earned per cooldown.
+    public sealed class StrengthBoostReserve
+    {
+        public const int GrantTicks = 20, MaximumTicks = 80, CooldownTicks = 300;
+        public int Granted { get; private set; }
+        public int Banked { get; private set; }
+        public int LastAwardTick { get; private set; } = -1;
+        public void Award(int tick, bool attack, bool damage, bool alive)
+        {
+            if (!alive || !attack || damage || tick < 0 || Granted >= MaximumTicks ||
+                (LastAwardTick >= 0 && tick - LastAwardTick < CooldownTicks)) return;
+            int amount = Math.Min(GrantTicks, MaximumTicks - Granted);
+            Granted += amount; Banked += amount; LastAwardTick = tick;
+        }
+        public void Release(int freeRemaining)
+        {
+            int room = Math.Max(0, PveFixedWorld.FreeBoostDurationTicks - Math.Max(0, freeRemaining));
+            Banked -= Math.Min(Banked, room);
+        }
+    }
+
     // Internal prototype replay only. The world rules are not frozen or
     // verified on the target platforms and must not authorize rewards.
     public static class PveFixedRecording
@@ -44,14 +65,15 @@ namespace SnakeClub.Core
         public const string LocalStrengthMultiOpeningRules = "strength-local-multi-opening-1";
         public const string LocalStrengthMultiGrowthRules = "strength-local-multi-growth-1";
         public const string LocalStrengthProtectedBiteRules = "strength-local-multi-growth-protected-bite-1";
+        public const string LocalStrengthBoostReserveRules = "strength-local-protected-boost-reserve-1";
         public const int MaxTicks = 90 * PveFixedWorld.TickRate;
         public static bool TryReplay(int seed, bool firstRun, PlayerProgress profile, byte[] inputs, out PveFixedWorld result)
             => TryReplayInternal(seed, firstRun, profile, inputs, false, null, out result);
 
         // Diagnostic only: explicit flags select offline development variants.
         // They must not be used to verify accounts, rankings, or rewards.
-        public static bool TryReplayStrength(int seed, bool firstRun, byte[] inputs, out PveFixedWorld result, bool localAdvantage = false, bool localOpeningFood = false, bool localOpeningEncounter = false, bool localRecoverySupply = false, bool localSafeRecovery = false, bool localAlignedStart = false, bool localCappedStart = false, bool localStableBlocked = false, bool localRecoveryPriority = false, bool localSqueezeEscape = false, bool localMultiBite = false, bool localHeadTieAfterBite = false, bool localOpeningBoost = false, bool localFreeBoost = false, bool localOpeningDefense = false, bool localOpeningFruit = false, bool localBiteGuard = false, bool localOpportunitySpawn = false, int localGrowthLevel = 0, bool localMultiOpening = false, bool localProtectedBite = false)
-            => TryReplayInternal(seed, firstRun, null, inputs, true, null, out result, localAdvantage, localOpeningFood, localOpeningEncounter, localRecoverySupply, localSafeRecovery, localAlignedStart, localCappedStart, localStableBlocked, localRecoveryPriority, localSqueezeEscape, localMultiBite, localHeadTieAfterBite, localOpeningBoost, localFreeBoost, localOpeningDefense, localOpeningFruit, localBiteGuard, localOpportunitySpawn, localGrowthLevel, localMultiOpening, localProtectedBite);
+        public static bool TryReplayStrength(int seed, bool firstRun, byte[] inputs, out PveFixedWorld result, bool localAdvantage = false, bool localOpeningFood = false, bool localOpeningEncounter = false, bool localRecoverySupply = false, bool localSafeRecovery = false, bool localAlignedStart = false, bool localCappedStart = false, bool localStableBlocked = false, bool localRecoveryPriority = false, bool localSqueezeEscape = false, bool localMultiBite = false, bool localHeadTieAfterBite = false, bool localOpeningBoost = false, bool localFreeBoost = false, bool localOpeningDefense = false, bool localOpeningFruit = false, bool localBiteGuard = false, bool localOpportunitySpawn = false, int localGrowthLevel = 0, bool localMultiOpening = false, bool localProtectedBite = false, bool localBoostReserve = false)
+            => TryReplayInternal(seed, firstRun, null, inputs, true, null, out result, localAdvantage, localOpeningFood, localOpeningEncounter, localRecoverySupply, localSafeRecovery, localAlignedStart, localCappedStart, localStableBlocked, localRecoveryPriority, localSqueezeEscape, localMultiBite, localHeadTieAfterBite, localOpeningBoost, localFreeBoost, localOpeningDefense, localOpeningFruit, localBiteGuard, localOpportunitySpawn, localGrowthLevel, localMultiOpening, localProtectedBite, localBoostReserve);
 
         // Diagnostic-only offline import. The version is explicitly selected;
         // never use these local recordings to verify accounts or rewards.
@@ -75,9 +97,10 @@ namespace SnakeClub.Core
         public static bool TryReplayLocalGrowth(string rules, int seed, bool firstRun, int level, byte[] inputs, out PveFixedWorld result)
         {
             result = null;
-            if ((rules != LocalStrengthGrowthRules && rules != LocalStrengthMultiGrowthRules && rules != LocalStrengthProtectedBiteRules) || !StrengthLocalGrowth.ValidLevel(level)) return false;
+            if ((rules != LocalStrengthGrowthRules && rules != LocalStrengthMultiGrowthRules && rules != LocalStrengthProtectedBiteRules && rules != LocalStrengthBoostReserveRules) || !StrengthLocalGrowth.ValidLevel(level)) return false;
             return TryReplayStrength(seed, firstRun, inputs, out result, true, true, true, true, true, true, true, true,
-                true, true, true, true, true, true, true, true, false, false, level, rules == LocalStrengthMultiGrowthRules || rules == LocalStrengthProtectedBiteRules, rules == LocalStrengthProtectedBiteRules);
+                true, true, true, true, true, true, true, true, false, false, level, rules == LocalStrengthMultiGrowthRules || rules == LocalStrengthProtectedBiteRules || rules == LocalStrengthBoostReserveRules,
+                rules == LocalStrengthProtectedBiteRules || rules == LocalStrengthBoostReserveRules, rules == LocalStrengthBoostReserveRules);
         }
 
         public static bool TryReplayStrength(int seed, StrengthEvalStartConfig snapshot, byte[] inputs, out PveFixedWorld result)
@@ -87,7 +110,7 @@ namespace SnakeClub.Core
             return TryReplayInternal(seed, snapshot.firstRun, null, inputs, true, snapshot, out result);
         }
 
-        private static bool TryReplayInternal(int seed, bool firstRun, PlayerProgress profile, byte[] inputs, bool strength, StrengthEvalStartConfig snapshot, out PveFixedWorld result, bool localAdvantage = false, bool localOpeningFood = false, bool localOpeningEncounter = false, bool localRecoverySupply = false, bool localSafeRecovery = false, bool localAlignedStart = false, bool localCappedStart = false, bool localStableBlocked = false, bool localRecoveryPriority = false, bool localSqueezeEscape = false, bool localMultiBite = false, bool localHeadTieAfterBite = false, bool localOpeningBoost = false, bool localFreeBoost = false, bool localOpeningDefense = false, bool localOpeningFruit = false, bool localBiteGuard = false, bool localOpportunitySpawn = false, int localGrowthLevel = 0, bool localMultiOpening = false, bool localProtectedBite = false)
+        private static bool TryReplayInternal(int seed, bool firstRun, PlayerProgress profile, byte[] inputs, bool strength, StrengthEvalStartConfig snapshot, out PveFixedWorld result, bool localAdvantage = false, bool localOpeningFood = false, bool localOpeningEncounter = false, bool localRecoverySupply = false, bool localSafeRecovery = false, bool localAlignedStart = false, bool localCappedStart = false, bool localStableBlocked = false, bool localRecoveryPriority = false, bool localSqueezeEscape = false, bool localMultiBite = false, bool localHeadTieAfterBite = false, bool localOpeningBoost = false, bool localFreeBoost = false, bool localOpeningDefense = false, bool localOpeningFruit = false, bool localBiteGuard = false, bool localOpportunitySpawn = false, int localGrowthLevel = 0, bool localMultiOpening = false, bool localProtectedBite = false, bool localBoostReserve = false)
         {
             result = null;
             int limit = (firstRun ? 60 : 90) * PveFixedWorld.TickRate;
@@ -103,8 +126,8 @@ namespace SnakeClub.Core
                     sawSteering |= steered;
                 }
             }
-            if ((localOpeningFood && !localAdvantage) || (localOpeningEncounter && !localOpeningFood) || (localRecoverySupply && !localOpeningEncounter) || (localSafeRecovery && !localRecoverySupply) || (localAlignedStart && !localSafeRecovery) || (localCappedStart && !localAlignedStart) || (localStableBlocked && !localCappedStart) || (localRecoveryPriority && !localStableBlocked) || (localSqueezeEscape && !localRecoveryPriority) || (localMultiBite && !localSqueezeEscape) || (localHeadTieAfterBite && !localMultiBite) || (localOpeningBoost && !localHeadTieAfterBite) || (localFreeBoost && !localOpeningBoost) || (localOpeningDefense && !localFreeBoost) || (localOpeningFruit && !localOpeningDefense) || (localBiteGuard && !localOpeningFruit) || (localOpportunitySpawn && (!localOpeningFruit || localBiteGuard)) || (localGrowthLevel != 0 && (!StrengthLocalGrowth.ValidLevel(localGrowthLevel) || !localOpeningFruit || localBiteGuard || localOpportunitySpawn)) || (localMultiOpening && (!strength || snapshot != null || !localOpeningFruit || localBiteGuard || localOpportunitySpawn)) || (localProtectedBite && (!localMultiOpening || localGrowthLevel == 0))) return false;
-            var world = new PveFixedWorld(seed, firstRun, profile, strengthPreview: strength, strengthSnapshot: snapshot, localAdvantage: localAdvantage, localOpeningFood: localOpeningFood, localOpeningEncounter: localOpeningEncounter, localRecoverySupply: localRecoverySupply, localSafeRecovery: localSafeRecovery, localAlignedStart: localAlignedStart, localCappedStart: localCappedStart, localStableBlocked: localStableBlocked, localRecoveryPriority: localRecoveryPriority, localSqueezeEscape: localSqueezeEscape, localMultiBite: localMultiBite, localHeadTieAfterBite: localHeadTieAfterBite, localOpeningBoost: localOpeningBoost, localFreeBoost: localFreeBoost, localOpeningDefense: localOpeningDefense, localOpeningFruit: localOpeningFruit, localBiteGuard: localBiteGuard, localOpportunitySpawn: localOpportunitySpawn, localGrowthLevel: localGrowthLevel, localMultiOpening: localMultiOpening, localProtectedBite: localProtectedBite);
+            if ((localOpeningFood && !localAdvantage) || (localOpeningEncounter && !localOpeningFood) || (localRecoverySupply && !localOpeningEncounter) || (localSafeRecovery && !localRecoverySupply) || (localAlignedStart && !localSafeRecovery) || (localCappedStart && !localAlignedStart) || (localStableBlocked && !localCappedStart) || (localRecoveryPriority && !localStableBlocked) || (localSqueezeEscape && !localRecoveryPriority) || (localMultiBite && !localSqueezeEscape) || (localHeadTieAfterBite && !localMultiBite) || (localOpeningBoost && !localHeadTieAfterBite) || (localFreeBoost && !localOpeningBoost) || (localOpeningDefense && !localFreeBoost) || (localOpeningFruit && !localOpeningDefense) || (localBiteGuard && !localOpeningFruit) || (localOpportunitySpawn && (!localOpeningFruit || localBiteGuard)) || (localGrowthLevel != 0 && (!StrengthLocalGrowth.ValidLevel(localGrowthLevel) || !localOpeningFruit || localBiteGuard || localOpportunitySpawn)) || (localMultiOpening && (!strength || snapshot != null || !localOpeningFruit || localBiteGuard || localOpportunitySpawn)) || (localProtectedBite && (!localMultiOpening || localGrowthLevel == 0)) || (localBoostReserve && !localProtectedBite)) return false;
+            var world = new PveFixedWorld(seed, firstRun, profile, strengthPreview: strength, strengthSnapshot: snapshot, localAdvantage: localAdvantage, localOpeningFood: localOpeningFood, localOpeningEncounter: localOpeningEncounter, localRecoverySupply: localRecoverySupply, localSafeRecovery: localSafeRecovery, localAlignedStart: localAlignedStart, localCappedStart: localCappedStart, localStableBlocked: localStableBlocked, localRecoveryPriority: localRecoveryPriority, localSqueezeEscape: localSqueezeEscape, localMultiBite: localMultiBite, localHeadTieAfterBite: localHeadTieAfterBite, localOpeningBoost: localOpeningBoost, localFreeBoost: localFreeBoost, localOpeningDefense: localOpeningDefense, localOpeningFruit: localOpeningFruit, localBiteGuard: localBiteGuard, localOpportunitySpawn: localOpportunitySpawn, localGrowthLevel: localGrowthLevel, localMultiOpening: localMultiOpening, localProtectedBite: localProtectedBite, localBoostReserve: localBoostReserve);
             for (int i = 0; i < inputs.Length; i += 2)
             {
                 if (world.Finished) return false;
@@ -168,6 +191,11 @@ namespace SnakeClub.Core
         public bool LocalMultiOpening { get; }
         public int LocalGrowthLevel { get; }
         public bool LocalProtectedBite { get; }
+        public bool LocalBoostReserve { get; }
+        private readonly StrengthBoostReserve boostReserve = new StrengthBoostReserve();
+        public int BoostReserveBanked => LocalBoostReserve ? boostReserve.Banked : 0;
+        public int BoostReserveGranted => LocalBoostReserve ? boostReserve.Granted : 0;
+        public int LastBoostReserveAwardTick => LocalBoostReserve ? boostReserve.LastAwardTick : -1;
         public bool BirthProtectedBiteActive => LocalProtectedBite && maxTicks == 60 * TickRate && fighters[0].alive && fighters[0].shieldTicks > 0 && fighters[0].squeezeEscapeTicks == 0;
         public const int BiteGuardDurationTicks = 3 * TickRate, BiteGuardCooldownTicks = 15 * TickRate;
         public int BiteGuardUntilTick { get; private set; } = -1;
@@ -178,7 +206,7 @@ namespace SnakeClub.Core
         public const int FreeBoostDurationTicks = 8 * TickRate;
         public int FreeBoostTicksUsed { get; private set; }
         public int LastFreeBoostTick { get; private set; } = -1;
-        public int FreeBoostRemaining => LocalFreeBoost ? Math.Max(0, FreeBoostDurationTicks - FreeBoostTicksUsed) : 0;
+        public int FreeBoostRemaining => LocalFreeBoost ? Math.Max(0, FreeBoostDurationTicks + BoostReserveGranted - BoostReserveBanked - FreeBoostTicksUsed) : 0;
         public int OpeningBoostRemaining => LocalOpeningBoost && fighters[0].alive && !Finished ? Math.Max(0, 300 - Math.Max(1, Tick) + 1) : 0;
         public bool SqueezeEscapeUsed { get; private set; }
         public int LastSqueezeEscapeTick { get; private set; } = -1;
@@ -190,6 +218,7 @@ namespace SnakeClub.Core
         public bool OpeningSteeringSeen { get; private set; }
         public bool OpeningTurnAssistUsed { get; private set; }
         public string RulesVersion => !StrengthPreview ? PveFixedRecording.ExperimentalRules :
+            LocalBoostReserve ? PveFixedRecording.LocalStrengthBoostReserveRules :
             LocalProtectedBite ? PveFixedRecording.LocalStrengthProtectedBiteRules :
             LocalMultiOpening && LocalGrowthLevel > 0 ? PveFixedRecording.LocalStrengthMultiGrowthRules :
             LocalMultiOpening ? PveFixedRecording.LocalStrengthMultiOpeningRules :
@@ -274,7 +303,7 @@ namespace SnakeClub.Core
         public int Tick { get; private set; }
         public bool Finished { get; private set; }
         public string Winner { get; private set; } = "";
-        public PveFixedWorld(int seed, bool firstRun, PlayerProgress profile, bool strengthPreview = false, StrengthEvalStartConfig strengthSnapshot = null, bool localAdvantage = false, bool localOpeningFood = false, bool localOpeningEncounter = false, bool localRecoverySupply = false, bool localSafeRecovery = false, bool localAlignedStart = false, bool localCappedStart = false, bool localStableBlocked = false, bool localRecoveryPriority = false, bool localSqueezeEscape = false, bool localMultiBite = false, bool localHeadTieAfterBite = false, bool localOpeningBoost = false, bool localFreeBoost = false, bool localOpeningDefense = false, bool localOpeningFruit = false, bool localBiteGuard = false, bool localOpportunitySpawn = false, int localGrowthLevel = 0, bool localMultiOpening = false, bool localProtectedBite = false)
+        public PveFixedWorld(int seed, bool firstRun, PlayerProgress profile, bool strengthPreview = false, StrengthEvalStartConfig strengthSnapshot = null, bool localAdvantage = false, bool localOpeningFood = false, bool localOpeningEncounter = false, bool localRecoverySupply = false, bool localSafeRecovery = false, bool localAlignedStart = false, bool localCappedStart = false, bool localStableBlocked = false, bool localRecoveryPriority = false, bool localSqueezeEscape = false, bool localMultiBite = false, bool localHeadTieAfterBite = false, bool localOpeningBoost = false, bool localFreeBoost = false, bool localOpeningDefense = false, bool localOpeningFruit = false, bool localBiteGuard = false, bool localOpportunitySpawn = false, int localGrowthLevel = 0, bool localMultiOpening = false, bool localProtectedBite = false, bool localBoostReserve = false)
         {
             if (strengthSnapshot != null && (!strengthPreview || !strengthSnapshot.Supported || strengthSnapshot.firstRun != firstRun))
                 throw new ArgumentException("Invalid strength snapshot", nameof(strengthSnapshot));
@@ -304,6 +333,7 @@ namespace SnakeClub.Core
             if (localGrowthLevel != 0 && (!StrengthLocalGrowth.ValidLevel(localGrowthLevel) || !localOpeningFruit || localBiteGuard || localOpportunitySpawn)) throw new ArgumentException("Growth requires the isolated v16 baseline and a supported level", nameof(localGrowthLevel));
             if (localMultiOpening && (!strengthPreview || strengthSnapshot != null || !localOpeningFruit || localBiteGuard || localOpportunitySpawn)) throw new ArgumentException("Multi opening requires the isolated v16 baseline", nameof(localMultiOpening));
             if (localProtectedBite && (!localMultiOpening || localGrowthLevel == 0)) throw new ArgumentException("Protected bite requires isolated multi-opening growth", nameof(localProtectedBite));
+            if (localBoostReserve && !localProtectedBite) throw new ArgumentException("Boost reserve requires protected growth practice", nameof(localBoostReserve));
             if (localOpeningDefense && !localFreeBoost) throw new ArgumentException("Opening defense requires free boost rules", nameof(localOpeningDefense));
             if (localFreeBoost && !localOpeningBoost) throw new ArgumentException("Free boost requires opening boost rules", nameof(localFreeBoost));
             if (localOpeningBoost && !localHeadTieAfterBite) throw new ArgumentException("Opening boost requires head tie rules", nameof(localOpeningBoost));
@@ -322,7 +352,7 @@ namespace SnakeClub.Core
             LocalStableBlocked = localStableBlocked;
             LocalRecoveryPriority = localRecoveryPriority;
             LocalSqueezeEscape = localSqueezeEscape;
-            LocalMultiBite = localMultiBite; LocalHeadTieAfterBite = localHeadTieAfterBite; LocalOpeningBoost = localOpeningBoost; LocalFreeBoost = localFreeBoost; LocalOpeningDefense = localOpeningDefense; LocalOpeningFruit = localOpeningFruit; LocalBiteGuard = localBiteGuard; LocalOpportunitySpawn = localOpportunitySpawn; LocalGrowthLevel = localGrowthLevel; LocalMultiOpening = localMultiOpening; LocalProtectedBite = localProtectedBite;
+            LocalMultiBite = localMultiBite; LocalHeadTieAfterBite = localHeadTieAfterBite; LocalOpeningBoost = localOpeningBoost; LocalFreeBoost = localFreeBoost; LocalOpeningDefense = localOpeningDefense; LocalOpeningFruit = localOpeningFruit; LocalBiteGuard = localBiteGuard; LocalOpportunitySpawn = localOpportunitySpawn; LocalGrowthLevel = localGrowthLevel; LocalMultiOpening = localMultiOpening; LocalProtectedBite = localProtectedBite; LocalBoostReserve = localBoostReserve;
             openingFruitMoved = localOpeningFruit ? new bool[Arena.FruitCount] : null;
             recoveryPriorityExpiry = localRecoveryPriority ? new int[Arena.FruitCount] : null;
             recoveryFruit = localRecoverySupply ? new bool[Arena.FruitCount] : null;
@@ -1041,6 +1071,7 @@ namespace SnakeClub.Core
             if (LocalGrowthLevel > 0) { add(19); add(LocalGrowthLevel); }
             if (LocalMultiOpening) add(20);
             if (LocalProtectedBite) add(21);
+            if (LocalBoostReserve) { add(22); add(BoostReserveGranted); add(BoostReserveBanked); add(LastBoostReserveAwardTick); }
         }
 
         public bool TryGetStrength(string id, out StrengthValues head, out int tailDefense)
@@ -1127,6 +1158,9 @@ namespace SnakeClub.Core
             Tick++;
             if (StrengthPreview) UpdateStrengthPickupBeforeMovement();
             if (!StrengthPreview && Tick == 15 * TickRate && !eventDone) StartEvent();
+            // A reward earned on the previous step must be available before
+            // the next boost, even when the original allowance is exhausted.
+            if (LocalBoostReserve && fighters[0].alive) boostReserve.Release(FreeBoostRemaining);
             for (int i = 0; i < fighters.Length; i++) previouslyAlive[i] = fighters[i].alive;
             for (int i = 0; i < fighters.Length; i++)
             {
@@ -1194,6 +1228,13 @@ namespace SnakeClub.Core
                     }
                 }
                 foreach (var bite in bites) RecordStrengthBite(bite);
+                if (LocalBoostReserve)
+                {
+                    // Release earlier awards after this step's boost, before
+                    // awarding this step's bite; the new award cannot fund itself.
+                    boostReserve.Release(FreeBoostRemaining);
+                    boostReserve.Award(Tick, LastPlayerAttackTick == Tick, LastPlayerDamageTick == Tick, fighters[0].alive);
+                }
                 if (LocalBiteGuard)
                 {
                     if (guardActive && LastPlayerDamageTick == Tick) { BiteGuardUntilTick = -1; LastBiteGuardConsumedTick = Tick; }
@@ -1316,7 +1357,8 @@ namespace SnakeClub.Core
             }
             // Preserve every existing s1 receipt; only the new offline opening
             // is domain-separated from earlier local and server variants.
-            if (world.LocalProtectedBite) { AddString(PveFixedRecording.LocalStrengthProtectedBiteRules); AddInt(world.LocalGrowthLevel); }
+            if (world.LocalBoostReserve) { AddString(PveFixedRecording.LocalStrengthBoostReserveRules); AddInt(world.LocalGrowthLevel); AddInt(world.BoostReserveGranted); AddInt(world.BoostReserveBanked); AddInt(world.LastBoostReserveAwardTick); }
+            else if (world.LocalProtectedBite) { AddString(PveFixedRecording.LocalStrengthProtectedBiteRules); AddInt(world.LocalGrowthLevel); }
             else if (world.LocalMultiOpening && world.LocalGrowthLevel > 0) { AddString(PveFixedRecording.LocalStrengthMultiGrowthRules); AddInt(world.LocalGrowthLevel); }
             else if (world.LocalMultiOpening) AddString(PveFixedRecording.LocalStrengthMultiOpeningRules);
             else if (world.LocalGrowthLevel > 0) { AddString(PveFixedRecording.LocalStrengthGrowthRules); AddInt(world.LocalGrowthLevel); }
@@ -1450,7 +1492,10 @@ namespace SnakeClub.Core
         public static string Available(PveFixedWorld world)
         {
             if (world == null || !world.StrengthPreview || !world.LocalFreeBoost || world.Finished || world.FreeBoostRemaining <= 0) return "";
-            return "免耗加速剩 " + ((world.FreeBoostRemaining + PveFixedWorld.TickRate - 1) / PveFixedWorld.TickRate) + " 秒";
+            string text = "免耗加速剩 " + ((world.FreeBoostRemaining + PveFixedWorld.TickRate - 1) / PveFixedWorld.TickRate) + " 秒";
+            if (world.LocalBoostReserve && world.BoostReserveBanked > 0)
+                text = "免耗 " + ((world.FreeBoostRemaining + PveFixedWorld.TickRate - 1) / PveFixedWorld.TickRate) + " 秒 · 储备";
+            return text;
         }
 
         public static string Text(PveFixedWorld world, ArenaState state, string playerId, bool requested, bool suspended)
