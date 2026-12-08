@@ -9,6 +9,7 @@ namespace SnakeClub
     static readonly Dictionary<string, SnakeWendaPrototype> instances = new Dictionary<string, SnakeWendaPrototype>();
     readonly List<Object> owned = new List<Object>();
     Renderer[] parts;
+    Transform headPivot;
     Material white, outline, face;
     static Material Mat(Color c) { var m = new Material(Shader.Find("Standard")); m.color = c; m.SetFloat("_Glossiness", .22f); return m; }
     static Transform Part(Transform parent, string name, Mesh mesh, Material mat, Vector3 p, Vector3 scale)
@@ -62,24 +63,28 @@ namespace SnakeClub
       var sphereObj = GameObject.CreatePrimitive(PrimitiveType.Sphere); var sphere = sphereObj.GetComponent<MeshFilter>().sharedMesh; Destroy(sphereObj);
       var frustum = Own(Frustum());
       Part(transform, "body", frustum, white, Vector3.zero, Vector3.one);
-      Part(transform, "head", sphere, white, new Vector3(0, 1.85f, 0), new Vector3(1.75f, 1.66f, 1.20f));
+      headPivot = new GameObject("head pivot").transform;
+      headPivot.SetParent(transform, false); headPivot.localPosition = new Vector3(0, 1.25f, 0);
+      Transform headParts = new GameObject("head parts").transform;
+      headParts.SetParent(headPivot, false); headParts.localPosition = new Vector3(0, -1.25f, 0);
+      Part(headParts, "head", sphere, white, new Vector3(0, 1.85f, 0), new Vector3(1.75f, 1.66f, 1.20f));
       var leftEar = Own(Prism(new Vector2(-.80f, 2.05f), new Vector2(-.88f, 3.55f), new Vector2(-.18f, 2.50f), .13f));
       var rightEar = Own(Prism(new Vector2(.80f, 2.05f), new Vector2(.18f, 2.50f), new Vector2(.88f, 3.55f), .13f));
-      Part(transform, "left ear outline", leftEar, outline, Vector3.zero, Vector3.one);
-      Part(transform, "right ear outline", rightEar, outline, Vector3.zero, Vector3.one);
+      Part(headParts, "left ear outline", leftEar, outline, Vector3.zero, Vector3.one);
+      Part(headParts, "right ear outline", rightEar, outline, Vector3.zero, Vector3.one);
       var leftEarInset = Own(Prism(new Vector2(-.76f, 2.19f), new Vector2(-.83f, 3.35f), new Vector2(-.29f, 2.51f), .145f));
       var rightEarInset = Own(Prism(new Vector2(.76f, 2.19f), new Vector2(.29f, 2.51f), new Vector2(.83f, 3.35f), .145f));
-      Part(transform, "left ear inset", leftEarInset, white, Vector3.zero, Vector3.one);
-      Part(transform, "right ear inset", rightEarInset, white, Vector3.zero, Vector3.one);
+      Part(headParts, "left ear inset", leftEarInset, white, Vector3.zero, Vector3.one);
+      Part(headParts, "right ear inset", rightEarInset, white, Vector3.zero, Vector3.one);
       var leftSpike = Own(Prism(new Vector2(-.55f, 1.60f), new Vector2(-1.25f, 1.85f), new Vector2(-.63f, 2.00f), .10f));
       var rightSpike = Own(Prism(new Vector2(.55f, 1.60f), new Vector2(.63f, 2.00f), new Vector2(1.25f, 1.85f), .10f));
-      Part(transform, "left cheek outline", leftSpike, outline, Vector3.zero, Vector3.one);
-      Part(transform, "right cheek outline", rightSpike, outline, Vector3.zero, Vector3.one);
+      Part(headParts, "left cheek outline", leftSpike, outline, Vector3.zero, Vector3.one);
+      Part(headParts, "right cheek outline", rightSpike, outline, Vector3.zero, Vector3.one);
       var leftCheekInset = Own(Prism(new Vector2(-.61f, 1.68f), new Vector2(-1.08f, 1.85f), new Vector2(-.67f, 1.93f), .115f));
       var rightCheekInset = Own(Prism(new Vector2(.61f, 1.68f), new Vector2(.67f, 1.93f), new Vector2(1.08f, 1.85f), .115f));
-      Part(transform, "left cheek inset", leftCheekInset, white, Vector3.zero, Vector3.one);
-      Part(transform, "right cheek inset", rightCheekInset, white, Vector3.zero, Vector3.one);
-      Part(transform, "curved face", Own(FaceSurface()), face, Vector3.zero, Vector3.one);
+      Part(headParts, "left cheek inset", leftCheekInset, white, Vector3.zero, Vector3.one);
+      Part(headParts, "right cheek inset", rightCheekInset, white, Vector3.zero, Vector3.one);
+      Part(headParts, "curved face", Own(FaceSurface()), face, Vector3.zero, Vector3.one);
       parts = GetComponentsInChildren<Renderer>();
     }
     public static void Show(string id, Vector3 position, float scale, float heading, float visualTime, bool reducedEffects)
@@ -88,6 +93,16 @@ namespace SnakeClub
       float bob = reducedEffects ? 0f : .04f * Mathf.Sin(visualTime * 4f);
       model.gameObject.SetActive(true); model.transform.position = new Vector3(position.x, .22f + bob, position.z); model.transform.localScale = Vector3.one * scale;
       model.transform.rotation = Quaternion.Euler(0f, Mathf.Sin(heading) * 12f, 0f);
+      model.headPivot.localRotation = Quaternion.Euler(0f, 0f, HeadTilt(visualTime, reducedEffects));
+    }
+    public static float HeadTilt(float time, bool reducedEffects) => reducedEffects ? 0f : 2.5f * Mathf.Sin(time * 2.4f);
+    public static bool TryPose(string id, out float tilt, out float height)
+    {
+      tilt = height = 0f;
+      if (string.IsNullOrEmpty(id) || !instances.TryGetValue(id, out var model) || model == null || !model.gameObject.activeInHierarchy) return false;
+      tilt = Mathf.DeltaAngle(0f, model.headPivot.localEulerAngles.z);
+      height = model.transform.position.y;
+      return true;
     }
     public static void HideAll()
     {

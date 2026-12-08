@@ -491,6 +491,18 @@ async function main() {
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_LAYOUT_VARIATION'), 'HUD variation on pause release');
   await delay(200); const pauseIndex = events.length; await delay(300);
   if (events.slice(pauseIndex).some(e => e.includes('SNAKE_TOUCH_TICK'))) throw Error('simulation advanced while paused');
+  if (process.env.SNAKE_TOUCH_REFERENCE_3D === '1') {
+    const poses = (source, paused) => source.map(e => e.match(/SNAKE_TOUCH_3D_POSE ([01]) (-?[0-9.]+) (-?[0-9.]+)/))
+      .filter(m => m && Number(m[1]) === paused).map(m => [Number(m[2]), Number(m[3])]);
+    await waitFor(() => poses(events.slice(pauseIndex), 1).length >= 2, 'paused 3D pose samples');
+    const stopped = poses(events.slice(pauseIndex), 1);
+    if (stopped.some(p => Math.abs(p[0] - stopped[0][0]) > .001 || Math.abs(p[1] - stopped[0][1]) > .001))
+      throw Error('3D character pose changed during pause');
+    const playing = poses(events.slice(0, index), 0).map(p => p[0]);
+    if (playing.length < 2 || Math.max(...playing) - Math.min(...playing) < .2)
+      throw Error('3D head did not animate during gameplay');
+    console.log('PASS 3D head animates during play and holds pose while paused');
+  }
   const viewIndex = events.length; await tap(350, 579);
   await waitFor(() => hasSince(viewIndex, 'SNAKE_TOUCH_VIEW 1'), 'paused view preference');
   await delay(600);

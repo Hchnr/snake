@@ -675,6 +675,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                         character.enabled = false;
                         if (referenceHead != null) referenceHead.enabled = false;
                         SnakeWendaPrototype.Show(snake.id, center, characterScale, snake.angle, visualClock.Time, ReducedEffects);
+                        if (snake.id == playerId && Time.frameCount % 6 == 0 && SnakeWendaPrototype.TryPose(snake.id, out float tilt, out float height))
+                            Debug.Log("SNAKE_TOUCH_3D_POSE " + (MotionPaused ? 1 : 0) + " " + tilt.ToString("F4", System.Globalization.CultureInfo.InvariantCulture) + " " + height.ToString("F4", System.Globalization.CultureInfo.InvariantCulture));
+                        if (snake.id == playerId && SnakeWendaPrototype.HeadTilt(1f, true) != 0f)
+                            throw new System.InvalidOperationException("Reduced effects did not stop 3D head motion");
                         if (!diagnostic3DBoundsLogged && snake.id == playerId && TryCharacterScreenBounds(snake.id, out Rect diagnosticBounds) && diagnosticBounds.width > 0f && diagnosticBounds.height > 0f)
                         { diagnostic3DBoundsLogged = true; Debug.Log("SNAKE_TOUCH_REFERENCE_3D_BOUNDS"); }
                     }
