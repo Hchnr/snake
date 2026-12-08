@@ -18,7 +18,8 @@ const sign = value => {
 };
 const tokenFor = run => sign([run.id, run.playerId, run.mode, run.date, run.rules, run.seed, run.expiresAt,
   run.startedAt, run.localStrengthStartConfig?.version ?? 'missing',
-  run.localStrengthStartConfig?.firstRun == null ? 'missing' : run.localStrengthStartConfig.firstRun ? '1' : '0'].join(':'));
+  run.localStrengthStartConfig?.firstRun == null ? 'missing' : run.localStrengthStartConfig.firstRun ? '1' : '0',
+  ...(run.mode === 'strength-growth-eval' ? [run.localStrengthStartConfig?.level ?? 'missing'] : [])].join(':'));
 const replay = (seed, first, version = 13) => JSON.parse(execFileSync('dotnet', [coreDll, `strength-local-v${version}-replay`, String(seed), first ? '1' : '0'], { encoding: 'utf8' }));
 
 async function startServer(temp, fixture, enabled) {
@@ -72,6 +73,10 @@ test('local v13/v16/v17 verifiers bind snapshots, isolate versions and leave pro
     const v17 = { ...base, id: 'v17', rules: 'strength-local-advantage-17', seed: 3 };
     const v17Fast = { ...v17, id: 'v17-fast', startedAt: Date.now() + 120000 };
     const v17Invalid = { ...v17, id: 'v17-invalid' };
+    const growth = { ...base, id: 'growth', mode: 'strength-growth-eval', rules: 'strength-local-multi-growth-protected-bite-1',
+      localStrengthStartConfig: { version: 'strength-growth-eval-setup-1', firstRun: true, level: 21 } };
+    const growthFast = { ...growth, id: 'growth-fast', startedAt: Date.now() + 120000 };
+    const growthTampered = { ...growth, id: 'growth-tampered', localStrengthStartConfig: { ...growth.localStrengthStartConfig, level: 41 } };
     const fast = { ...base, id: 'fast', startedAt: Date.now() + 120000 };
     const unknown = { ...base, id: 'unknown', rules: 'strength-local-advantage-12' };
     const missing = { ...base, id: 'missing', localStrengthStartConfig: null };
@@ -85,7 +90,7 @@ test('local v13/v16/v17 verifiers bind snapshots, isolate versions and leave pro
     const legacy = { ...base, id: 'legacy', mode: 'strength-eval', rules: 'strength-pve-dev-4' };
     const tamperedFirst = { ...base, id: 'tampered-first', localStrengthStartConfig: { ...snapshot, firstRun: false } };
     const tamperedTime = { ...base, id: 'tampered-time', startedAt: base.startedAt - 1000 };
-    const runs = Object.fromEntries([valid, normal, v16, v17, v17Fast, v17Invalid, fast, unknown, missing, missingVersion, missingFirst, badVersion, expired, receipt, v16LegacyReceipt, legacy, tamperedFirst, tamperedTime].map(run => [run.id, run]));
+    const runs = Object.fromEntries([valid, normal, v16, v17, v17Fast, v17Invalid, growth, growthFast, growthTampered, fast, unknown, missing, missingVersion, missingFirst, badVersion, expired, receipt, v16LegacyReceipt, legacy, tamperedFirst, tamperedTime].map(run => [run.id, run]));
     const fixture = path.join(temp, 'fixture.json');
     fs.writeFileSync(fixture, JSON.stringify({ players: {
       [playerId]: { playerId, dailyKey: '2000-01-01', coins: 73, experience: 29, tutorialComplete: true, completedMatches: 0, dailyMatches: 3, revision: 37 },
@@ -98,6 +103,7 @@ test('local v13/v16/v17 verifiers bind snapshots, isolate versions and leave pro
     assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/v16/verify`, { method: 'POST' })).status, 404);
     assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/v17/start`, { method: 'POST' })).status, 404);
     assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/v17/verify`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${disabled.url}/api/v3/internal/local-strength-pve/growth/start`, { method: 'POST' })).status, 404);
     await stopServer(disabled.child);
     const server = await startServer(temp, fixture, true); processes.push(server.child);
     const before = profile(server.database, playerId);
@@ -118,6 +124,23 @@ test('local v13/v16/v17 verifiers bind snapshots, isolate versions and leave pro
     const verify = (run, inputs) => request('internal/local-strength-pve/verify', payload(run, inputs));
     const verify16 = (run, inputs = v16Tape.inputs) => request('internal/local-strength-pve/v16/verify', payload(run, inputs));
     const verify17 = (run, inputs = v17Tape.inputs) => request('internal/local-strength-pve/v17/verify', payload(run, inputs));
+    const growthTape = JSON.parse(execFileSync('dotnet', [coreDll, 'strength-protected-growth-fixture', '73', '1', '21'], { encoding: 'utf8' }));
+    const verifyGrowth = (run, inputs = growthTape.inputs) => request('internal/local-strength-pve/growth/verify', payload(run, inputs));
+    const startedGrowth = await request('internal/local-strength-pve/growth/start', {});
+    assert.equal(startedGrowth.status, 200);
+    assert.equal(startedGrowth.data.localStrengthStartConfig.level, 1);
+    assert.equal(startedGrowth.data.localStrengthStartConfig.firstRun, false);
+    assert.equal((await verifyGrowth(growthFast)).status, 400, 'future elapsed time must be rejected');
+    assert.equal((await request('internal/local-strength-pve/growth/verify', { ...payload(growthTampered, growthTape.inputs), token: tokenFor({ ...growthTampered, localStrengthStartConfig: growth.localStrengthStartConfig }) })).status, 400, 'level is bound to signature');
+    assert.equal((await verifyGrowth(v17, v17Tape.inputs)).status, 400, 'old rule cannot enter growth endpoint');
+    assert.equal((await verify17(growth, growthTape.inputs)).status, 400, 'growth rule cannot enter old endpoint');
+    assert.equal((await request('internal/local-strength-pve/growth/verify', payload(growth, growthTape.inputs), sign(`${otherId}:${Math.floor(Date.now() / 1000) + 3600}`))).status, 400);
+    const growthDone = await verifyGrowth(growth);
+    assert.equal(growthDone.status, 200);
+    assert.deepEqual(growthDone.data, { ok: true, verified: true, experimental: true, rules: growth.rules,
+      ticks: growthTape.ticks, winner: growthTape.winner, kills: growthTape.kills, length: growthTape.length,
+      stateDigest: growthTape.stateDigest, stateDigestV2: growthTape.stateDigestV2, rewards: 0 });
+    assert.deepEqual((await verifyGrowth(growth, 'invalid')).data, growthDone.data, 'growth receipt is idempotent');
     assert.equal((await verify17(v16, v16Tape.inputs)).status, 400, 'v16 cannot enter v17 endpoint');
     assert.equal((await verify16(v17, v17Tape.inputs)).status, 400, 'v17 cannot enter v16 endpoint');
     assert.equal((await verify(v17, v17Tape.inputs)).status, 400, 'v17 cannot enter v13 endpoint');

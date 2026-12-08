@@ -97,6 +97,10 @@ sealed class GameApi
                 IsLocal(context) ? service.WithPlayer(context, (p, now) => service.StartRun(p, now, "strength-local-eval", PveFixedRecording.LocalStrengthBiteGuardRules), preserveProfile: true) : Fail("仅限本机测试", 403));
             app.MapPost("/api/v3/internal/local-strength-pve/v17/verify", (HttpContext context, FixedPveEvalRequest request) =>
                 IsLocal(context) ? service.WithPlayer(context, (p, now) => service.VerifyLocalStrengthPve(p, request, now, PveFixedRecording.LocalStrengthBiteGuardRules), request.runId, preserveProfile: true) : Fail("仅限本机测试", 403));
+            app.MapPost("/api/v3/internal/local-strength-pve/growth/start", (HttpContext context) =>
+                IsLocal(context) ? service.WithPlayer(context, (p, now) => service.StartRun(p, now, "strength-growth-eval", PveFixedRecording.LocalStrengthProtectedBiteRules), preserveProfile: true) : Fail("仅限本机测试", 403));
+            app.MapPost("/api/v3/internal/local-strength-pve/growth/verify", (HttpContext context, FixedPveEvalRequest request) =>
+                IsLocal(context) ? service.WithPlayer(context, (p, now) => service.VerifyLocalStrengthPve(p, request, now, PveFixedRecording.LocalStrengthProtectedBiteRules), request.runId, preserveProfile: true) : Fail("仅限本机测试", 403));
         }
         app.MapPost("/api/v3/match/start", (HttpContext context) => service.WithPlayer(context, (p, now) => service.StartRun(p, now, "pve"), includeTrialRun: true));
         app.MapPost("/api/v3/match/finish", (HttpContext context, MatchRequest request) => service.WithPlayer(context, (p, now) => service.FinishPve(p, request, now), request.runId));
@@ -293,7 +297,7 @@ sealed class GameApi
         if (production && mode == "pve") return Fail("普通对局奖励验证尚未开放，请先进行练习", 503);
         string date = Day(now);
         string rules = requestedRules ?? DailyMatch.RulesVersion;
-        var run = new RunRecord { id = Guid.NewGuid().ToString("N"), playerId = p.playerId, mode = mode, date = date, rules = rules, seed = mode == "pve" || mode == "fixed-eval" || mode == "strength-eval" || mode == "strength-local-eval" ? RandomNumberGenerator.GetInt32(int.MaxValue) : Seed(date, rules), startedAt = now.ToUnixTimeMilliseconds(), expiresAt = EndOfDay(now).AddMinutes(5).ToUnixTimeMilliseconds() };
+        var run = new RunRecord { id = Guid.NewGuid().ToString("N"), playerId = p.playerId, mode = mode, date = date, rules = rules, seed = mode == "pve" || mode == "fixed-eval" || mode == "strength-eval" || mode == "strength-local-eval" || mode == "strength-growth-eval" ? RandomNumberGenerator.GetInt32(int.MaxValue) : Seed(date, rules), startedAt = now.ToUnixTimeMilliseconds(), expiresAt = EndOfDay(now).AddMinutes(5).ToUnixTimeMilliseconds() };
         if (mode == "pve" && p.trialSkin > 0)
         {
             bool reserved = !string.IsNullOrEmpty(p.trialRunId) && data.runs.TryGetValue(p.trialRunId, out var trialRun) && !trialRun.completed && now.ToUnixTimeMilliseconds() - trialRun.startedAt < 190000;
@@ -302,8 +306,11 @@ sealed class GameApi
         if (mode == "pve" || mode == "fixed-eval") run.startConfig = PveStartConfig.Capture(p, run.trialSkin);
         if (mode == "strength-eval") run.strengthStartConfig = StrengthEvalStartConfig.Capture(p);
         if (mode == "strength-local-eval") run.localStrengthStartConfig = new LocalStrengthEvalStartConfig { version = LocalStrengthEvalStartConfig.CurrentVersion, firstRun = !p.tutorialComplete };
+        // This is a server-selected diagnostic snapshot, not the device's
+        // local XP and not a production progression or reward rule.
+        if (mode == "strength-growth-eval") run.localStrengthStartConfig = new LocalStrengthEvalStartConfig { version = LocalStrengthEvalStartConfig.GrowthVersion, firstRun = !p.tutorialComplete, level = StrengthLocalGrowth.Level(p.experience) };
         data.runs[run.id] = run;
-        if (mode == "strength-local-eval")
+        if (mode == "strength-local-eval" || mode == "strength-growth-eval")
             return Results.Json(new { ok = true, runId = run.id, token = RunToken(run), date, seed = run.seed, mode, rules = run.rules,
                 localStrengthStartConfig = run.localStrengthStartConfig, serverTime = run.startedAt, expiresAt = run.expiresAt });
         if (mode == "strength-eval")
@@ -386,9 +393,10 @@ sealed class GameApi
 
     private IResult VerifyLocalStrengthPve(PlayerProgress p, FixedPveEvalRequest request, DateTimeOffset now, string expectedRules = PveFixedRecording.LocalStrengthOpeningBoostRules)
     {
-        var run = FindRun(p, request.runId, request.token, "strength-local-eval", now);
+        bool growth = expectedRules == PveFixedRecording.LocalStrengthProtectedBiteRules;
+        var run = FindRun(p, request.runId, request.token, growth ? "strength-growth-eval" : "strength-local-eval", now);
         if (run == null) return Fail("本机强弱试玩凭证无效或已过期");
-        if (run.rules != expectedRules || run.localStrengthStartConfig == null || !run.localStrengthStartConfig.Supported)
+        if (run.rules != expectedRules || run.localStrengthStartConfig == null || !(growth ? run.localStrengthStartConfig.GrowthSupported : run.localStrengthStartConfig.Supported))
             return Fail("本机强弱试玩规则或开局快照不受支持");
         if (run.completed) return StrengthPveReceipt(run);
         if (string.IsNullOrEmpty(request.inputs) || request.inputs.Length > ((PveFixedRecording.MaxTicks * 2 + 2) / 3) * 4)
@@ -409,19 +417,22 @@ sealed class GameApi
         // constructing and simulating a complete world.
         if (now.ToUnixTimeMilliseconds() - run.startedAt + 2000 < inputs.Length / 2L * 50L)
             return Fail("本机强弱试玩对局时长无效");
-        if (!PveFixedRecording.TryReplayLocalStrength(run.rules, run.seed, run.localStrengthStartConfig.firstRun!.Value, inputs, out var world))
+        PveFixedWorld world;
+        bool replayed = growth ? PveFixedRecording.TryReplayLocalGrowth(run.rules, run.seed, run.localStrengthStartConfig.firstRun!.Value, run.localStrengthStartConfig.level!.Value, inputs, out world) :
+            PveFixedRecording.TryReplayLocalStrength(run.rules, run.seed, run.localStrengthStartConfig.firstRun!.Value, inputs, out world);
+        if (!replayed)
             return Fail("本机强弱试玩回放不完整或无效");
         run.completed = true; run.finishedAt = now.ToUnixTimeMilliseconds(); run.score = world.Tick;
         run.fixedWinner = world.Winner; run.fixedKills = world.Fighters[0].kills; run.fixedLength = world.Fighters[0].motion.Length;
         run.strengthStateDigest = StrengthStateDigest.Compute(world);
-        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || run.rules == PveFixedRecording.LocalStrengthBiteGuardRules)
+        if (run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || run.rules == PveFixedRecording.LocalStrengthBiteGuardRules || growth)
             run.strengthStateDigestV2 = StrengthStateDigest.ComputeV2(world);
         return StrengthPveReceipt(run);
     }
 
     private static IResult StrengthPveReceipt(RunRecord run)
     {
-        if ((run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || run.rules == PveFixedRecording.LocalStrengthBiteGuardRules) && !string.IsNullOrEmpty(run.strengthStateDigestV2))
+        if ((run.rules == PveFixedRecording.LocalStrengthOpeningFruitRules || run.rules == PveFixedRecording.LocalStrengthBiteGuardRules || run.rules == PveFixedRecording.LocalStrengthProtectedBiteRules) && !string.IsNullOrEmpty(run.strengthStateDigestV2))
             return Results.Json(new { ok = true, verified = true, experimental = true, rules = run.rules, ticks = run.score,
                 winner = run.fixedWinner, kills = run.fixedKills, length = run.fixedLength, stateDigest = run.strengthStateDigest,
                 stateDigestV2 = run.strengthStateDigestV2, rewards = 0 });
@@ -591,6 +602,7 @@ sealed class GameApi
         // Preserve all existing tokens byte-for-byte. The new mode also signs
         // time and the server-selected setup; changing either invalidates it.
         if (run.mode == "strength-local-eval") payload += ":" + run.startedAt + ":" + (run.localStrengthStartConfig?.version ?? "missing") + ":" + (run.localStrengthStartConfig?.firstRun == null ? "missing" : run.localStrengthStartConfig.firstRun.Value ? "1" : "0");
+        if (run.mode == "strength-growth-eval") payload += ":" + run.startedAt + ":" + (run.localStrengthStartConfig?.version ?? "missing") + ":" + (run.localStrengthStartConfig?.firstRun == null ? "missing" : run.localStrengthStartConfig.firstRun.Value ? "1" : "0") + ":" + (run.localStrengthStartConfig?.level?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "missing");
         return payload;
     }
     private string Sign(string value)
@@ -653,12 +665,15 @@ sealed class RunRecord
 sealed class LocalStrengthEvalStartConfig
 {
     public const string CurrentVersion = "local-strength-eval-setup-1";
+    public const string GrowthVersion = "strength-growth-eval-setup-1";
     public string version = "";
     public bool? firstRun;
+    public int? level;
     // Unity JsonUtility cannot reliably distinguish a missing bool from false.
     // Derive an explicit code from the signed server-side snapshot.
     public int firstRunCode => !firstRun.HasValue ? 0 : firstRun.Value ? 1 : 2;
     public bool Supported => version == CurrentVersion && firstRun.HasValue;
+    public bool GrowthSupported => version == GrowthVersion && firstRun.HasValue && level.HasValue && StrengthLocalGrowth.ValidLevel(level.Value);
 }
 sealed class RewardSource { public string playerId = "", kind = ""; public int baseCoins; public bool adClaimed; }
 sealed class AdRecord { public string id = "", playerId = "", sourceId = "", kind = "", day = ""; public int skin = -1; public long createdAt, completedAt; public bool completed; }

@@ -3,6 +3,26 @@ using System.Collections;
 using System.Reflection;
 using SnakeClub.Core;
 
+if (args.Length == 4 && args[0] == "strength-protected-growth-fixture")
+{
+    int seed = int.Parse(args[1]); bool first = args[2] == "1"; int level = int.Parse(args[3]);
+    var world = new PveFixedWorld(seed, first, null, true, localAdvantage: true, localOpeningFood: true,
+        localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
+        localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
+        localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true,
+        localOpeningDefense: true, localOpeningFruit: true, localGrowthLevel: level, localMultiOpening: true, localProtectedBite: true);
+    var tape = new List<byte>();
+    while (!world.Finished)
+    {
+        byte heading = (byte)(world.Tick * 13 + seed); bool boost = world.Tick % 120 >= 95;
+        tape.Add(heading); tape.Add((byte)(2 | (boost ? 1 : 0))); world.Step(heading, boost, true);
+    }
+    Console.WriteLine(JsonSerializer.Serialize(new { inputs = Convert.ToBase64String(tape.ToArray()), ticks = world.Tick,
+        winner = world.Winner, kills = world.Fighters[0].kills, length = world.Fighters[0].motion.Length,
+        stateDigest = StrengthStateDigest.Compute(world), stateDigestV2 = StrengthStateDigest.ComputeV2(world) }));
+    return;
+}
+
 if ((args.Length == 3 && args[0] == "strength-replay") || (args.Length == 4 && args[0] == "strength-growth-replay"))
 {
     int seed = int.Parse(args[1]); bool growth = args[0] == "strength-growth-replay"; bool first = args[growth ? 3 : 2] == "1";
