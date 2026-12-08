@@ -12,8 +12,9 @@ namespace SnakeClub
     static int meshUsers;
     bool initialized;
     public const int PinkiIndex = SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 7;
+    public const int GrayIndex = SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 6;
     public static bool Supports(int index) => (index >= SnakeClub.Core.SkinCatalog.FirstReferenceIndex &&
-      index <= SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2) || index == PinkiIndex;
+      index <= SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2) || index == PinkiIndex || index == GrayIndex;
     public int SkinIndex { get; private set; } = -1;
     Color baseColor, outlineColor;
     bool poseInitialized;
@@ -123,6 +124,7 @@ namespace SnakeClub
         uv.Add(skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 1 ? new Vector2(.5f + px * .255f, .663f + py * .208f) :
           skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2 ? new Vector2(.47f + px * .29f, .58f + py * .185f) :
           skinIndex == PinkiIndex ? new Vector2(.5f + px * .34f, .53f + py * .18f) :
+          skinIndex == GrayIndex ? new Vector2(.5f + px * .31f, .66f + py * .20f) :
           new Vector2(.5f + px * .315f, .592f + py * .192f));
       }
       for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
@@ -144,8 +146,9 @@ namespace SnakeClub
       bool raddy = skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 1;
       bool oren = skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2;
       bool pinki = skinIndex == PinkiIndex;
-      baseColor = raddy ? new Color(.91f, .08f, .10f) : oren ? new Color(1f, .32f, .025f) : pinki ? new Color(.95f, .20f, .72f) : new Color(.95f, .97f, 1f);
-      outlineColor = raddy ? new Color(.40f, .025f, .035f) : oren ? new Color(.85f, .12f, .025f) : pinki ? new Color(.52f, .025f, .36f) : new Color(.48f, .51f, .54f);
+      bool gray = skinIndex == GrayIndex;
+      baseColor = raddy ? new Color(.91f, .08f, .10f) : oren ? new Color(1f, .32f, .025f) : pinki ? new Color(.95f, .20f, .72f) : gray ? new Color(.49f, .50f, .52f) : new Color(.95f, .97f, 1f);
+      outlineColor = raddy ? new Color(.40f, .025f, .035f) : oren ? new Color(.85f, .12f, .025f) : pinki ? new Color(.52f, .025f, .36f) : gray ? new Color(.20f, .21f, .23f) : new Color(.48f, .51f, .54f);
       white = Mat(baseColor); owned.Add(white);
       outline = Mat(outlineColor); owned.Add(outline);
       face = new Material(Shader.Find("Sprites/Default")); face.mainTexture = SkinVisual.Texture(skinIndex); owned.Add(face);
@@ -158,7 +161,7 @@ namespace SnakeClub
       Transform headParts = new GameObject("head parts").transform;
       headParts.SetParent(headPivot, false); headParts.localPosition = new Vector3(0, -1.25f, 0);
       Part(headParts, "head", sphere, white, new Vector3(0, 1.85f, 0), new Vector3(1.75f, 1.66f, 1.20f));
-      if (!raddy && !oren && !pinki)
+      if (!raddy && !oren && !pinki && !gray)
       {
       var leftEar = SharedMesh("left-ear", () => Prism(new Vector2(-.80f, 2.05f), new Vector2(-.88f, 3.55f), new Vector2(-.18f, 2.50f), .13f));
       var rightEar = SharedMesh("right-ear", () => Prism(new Vector2(.80f, 2.05f), new Vector2(.18f, 2.50f), new Vector2(.88f, 3.55f), .13f));
@@ -210,6 +213,17 @@ namespace SnakeClub
           Part(headParts, "earpad " + sign, sphere, headset, new Vector3(sign * .94f, 1.84f, -.19f), new Vector3(.20f, .45f, .18f));
         }
       }
+      else if (gray)
+      {
+        // Dark triangular ears retain Gray's silhouette without flattening the head.
+        for (int sign = -1; sign <= 1; sign += 2)
+        {
+          int side = sign;
+          var ear = SharedMesh("gray-ear-" + side, () => Prism(
+            new Vector2(side * .36f, 2.30f), new Vector2(side * 1.40f, 3.05f), new Vector2(side * .78f, 1.98f), .16f));
+          Part(headParts, "cat ear " + side, ear, outline, Vector3.zero, Vector3.one);
+        }
+      }
       else
       {
         // Rounded, thick ears and a bow keep Pinki recognisable from an angle.
@@ -223,7 +237,7 @@ namespace SnakeClub
         }
         Part(headParts, "bow knot", sphere, outline, new Vector3(0f, 2.56f, -.53f), new Vector3(.22f, .24f, .18f));
       }
-      Part(headParts, "curved face", SharedMesh(pinki ? "pinki-face" : oren ? "oren-face" : raddy ? "raddy-face" : "face", () => FaceSurface(skinIndex)), face, Vector3.zero, Vector3.one);
+      Part(headParts, "curved face", SharedMesh(gray ? "gray-face" : pinki ? "pinki-face" : oren ? "oren-face" : raddy ? "raddy-face" : "face", () => FaceSurface(skinIndex)), face, Vector3.zero, Vector3.one);
       parts = GetComponentsInChildren<Renderer>();
     }
     public void Show(Vector3 position, float scale, float heading, float visualTime, bool reducedEffects,

@@ -12,7 +12,8 @@ Set SNAKE_TOUCH_REFERENCE=1 to stage local reference art for this disposable
 diagnostic build and exercise the first reference character, if available.
 Set SNAKE_TOUCH_REFERENCE_3D=1 alongside it to enable the 3D preview
 Set SNAKE_TOUCH_REFERENCE_RADDY=1, SNAKE_TOUCH_REFERENCE_OREN=1 or
-SNAKE_TOUCH_REFERENCE_PINKI=1 alongside them to inspect that character
+SNAKE_TOUCH_REFERENCE_PINKI=1 or SNAKE_TOUCH_REFERENCE_GRAY=1 alongside them
+to inspect that character
 in this disposable build.
 Add SNAKE_TOUCH_SKIN_ID=25 and SNAKE_TOUCH_SKIN_PERSIST_CHECK=1 to check
 that the jade offline cosmetic remains selected after a page reload.
@@ -575,7 +576,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1':
         before = '            arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;'
-        index = 'ReferenceWenda3D.PinkiIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_PINKI') == '1' else 'SkinCatalog.FirstReferenceIndex + 2' if os.environ.get('SNAKE_TOUCH_REFERENCE_OREN') == '1' else 'SkinCatalog.FirstReferenceIndex + 1' if os.environ.get('SNAKE_TOUCH_REFERENCE_RADDY') == '1' else 'SkinCatalog.FirstReferenceIndex'
+        index = 'ReferenceWenda3D.GrayIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_GRAY') == '1' else 'ReferenceWenda3D.PinkiIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_PINKI') == '1' else 'SkinCatalog.FirstReferenceIndex + 2' if os.environ.get('SNAKE_TOUCH_REFERENCE_OREN') == '1' else 'SkinCatalog.FirstReferenceIndex + 1' if os.environ.get('SNAKE_TOUCH_REFERENCE_RADDY') == '1' else 'SkinCatalog.FirstReferenceIndex'
         after = before + ('\n            arenaRenderer.SelectedSkin = ' + index + ';' if index != 'SkinCatalog.FirstReferenceIndex' else '') + '''
             if (arenaRenderer.SelectedSkin != REFERENCE_INDEX || SkinVisual.Sprite(REFERENCE_INDEX) == null)
                 throw new InvalidOperationException("Reference character was not retained for the match");

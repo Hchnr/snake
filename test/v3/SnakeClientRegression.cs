@@ -3591,22 +3591,46 @@ namespace SnakeClub.Tests.Editor
                     Require(models["you"].SkinIndex == SkinCatalog.FirstReferenceIndex + 2 && models["you"].gameObject.activeSelf &&
                         (pinki == null || !pinki.gameObject.activeSelf), "Pinki-to-Oren switch retained the wrong model");
                 }
-                if (SkinVisual.Sprite(ReferenceWenda3D.PinkiIndex) != null && SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex + 1) != null &&
-                    SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex + 2) != null)
+                if (SkinVisual.Sprite(ReferenceWenda3D.GrayIndex) != null)
+                {
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = ReferenceWenda3D.GrayIndex; renderer.Draw(state, "you");
+                    var gray = models["you"];
+                    var grayVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("grayBodyVertices", flags).GetValue(renderer);
+                    Require(gray != null && gray.SkinIndex == ReferenceWenda3D.GrayIndex && gray.gameObject.activeSelf &&
+                        !sprites["you"].enabled && grayVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        "Gray 3D did not show its own model and continuous body");
+                    Require(gray.transform.Find("head pivot/head parts/cat ear -1") != null &&
+                        gray.transform.Find("head pivot/head parts/cat ear 1") != null &&
+                        renderer.TrailColor(state.snakes[0], "you") == ArenaRenderer.Palette[12],
+                        "Gray lost its cat ears or gray color");
+                    renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
+                    Require(gray.gameObject.activeSelf && grayVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        "Gray elimination lost its continuous body");
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = ReferenceWenda3D.PinkiIndex; renderer.Draw(state, "you");
+                    var grayBody = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("grayBodyVertices", flags).GetValue(renderer);
+                    Require(models["you"].SkinIndex == ReferenceWenda3D.PinkiIndex && models["you"].gameObject.activeSelf &&
+                        (gray == null || !gray.gameObject.activeSelf), "Gray-to-Pinki switch retained the wrong model");
+                }
+                if (SkinVisual.Sprite(ReferenceWenda3D.PinkiIndex) != null && SkinVisual.Sprite(ReferenceWenda3D.GrayIndex) != null &&
+                    SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex + 1) != null && SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex + 2) != null)
                 {
                     var ensemble = new PveFixedWorld(17, false, null, true).RenderState();
-                    for (int i = 0; i < ensemble.snakes.Count; i++) ensemble.snakes[i].alive = i < 4;
-                    ensemble.snakes[1].color = 0; ensemble.snakes[2].color = 1; ensemble.snakes[3].color = 2;
+                    for (int i = 0; i < ensemble.snakes.Count; i++) ensemble.snakes[i].alive = i < 5;
+                    ensemble.snakes[1].color = 0; ensemble.snakes[2].color = 1; ensemble.snakes[3].color = 2; ensemble.snakes[4].color = 6;
                     renderer.SelectedSkin = ReferenceWenda3D.PinkiIndex; renderer.ReducedEffects = true;
                     renderer.Draw(ensemble, "you");
                     var pink = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("pinkiBodyVertices", flags).GetValue(renderer);
                     var red = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("raddyBodyVertices", flags).GetValue(renderer);
                     var orange = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("orenBodyVertices", flags).GetValue(renderer);
+                    var grayBody = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("grayBodyVertices", flags).GetValue(renderer);
                     Require(models["you"].SkinIndex == ReferenceWenda3D.PinkiIndex &&
                         models[ensemble.snakes[1].id].SkinIndex == SkinCatalog.FirstReferenceIndex &&
                         models[ensemble.snakes[2].id].SkinIndex == SkinCatalog.FirstReferenceIndex + 1 &&
                         models[ensemble.snakes[3].id].SkinIndex == SkinCatalog.FirstReferenceIndex + 2 &&
-                        pink.Count > 0 && referenceVertices.Count > 0 && red.Count > 0 && orange.Count > 0,
+                        models[ensemble.snakes[4].id].SkinIndex == ReferenceWenda3D.GrayIndex &&
+                        pink.Count > 0 && referenceVertices.Count > 0 && red.Count > 0 && orange.Count > 0 && grayBody.Count > 0,
                         "simultaneous 3D characters mixed identities or body colors");
                 }
                 Debug.Log("PASS Unity 3D reference preview respects opt-in, switching, elimination and cleanup");
