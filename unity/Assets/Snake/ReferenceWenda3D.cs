@@ -17,7 +17,7 @@ namespace SnakeClub
     float lastHeading, lastPoseTime, turnLean;
     Renderer[] parts;
     Transform headPivot;
-    Material white, outline, face;
+    Material white, outline, face, headset;
     static Material Mat(Color c) { var m = new Material(Shader.Find("Standard")); m.color = c; m.SetFloat("_Glossiness", .22f); return m; }
     static Transform Part(Transform parent, string name, Mesh mesh, Material mat, Vector3 p, Vector3 scale)
     {
@@ -87,7 +87,28 @@ namespace SnakeClub
       mesh.normals = normals;
       return mesh;
     }
-    static Mesh FaceSurface(bool raddy)
+    // A rounded, low-poly headphone band in the head's XY plane.
+    static Mesh HeadphoneBand()
+    {
+      const int arcs = 32, sides = 8;
+      var vertices = new Vector3[(arcs + 1) * (sides + 1)];
+      var triangles = new List<int>();
+      for (int a = 0; a <= arcs; a++)
+      {
+        float angle = Mathf.PI * a / arcs, x = Mathf.Cos(angle), y = Mathf.Sin(angle);
+        for (int j = 0; j <= sides; j++)
+        {
+          float t = 2f * Mathf.PI * j / sides, r = 1.07f + .075f * Mathf.Cos(t);
+          vertices[a * (sides + 1) + j] = new Vector3(x * r, 1.94f + y * r, .02f + .075f * Mathf.Sin(t));
+          if (a == 0 || j == 0) continue;
+          int current = a * (sides + 1) + j, previous = current - sides - 1;
+          triangles.Add(previous - 1); triangles.Add(current - 1); triangles.Add(previous);
+          triangles.Add(previous); triangles.Add(current - 1); triangles.Add(current);
+        }
+      }
+      var mesh = new Mesh(); mesh.vertices = vertices; mesh.SetTriangles(triangles, 0); mesh.RecalculateNormals(); return mesh;
+    }
+    static Mesh FaceSurface(int skinIndex)
     {
       const int n = 24; var vertices = new List<Vector3>(); var uv = new List<Vector2>(); var triangles = new List<int>();
       for (int y = 0; y <= n; y++) for (int x = 0; x <= n; x++)
@@ -96,7 +117,9 @@ namespace SnakeClub
         float depth = Mathf.Sqrt(1f - r) + .025f;
         float tilt = 45f * Mathf.Deg2Rad, sn = Mathf.Sin(tilt), cs = Mathf.Cos(tilt);
         vertices.Add(new Vector3(px * .875f, 1.85f + .83f * (py * cs + depth * sn), .60f * (py * sn - depth * cs)));
-        uv.Add(raddy ? new Vector2(.5f + px * .255f, .663f + py * .208f) : new Vector2(.5f + px * .315f, .592f + py * .192f));
+        uv.Add(skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 1 ? new Vector2(.5f + px * .255f, .663f + py * .208f) :
+          skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2 ? new Vector2(.47f + px * .29f, .58f + py * .185f) :
+          new Vector2(.5f + px * .315f, .592f + py * .192f));
       }
       for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
       {
@@ -111,12 +134,13 @@ namespace SnakeClub
     public void Initialize(int skinIndex)
     {
       if (initialized) return;
-      if (skinIndex != SnakeClub.Core.SkinCatalog.FirstReferenceIndex && skinIndex != SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 1)
+      if (skinIndex < SnakeClub.Core.SkinCatalog.FirstReferenceIndex || skinIndex > SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2)
         throw new System.ArgumentOutOfRangeException(nameof(skinIndex));
       initialized = true; meshUsers++; SkinIndex = skinIndex;
       bool raddy = skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 1;
-      baseColor = raddy ? new Color(.91f, .08f, .10f) : new Color(.95f, .97f, 1f);
-      outlineColor = raddy ? new Color(.40f, .025f, .035f) : new Color(.48f, .51f, .54f);
+      bool oren = skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2;
+      baseColor = raddy ? new Color(.91f, .08f, .10f) : oren ? new Color(1f, .32f, .025f) : new Color(.95f, .97f, 1f);
+      outlineColor = raddy ? new Color(.40f, .025f, .035f) : oren ? new Color(.85f, .12f, .025f) : new Color(.48f, .51f, .54f);
       white = Mat(baseColor); owned.Add(white);
       outline = Mat(outlineColor); owned.Add(outline);
       face = new Material(Shader.Find("Sprites/Default")); face.mainTexture = SkinVisual.Texture(skinIndex); owned.Add(face);
@@ -129,7 +153,7 @@ namespace SnakeClub
       Transform headParts = new GameObject("head parts").transform;
       headParts.SetParent(headPivot, false); headParts.localPosition = new Vector3(0, -1.25f, 0);
       Part(headParts, "head", sphere, white, new Vector3(0, 1.85f, 0), new Vector3(1.75f, 1.66f, 1.20f));
-      if (!raddy)
+      if (!raddy && !oren)
       {
       var leftEar = SharedMesh("left-ear", () => Prism(new Vector2(-.80f, 2.05f), new Vector2(-.88f, 3.55f), new Vector2(-.18f, 2.50f), .13f));
       var rightEar = SharedMesh("right-ear", () => Prism(new Vector2(.80f, 2.05f), new Vector2(.18f, 2.50f), new Vector2(.88f, 3.55f), .13f));
@@ -148,7 +172,7 @@ namespace SnakeClub
       Part(headParts, "left cheek inset", leftCheekInset, white, Vector3.zero, Vector3.one);
       Part(headParts, "right cheek inset", rightCheekInset, white, Vector3.zero, Vector3.one);
       }
-      else
+      else if (raddy)
       {
         // Five pointed silhouette features remain visible behind the rounded head.
         Vector2[] tips = { new Vector2(-1.52f, 2.72f), new Vector2(-.84f, 3.15f), new Vector2(0f, 3.52f), new Vector2(.84f, 3.15f), new Vector2(1.52f, 2.72f) };
@@ -164,7 +188,24 @@ namespace SnakeClub
           Part(headParts, "spike inset " + partIndex, inset, white, Vector3.zero, Vector3.one);
         }
       }
-      Part(headParts, "curved face", SharedMesh(raddy ? "raddy-face" : "face", () => FaceSurface(raddy)), face, Vector3.zero, Vector3.one);
+      else
+      {
+        headset = Mat(new Color(.96f, .68f, .52f)); owned.Add(headset);
+        Part(headParts, "headphone band", SharedMesh("oren-band", HeadphoneBand), headset, Vector3.zero, Vector3.one);
+        var cylinderObj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        var cylinder = cylinderObj.GetComponent<MeshFilter>().sharedMesh;
+        if (Application.isPlaying) Destroy(cylinderObj); else DestroyImmediate(cylinderObj);
+        for (int sign = -1; sign <= 1; sign += 2)
+        {
+          var stalk = Part(headParts, "antenna stalk " + sign, cylinder, headset,
+            new Vector3(sign * .82f, 2.98f, .08f), new Vector3(.11f, .34f, .11f));
+          stalk.localRotation = Quaternion.Euler(0f, 0f, -sign * 30f);
+          Part(headParts, "antenna tip " + sign, sphere, white, new Vector3(sign * .99f, 3.28f, .08f), new Vector3(.46f, .46f, .38f));
+          Part(headParts, "earcup " + sign, sphere, outline, new Vector3(sign * .91f, 1.84f, .02f), new Vector3(.48f, .56f, .42f));
+          Part(headParts, "earpad " + sign, sphere, headset, new Vector3(sign * .94f, 1.84f, -.19f), new Vector3(.20f, .45f, .18f));
+        }
+      }
+      Part(headParts, "curved face", SharedMesh(oren ? "oren-face" : raddy ? "raddy-face" : "face", () => FaceSurface(skinIndex)), face, Vector3.zero, Vector3.one);
       parts = GetComponentsInChildren<Renderer>();
     }
     public void Show(Vector3 position, float scale, float heading, float visualTime, bool reducedEffects,
@@ -176,6 +217,7 @@ namespace SnakeClub
       Color tint = Color.Lerp(Color.white, new Color(1f, .55f, .50f), Mathf.Clamp01(damageTint));
       white.color = baseColor * tint;
       outline.color = outlineColor * tint;
+      if (headset != null) headset.color = new Color(.96f, .68f, .52f) * tint;
       face.color = tint;
       transform.rotation = Quaternion.Euler(0f, Mathf.Sin(heading) * 12f, 0f);
       if (!poseInitialized || reducedEffects || visualTime < lastPoseTime)
