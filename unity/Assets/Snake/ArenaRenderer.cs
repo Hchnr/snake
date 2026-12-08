@@ -803,7 +803,9 @@ namespace SnakeClub
                 var bodyNormals = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyNormals : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyNormals : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyNormals : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyNormals : referenceBodyNormals;
                 var bodyTriangles = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyTriangles : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyTriangles : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyTriangles : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyTriangles : referenceBodyTriangles;
                 bool referenceBodyCandidate = referenceBodyEligible && bodyVertices.Count + (positions.Count * 2 - 1) * JadeBodySides <= 65535;
-                bool continuousReference = referenceBodyCandidate && CanSweepBody(positions, referenceBodyFallback.Contains(snake.id));
+                bool recoveringReference = referenceBodyFallback.Contains(snake.id);
+                bool continuousReference = referenceBodyCandidate && CanSweepBody(positions, recoveringReference) &&
+                    CanSweepReference(positions, appearance, recoveringReference);
                 if (!referenceBodyCandidate || continuousReference) referenceBodyFallback.Remove(snake.id);
                 else referenceBodyFallback.Add(snake.id);
                 if (continuousJade) AddJadeBody(positions, appearance);
@@ -1789,6 +1791,41 @@ namespace SnakeClub
                     axis = axis.normalized + nextAxis.normalized;
             }
             return axis;
+        }
+
+        // Even when the centres form a valid bend, a wide inner edge can fold
+        // backwards over its neighbour. Use the segmented fallback until the
+        // actual rendered silhouette has opened enough to sweep safely.
+        private bool CanSweepReference(List<Vector3> positions, StrengthAppearanceValues appearance, bool recovering)
+        {
+            SampleReferenceBody(positions, referenceSweepPoints);
+            Vector3 previousCenter = Vector3.zero, previousSide = Vector3.zero;
+            float previousRadius = 0f;
+            for (int i = 0; i < referenceSweepPoints.Count; i++)
+            {
+                Vector3 axis = ReferenceBodyAxis(positions, i);
+                if (axis.sqrMagnitude < .0001f) return false;
+                axis.Normalize();
+                Vector3 side = new Vector3(-axis.z, 0f, axis.x);
+                float progress = (float)i / Mathf.Max(1, referenceSweepPoints.Count - 1);
+                float width = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                float neck = Mathf.Lerp(1.28f, 1f, Mathf.Clamp01((i * .5f - 1f) / 3f));
+                float radius = width * .74f * neck;
+                Vector3 center = referenceSweepPoints[i]; center.y = 0f;
+                if (i > 0)
+                {
+                    Vector3 advance = center - previousCenter;
+                    Vector3 offset = side * radius - previousSide * previousRadius;
+                    float forward = advance.sqrMagnitude;
+                    // Recovery requires a little more clearance to avoid toggling
+                    // each frame when a bend sits on the boundary.
+                    float required = recovering ? .05f * forward : 0f;
+                    if (Vector3.Dot(advance + offset, advance) <= required ||
+                        Vector3.Dot(advance - offset, advance) <= required) return false;
+                }
+                previousCenter = center; previousSide = side; previousRadius = radius;
+            }
+            return true;
         }
 
         private void AddJadeBody(List<Vector3> positions, StrengthAppearanceValues appearance)
