@@ -121,7 +121,9 @@ sealed class GameApi
     // header as compatibility metadata, never as authorization.
     private const int LegacyCatalogSize = 24;
     private static bool SupportsExtendedCatalog(HttpContext context) => context.Request.Headers["X-Snake-Catalog"] == "2";
-    private static bool SupportsSkin(HttpContext context, int index) => index < LegacyCatalogSize || (index == LegacyCatalogSize && SupportsExtendedCatalog(context));
+    private static bool SupportsSkin(HttpContext context, int index) => index < LegacyCatalogSize ||
+        (index == LegacyCatalogSize && SupportsExtendedCatalog(context)) ||
+        (index == SkinCatalog.JadeSerpentIndex && SupportsExtendedCatalog(context) && context.Request.Headers["X-Snake-Serpent"] == "1");
     private static bool SupportsProfile(HttpContext context, PlayerProgress p, DateTimeOffset now) =>
         SupportsSkin(context, p.selectedSkin) && (p.dailyKey != Day(now) || SupportsSkin(context, p.trialSkin)) &&
         (p.ownedSkins == null || p.ownedSkins.All(index => SupportsSkin(context, index)));

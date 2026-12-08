@@ -374,6 +374,7 @@ namespace SnakeClub
 #endif
                 request.downloadHandler = new DownloadHandlerBuffer();
                 request.SetRequestHeader("X-Snake-Catalog", "2");
+                request.SetRequestHeader("X-Snake-Serpent", "1");
                 request.timeout = 10;
                 if (method == "POST")
                 {

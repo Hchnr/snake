@@ -25,7 +25,8 @@ namespace SnakeClub.Editor
                 (assetPath.IndexOf("/wenda_layers/", StringComparison.OrdinalIgnoreCase) >= 0 ||
                  assetPath.IndexOf("/raddy_layers/", StringComparison.OrdinalIgnoreCase) >= 0);
             bool raddyBody = referenceLayer && assetPath.EndsWith("/raddy_layers/body.png", StringComparison.OrdinalIgnoreCase);
-            importer.maxTextureSize = raddyBody ? 512 : 1024;
+            bool jadeSerpent = assetPath.EndsWith("/jade-serpent.png", StringComparison.OrdinalIgnoreCase);
+            importer.maxTextureSize = raddyBody || jadeSerpent ? 512 : 1024;
         }
     }
 }

@@ -1971,6 +1971,21 @@ namespace SnakeClub.Tests.Editor
                 avatar.Skin = 24; renderer.SelectedSkin = 24; renderer.Draw(state, "you");
                 Require(avatarBody.enabled && avatarBody.sprite == tidal && sprites["you"].sprite == tidal,
                     "new original character did not appear in both home and arena");
+                var jade = SkinVisual.Sprite(SkinCatalog.JadeSerpentIndex);
+                var jadeImporter = AssetImporter.GetAtPath("Assets/Resources/Characters/jade-serpent.png") as TextureImporter;
+                Require(jade != null && jadeImporter != null && jadeImporter.maxTextureSize == 512 && !jadeImporter.mipmapEnabled,
+                    "jade snake artwork missing or texture size unbounded");
+                avatar.Skin = SkinCatalog.JadeSerpentIndex; renderer.SelectedSkin = SkinCatalog.JadeSerpentIndex;
+                renderer.ReducedEffects = true; me.angle = 0; renderer.Draw(state, "you");
+                Require(avatarBody.sprite == jade && sprites["you"].sprite == jade, "jade snake missing from home or arena");
+                var view = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
+                Require(Quaternion.Angle(sprites["you"].transform.rotation, view.transform.rotation * Quaternion.Euler(0, 0, -90)) < .01f,
+                    "jade head did not face its movement direction");
+                me.angle = Mathf.PI / 2; renderer.Draw(state, "you");
+                Require(Quaternion.Angle(sprites["you"].transform.rotation, view.transform.rotation) < .01f,
+                    "jade head did not rotate with a changed direction");
+                renderer.ReducedEffects = false; avatar.Skin = 24; renderer.SelectedSkin = 24; renderer.Draw(state, "you");
+                Require(sprites["you"].sprite == tidal, "jade artwork leaked to another skin");
                 avatar.Visible = true; avatar.ReducedEffects = true;
                 typeof(HomeAvatar).GetMethod("Update", flags).Invoke(avatar, null);
                 Require(avatarBody.transform.localScale == Vector3.one, "reduced home mode retained original idle motion");
