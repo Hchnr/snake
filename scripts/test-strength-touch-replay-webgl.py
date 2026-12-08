@@ -29,6 +29,7 @@ and recovery guidance are shown together at least once in the match.
 Set SNAKE_STRENGTH_OPPORTUNITY=1 to test the isolated spawn candidate.
 Set SNAKE_STRENGTH_LOCAL_GROWTH=1 to test the device-only growth candidate.
 Set SNAKE_STRENGTH_MULTI_OPENING=1 to test the four-direction opening candidate.
+Add SNAKE_STRENGTH_DEFAULT_GROWTH=1 to test the actual default offline entry.
 This does not replace device, Douyin or multitouch hardware validation.
 """
 from functools import partial
@@ -52,6 +53,9 @@ multi_opening = os.environ.get('SNAKE_STRENGTH_MULTI_OPENING', '0')
 if multi_opening not in ('0', '1') or (multi_opening == '1' and opportunity == '1'):
     sys.exit('SNAKE_STRENGTH_MULTI_OPENING must be 0 or 1 and cannot combine with opportunity.')
 protected_bite = os.environ.get('SNAKE_STRENGTH_PROTECTED_BITE', '0')
+default_growth = os.environ.get('SNAKE_STRENGTH_DEFAULT_GROWTH', '0')
+if default_growth not in ('0', '1') or (default_growth == '1' and (growth != '1' or multi_opening != '1' or protected_bite != '1')):
+    sys.exit('Default growth test requires the protected multi-opening growth rules.')
 replay_protected = os.environ.get('SNAKE_STRENGTH_REPLAY_PROTECTED', '0')
 require_protected_bite = os.environ.get('SNAKE_STRENGTH_REQUIRE_PROTECTED_BITE', '0')
 if require_protected_bite not in ('0', '1') or (require_protected_bite == '1' and protected_bite != '1'):
@@ -134,7 +138,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     config_path = project / 'Assets/Resources/GameConfig.json'
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
-                  experimentalFixedPve=True, experimentalStrengthPve=True, experimentalOpportunitySpawn=(opportunity == '1'), experimentalLocalGrowth=(growth == '1'), experimentalMultiOpening=(multi_opening == '1'), experimentalProtectedBite=(protected_bite == '1'), experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+                  experimentalFixedPve=(default_growth != '1'), experimentalStrengthPve=(default_growth != '1'), experimentalOpportunitySpawn=(opportunity == '1'), experimentalLocalGrowth=(growth == '1' and default_growth != '1'), experimentalMultiOpening=(multi_opening == '1' and default_growth != '1'), experimentalProtectedBite=(protected_bite == '1' and default_growth != '1'), experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()

@@ -178,7 +178,6 @@ namespace SnakeClub
             if (canvas == null || profile == null) return;
             reducedEffects = reduce;
             if (protectedFirstReplay != null && protectedFirstReplay.gameObject.activeSelf != protectedBitePreview) protectedFirstReplay.gameObject.SetActive(protectedBitePreview);
-            if (settingsControls != null && settingsControls.gameObject.activeSelf == protectedBitePreview) settingsControls.gameObject.SetActive(!protectedBitePreview);
             Set(protectedFirstReplayText, protectedFirstReplayArmed ? "已选首局 · 不加经验 · 点此取消" : "下局体验首局 · 不增加经验");
             tutorialReady = tutorialReady || profile.tutorialComplete;
             Set(level, accountServiceAvailable ? "等级 " + Progression.Level(profile.experience) : "试玩模式");
@@ -288,7 +287,7 @@ namespace SnakeClub
             settingsMusicVolume = MakeText("Settings music volume label", musicVolumeButton.transform, new Rect(0, 0, 320, 105), "音量 100%", 25, Color.white, TextAnchor.MiddleCenter, true);
             hapticsButton = MakeButton("Settings haptics", settingsModal, new Rect(220, 790, 640, 105), new Color(.12f, .35f, .40f, .98f), () => onHaptics?.Invoke());
             settingsHaptics = MakeText("Settings haptics label", hapticsButton.transform, new Rect(0, 0, 640, 105), "震动：关", 28, Color.white, TextAnchor.MiddleCenter, true);
-            settingsControls = MakeText("Settings controls label", settingsModal, new Rect(220, 1260, 640, 85), "控制：全屏拖动 · 双指加速", 28, Color.white, TextAnchor.MiddleCenter, true);
+            settingsControls = MakeText("Settings controls label", settingsModal, new Rect(220, 1480, 640, 60), "控制：全屏拖动 · 双指加速", 28, Color.white, TextAnchor.MiddleCenter, true);
             protectedFirstReplay = MakeButton("Settings protected first replay", settingsModal, new Rect(220, 1255, 640, 90), new Color(.12f, .35f, .40f, .98f), () => onProtectedFirstReplay?.Invoke());
             protectedFirstReplayText = MakeText("Settings protected first replay label", protectedFirstReplay.transform, new Rect(0, 0, 640, 90), "下局体验首局 · 不增加经验", 26, Color.white, TextAnchor.MiddleCenter, true);
             protectedFirstReplay.gameObject.SetActive(false);
