@@ -1978,6 +1978,11 @@ namespace SnakeClub.Tests.Editor
                 avatar.Skin = SkinCatalog.JadeSerpentIndex; renderer.SelectedSkin = SkinCatalog.JadeSerpentIndex;
                 renderer.ReducedEffects = true; me.angle = 0; renderer.Draw(state, "you");
                 Require(avatarBody.sprite == jade && sprites["you"].sprite == jade, "jade snake missing from home or arena");
+                Color jadeColor = renderer.TrailColor(me, "you");
+                Require(jadeColor == new Color(.06f, .62f, .43f), "jade body color does not match the head palette");
+                var materials = (Material[])typeof(ArenaRenderer).GetField("bodyMaterials", flags).GetValue(renderer);
+                Require(Mathf.Abs(materials[10].GetFloat("_Glossiness") - .32f) < .001f &&
+                    Mathf.Abs(materials[0].GetFloat("_Glossiness") - .55f) < .001f, "jade finish leaked to the original character");
                 var view = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
                 Require(Quaternion.Angle(sprites["you"].transform.rotation, view.transform.rotation * Quaternion.Euler(0, 0, -90)) < .01f,
                     "jade head did not face its movement direction");
@@ -1986,6 +1991,7 @@ namespace SnakeClub.Tests.Editor
                     "jade head did not rotate with a changed direction");
                 renderer.ReducedEffects = false; avatar.Skin = 24; renderer.SelectedSkin = 24; renderer.Draw(state, "you");
                 Require(sprites["you"].sprite == tidal, "jade artwork leaked to another skin");
+                Require(renderer.TrailColor(me, "you") == ArenaRenderer.Palette[5], "switching skins retained jade body color");
                 avatar.Visible = true; avatar.ReducedEffects = true;
                 typeof(HomeAvatar).GetMethod("Update", flags).Invoke(avatar, null);
                 Require(avatarBody.transform.localScale == Vector3.one, "reduced home mode retained original idle motion");
