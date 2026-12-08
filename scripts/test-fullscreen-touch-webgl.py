@@ -32,6 +32,8 @@ Set SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to inspect a simulated local best result.
 Set SNAKE_TOUCH_GROWTH_INVALID=1 with local growth/coaching screenshot to test invalid stored XP.
 Set SNAKE_TOUCH_MULTI_OPENING=1 with SNAKE_GROWTH_CAPTURE_DIR or
 SNAKE_TOUCH_LOCAL_BEST_SCREENSHOT to check the corresponding isolated scene.
+Set SNAKE_TOUCH_LONG_CURVE=1 with SNAKE_GROWTH_CAPTURE_DIR and jade skin
+selection to inspect an artificial curved body and artificial marker positions.
 Set SNAKE_TOUCH_BOUNDARY_SCREENSHOT to capture a fixed position near the rail.
 Set SNAKE_TOUCH_STRENGTH_GLOW_DIR for a frozen, artificial defense comparison.
 Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
@@ -103,6 +105,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         sys.exit('Level sparkle fixture requires multi-fruit screenshot.')
     if os.environ.get('SNAKE_TOUCH_BOUNDARY_SCREENSHOT') and os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
         sys.exit('Choose either boundary or growth fixture.')
+    if os.environ.get('SNAKE_TOUCH_LONG_CURVE') == '1' and not os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
+        sys.exit('Long curve fixture requires SNAKE_GROWTH_CAPTURE_DIR.')
+    if os.environ.get('SNAKE_TOUCH_LONG_CURVE') == '1' and (os.environ.get('SNAKE_TOUCH_SKIN_CHECK') != '1' or os.environ.get('SNAKE_TOUCH_SKIN_ID') != '25' or os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1'):
+        sys.exit('Long curve fixture requires jade wardrobe selection and cannot combine with the nameplate fixture.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1' and os.environ.get('SNAKE_TOUCH_GROWTH_BEST') != '1':
         sys.exit('Existing growth best fixture requires SNAKE_TOUCH_GROWTH_BEST=1.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
@@ -219,6 +225,35 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                 Debug.Log("SNAKE_TOUCH_REAL_HEAD_THREAT " + state.strengthHeadThreat + " arrow=" + arrow.enabled);
             }
 ''' + before
+        code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_LONG_CURVE') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private bool diagnosticLongCurveLogged;\n' + before)
+        before = '            if (arenaRenderer.Visible) arenaRenderer.Draw(state, wardrobePreview ? "demo-0" : playerId);'
+        after = '''            if (arenaRenderer.Visible)
+            {
+                bool diagnosticCurve = false;
+                if (fixedPve != null && fixedPve.Tick >= 40 && fixedPve.Tick < 200 && state != null && !wardrobePreview)
+                {
+                    var player = state.snakes.Find(s => s.id == playerId && s.alive);
+                    if (player != null && player.segments.Count >= 51)
+                    {
+                        Point head = player.segments[0]; player.angle = Mathf.PI;
+                        for (int i = 0; i < player.segments.Count; i++)
+                        {
+                            float angle = i * .08f;
+                            player.segments[i] = new Point(head.x + 6f * Mathf.Sin(angle), head.y + 6f * (1f - Mathf.Cos(angle)));
+                            if (i < player.strengthWeakSegments.Count) player.strengthWeakSegments[i] = i == 12;
+                            if (i < player.strengthThreatSegments.Count) player.strengthThreatSegments[i] = i == 30;
+                        }
+                        foreach (var other in state.snakes) if (other.id != playerId) other.alive = false;
+                        diagnosticCurve = true;
+                    }
+                }
+                arenaRenderer.Draw(state, wardrobePreview ? "demo-0" : playerId);
+                if (diagnosticCurve && !diagnosticLongCurveLogged)
+                { diagnosticLongCurveLogged = true; Debug.Log("SNAKE_TOUCH_LONG_CURVE_DRAWN"); }
+            }'''
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_DISTANT') == '1' and not os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
         sys.exit('Distant first-bite check requires SNAKE_TOUCH_FIRST_BITE_SCREENSHOT.')

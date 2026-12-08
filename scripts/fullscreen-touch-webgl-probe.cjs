@@ -395,6 +395,10 @@ async function main() {
     fs.writeFileSync(path.join(directory, 'before.png'), Buffer.from(result.data, 'base64'));
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_GROWN'), 'diagnostic growth');
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_GROWTH_ZOOM 100 '), 'grown camera');
+    if (process.env.SNAKE_TOUCH_LONG_CURVE === '1') {
+      await waitFor(() => hasSince(0, 'SNAKE_TOUCH_LONG_CURVE_DRAWN'), 'artificial long curve drawn');
+      console.log('PASS artificial long-curve fixture reached the renderer (inspect screenshot for appearance)');
+    }
     const zoomAt = tick => Number(events.find(e => e.includes('SNAKE_TOUCH_GROWTH_ZOOM ' + tick + ' ')).match(/SNAKE_TOUCH_GROWTH_ZOOM \d+ ([0-9.]+)/)[1]);
     if (zoomAt(100) - zoomAt(1) < 1) throw Error('camera did not zoom out after diagnostic growth');
     result = await call('Page.captureScreenshot', { format: 'png' });
