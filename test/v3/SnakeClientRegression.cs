@@ -102,6 +102,7 @@ namespace SnakeClub.Tests.Editor
                 TestConnectedStrengthCosmeticTrial();
                 TestDefaultStrengthMain();
                 TestGuardComparisonFlow();
+                TestBoostComparisonFlow();
                 TestGameplayComparison();
                 TestPracticeTutorialAccess();
                 TestDepthPracticeIsolation();
@@ -2949,6 +2950,51 @@ namespace SnakeClub.Tests.Editor
                 for (int i = 0; i < keys.Length; i++) if (present[i]) PlayerPrefs.SetInt(keys[i], saved[i]); else PlayerPrefs.DeleteKey(keys[i]);
                 PlayerPrefs.Save();
             }
+        }
+
+        private static void TestBoostComparisonFlow()
+        {
+            var root = new GameObject("Boost comparison regression");
+            try
+            {
+                var config = new GameConfiguration { experimentalBoostReserve = true, experimentalBoostComparison = true };
+                Require(config.BoostComparisonPreview, "offline boost comparison unavailable");
+                config.apiUrl = "https://example.invalid"; Require(!config.BoostComparisonPreview, "comparison allowed account service");
+                config.apiUrl = ""; config.allowDevLogin = true; Require(!config.BoostComparisonPreview, "comparison allowed developer login");
+                config.allowDevLogin = false;
+                var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>(); api.Configure(config);
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name, params object[] args) => type.GetMethod(name, flags).Invoke(app, args);
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
+                Field("connection").SetValue(app, root.AddComponent<RoomConnection>());
+                int writes = 0;
+                Field("localGrowthRead").SetValue(app, new Func<string, int, int>((key, fallback) => key.EndsWith("Xp") ? 525 : 1));
+                Field("localGrowthWrite").SetValue(app, new Action<string, int>((key, value) => writes++));
+                Field("localGrowthSave").SetValue(app, new Action(() => writes++));
+                Call("StartMain"); Require((string)Field("frontPage").GetValue(app) == "guard-comparison", "boost chooser did not open");
+                Call("BeginGuardComparison", 0); var a = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(a.RulesVersion == PveFixedRecording.LocalStrengthProtectedBiteRules && a.LocalGrowthLevel == 11 && !a.LocalBoostReserve && !(bool)Field("firstRun").GetValue(app), "boost A used wrong rules or snapshot");
+                var setup = new System.Text.StringBuilder();
+                foreach (var actor in a.Fighters) { setup.Append(actor.motion.Angle).Append(':').Append(actor.shieldTicks); foreach (var part in actor.motion.Segments) setup.Append(':').Append(part.x).Append(',').Append(part.y); }
+                foreach (var fruit in a.Fruit) setup.Append(':').Append(fruit.position.x).Append(',').Append(fruit.position.y).Append(',').Append(fruit.color);
+                a.Fighters[0].alive = false; a.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                var results = (string[])Field("guardComparisonResults").GetValue(app);
+                Require(writes == 0 && !string.IsNullOrEmpty(results[0]) && ((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励"), "comparison awarded local growth or failed to record result");
+                Call("BackToMenu"); Require((string)Field("frontPage").GetValue(app) == "guard-comparison", "comparison did not reopen");
+                Field("localGrowthXp").SetValue(app, 1000); Call("BeginGuardComparison", 1);
+                var b = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                var actual = new System.Text.StringBuilder();
+                foreach (var actor in b.Fighters) { actual.Append(actor.motion.Angle).Append(':').Append(actor.shieldTicks); foreach (var part in actor.motion.Segments) actual.Append(':').Append(part.x).Append(',').Append(part.y); }
+                foreach (var fruit in b.Fruit) actual.Append(':').Append(fruit.position.x).Append(',').Append(fruit.position.y).Append(',').Append(fruit.color);
+                Require(b.LocalGrowthLevel == 11 && b.LocalBoostReserve && b.RulesVersion == PveFixedRecording.LocalStrengthBoostReserveRules && setup.ToString() == actual.ToString(), "boost B changed frozen starting setup");
+                b.Fighters[0].alive = false; b.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
+                Require(writes == 0 && !string.IsNullOrEmpty(results[1]), "boost B wrote growth or omitted result");
+                Call("RetryMatch"); var retry = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(retry.LocalGrowthLevel == 11 && retry.LocalBoostReserve, "retry did not preserve boost comparison");
+                Debug.Log("PASS Unity boost comparison preserves setup and excludes progression");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         private static void TestFallbackOpeningBoostVisual()

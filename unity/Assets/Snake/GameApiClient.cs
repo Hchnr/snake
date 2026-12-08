@@ -31,6 +31,7 @@ namespace SnakeClub
         public bool experimentalLocalGrowth;
         public bool experimentalProtectedBite;
         public bool experimentalBoostReserve;
+        public bool experimentalBoostComparison;
         public bool experimentalFixedPveServer;
         public bool experimentalStrengthPveServer;
         public bool experimentalLocalStrengthPveServer;
@@ -130,6 +131,7 @@ namespace SnakeClub
         // This candidate cannot run in a connected or server-verification build.
         public bool BoostReservePreview => experimentalBoostReserve && DefaultOfflineGrowth && !allowDevLogin &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
+        public bool BoostComparisonPreview => experimentalBoostComparison && BoostReservePreview;
         public bool LocalGrowthPreview => DefaultOfflineGrowth || (experimentalLocalGrowth && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison);
         public bool MultiOpeningPreview => DefaultOfflineGrowth || (experimentalMultiOpening && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison);
         public bool ProtectedBitePreview => DefaultOfflineGrowth || (experimentalProtectedBite && LocalGrowthPreview && MultiOpeningPreview);

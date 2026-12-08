@@ -93,26 +93,28 @@ async function main() {
     console.log('PASS home shows loaded local growth level and progress');
     return;
   }
-  if (process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT) {
+  if (process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT || process.env.SNAKE_TOUCH_BOOST_COMPARISON_SCREENSHOT) {
+    const boostComparison = !!process.env.SNAKE_TOUCH_BOOST_COMPARISON_SCREENSHOT;
+    const comparisonScreenshot = process.env.SNAKE_TOUCH_BOOST_COMPARISON_SCREENSHOT || process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT;
     await delay(500); await tap(270, 640); await delay(500);
     const chooser = await call('Page.captureScreenshot', { format: 'png' });
-    fs.writeFileSync(process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT, Buffer.from(chooser.data, 'base64'));
+    fs.writeFileSync(comparisonScreenshot, Buffer.from(chooser.data, 'base64'));
     await tap(270, 400);
     const first = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_CHOICE 0 ')), 'start comparison A');
     await touch('touchStart', [point(250, 920)]); await delay(100);
     await touch('touchMove', [point(250, 840)]); await delay(100); await touch('touchEnd', []);
-    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_RESULT 方案 A · 结束 | 护尾对照 · 不计账号奖励或排行')), 'comparison A result');
+    await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_RESULT 方案 A · 结束 | ' + (boostComparison ? '加速对照' : '护尾对照') + ' · 不计账号奖励或排行')), 'comparison A result');
     await delay(300); await tap(180, 738);
     await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_SUMMARY 吃 0 节 · 失 0 节 · 存活 0 秒 |')), 'comparison summary after return');
     await delay(200);
     const after = await call('Page.captureScreenshot', { format: 'png' });
-    fs.writeFileSync(process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT + '.after.png', Buffer.from(after.data, 'base64'));
+    fs.writeFileSync(comparisonScreenshot + '.after.png', Buffer.from(after.data, 'base64'));
     await tap(270, 480);
     const second = await waitFor(() => events.find(e => e.includes('SNAKE_TOUCH_GUARD_CHOICE 1 ')), 'start comparison B');
     const parse = line => line.match(/SNAKE_TOUCH_GUARD_CHOICE (\d) (-?\d+) (True|False) (\S+) (-?\d+) (-?\d+)/);
     const a = parse(first), b = parse(second);
     if (!a || !b || a[2] !== b[2] || a[3] !== b[3] || a[5] !== b[5] || a[6] !== b[6] ||
-        a[4] !== 'strength-local-advantage-16' || b[4] !== 'strength-local-advantage-17')
+        a[4] !== (boostComparison ? 'strength-local-multi-growth-protected-bite-1' : 'strength-local-advantage-16') || b[4] !== (boostComparison ? 'strength-local-protected-boost-reserve-1' : 'strength-local-advantage-17'))
       throw Error('comparison variants do not share initial setup: ' + first + ' / ' + second);
     console.log('PASS chooser, controlled A result and B start share the initial setup');
     return;
