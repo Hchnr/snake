@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a temporary combo buff candidate against actual offline v16 rules.
+"""Compare temporary combo candidates against offline v16 or current growth rules.
 
 The isolated candidate gives the player +5% operation strength for 3 seconds
 on a second real bite within 3 seconds without damage. It cannot stack with
@@ -18,6 +18,11 @@ four times per match and at least 15 seconds apart; no extra XP is granted.
 With --boost-recharge, two real bites within three seconds without damage grant
 one second of optional free boost, capped at four seconds per match and eight
 seconds remaining, with a 15-second cooldown. This is diagnostic-only.
+With --boost-bank, unused earned boost is held in a bounded reserve and moves
+into the ordinary eight-second allowance as it is used; this lets a player see
+an earned reward even when the allowance is still full. It requires
+--boost-recharge. With --protected-growth LEVEL, use the current four-direction
+protected-bite practice rules at that local level instead of older v16 rules.
 Two simple bots pursue the nearest fruit or opponent tail for at most 60
 seconds; --boost-pattern changes their scripted boost. Their results do not
 represent human players or prove causality once paths and random state diverge.
@@ -41,7 +46,11 @@ parser.add_argument('--attack-factor', type=int, default=1050, help='attack-only
 parser.add_argument('--defense-factor', type=int, default=1050, help='defense-only multiplier in thousandths (1000..1200)')
 parser.add_argument('--boost-pattern', choices=('none', 'periodic', 'always'), default='none')
 parser.add_argument('--trigger-first', action='store_true')
+parser.add_argument('--protected-growth', type=int, choices=range(1, 42), metavar='LEVEL', help='evaluate current protected-bite rules at local level 1..41')
+parser.add_argument('--boost-bank', action='store_true', help='hold earned boost until the normal allowance has room')
 args = parser.parse_args()
+if args.boost_bank and not args.boost_recharge:
+    parser.error('--boost-bank requires --boost-recharge')
 if not 1 <= args.seeds <= 10000:
     parser.error('seeds must be 1..10000')
 if not 1000 <= args.attack_factor <= 1200 or (not args.attack_only and args.attack_factor != 1050):
@@ -57,6 +66,8 @@ string boostPattern = args[6];
 bool triggerFirst = args[7] == "1";
 bool growthOnly = args[8] == "1";
 bool boostRecharge = args[9] == "1";
+int growthLevel = int.Parse(args[10]);
+bool boostBank = args[11] == "1";
 if(capOnly) {
  foreach(bool capped in new[]{false,true}) {
   var attacker=new PveFixedFighter("attacker",new PveFixedMotion(-11700,0,0,16));
@@ -73,14 +84,23 @@ if(capOnly) {
 }
 var baseline = new Dictionary<(bool first, bool chase, int seed), (int lost, int eaten, bool dead, bool won)>();
 foreach(bool first in new[]{true,false}) foreach(bool chase in new[]{false,true}) foreach(bool candidate in new[]{false,true}) {
- int biteGames=0, triggerGames=0, triggers=0, consumed=0, savedGames=0, savedContacts=0, cappedGames=0, cappedSegments=0, growthGranted=0, boostGranted=0, boostUsed=0, boostGames=0, deaths=0, wins=0; long eaten=0, lost=0, length=0, ticks=0, activeSamples=0, newWeakSamples=0, nearWeakSamples=0;
+ int biteGames=0, triggerGames=0, triggers=0, consumed=0, savedGames=0, savedContacts=0, cappedGames=0, cappedSegments=0, growthGranted=0, boostGranted=0, boostUsed=0, boostGames=0, bankGames=0, bankRemaining=0, deaths=0, wins=0; long eaten=0, lost=0, length=0, ticks=0, activeSamples=0, newWeakSamples=0, nearWeakSamples=0;
  int lessLoss=0, sameLoss=0, moreLoss=0, savedDeath=0, newDeath=0, moreEaten=0, lessEaten=0;
  for(int seed=1;seed<=n;seed++) {
   StrengthBodyCombat.DiagnosticCappedSegments=0;
-  var w = new PveFixedWorld(seed,first,null,true,null,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true);
+  var w = new PveFixedWorld(seed, first, null, true, null,
+    localAdvantage: true, localOpeningFood: true, localOpeningEncounter: true,
+    localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
+    localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true,
+    localSqueezeEscape: true, localMultiBite: true, localHeadTieAfterBite: true,
+    localOpeningBoost: true, localFreeBoost: true, localOpeningDefense: true,
+    localOpeningFruit: true, localGrowthLevel: growthLevel, localMultiOpening: growthLevel > 0,
+    localProtectedBite: growthLevel > 0);
+  if (growthLevel > 0 && w.RulesVersion != PveFixedRecording.LocalStrengthProtectedBiteRules)
+   throw new InvalidOperationException("Protected growth fixture did not use current practice rules");
   w.DiagnosticComboCandidate=candidate; w.DiagnosticAttackOnly=attackOnly; w.DiagnosticAttackFactor=attackFactor;
   w.DiagnosticDefenseOnly=defenseOnly; w.DiagnosticDefenseFactor=defenseFactor; w.DiagnosticCapOnly=capOnly;
-  w.DiagnosticTriggerFirst=triggerFirst; w.DiagnosticGrowthOnly=growthOnly; w.DiagnosticBoostRecharge=boostRecharge;
+  w.DiagnosticTriggerFirst=triggerFirst; w.DiagnosticGrowthOnly=growthOnly; w.DiagnosticBoostRecharge=boostRecharge; w.DiagnosticBoostBank=boostBank;
   byte heading=0; int priorTriggers=0, priorConsumed=0, lastTrigger=-10000;
   var strengthFor=typeof(PveFixedWorld).GetMethod("StrengthFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
   while(!w.Finished && w.Tick<1200) {
@@ -157,15 +177,21 @@ foreach(bool first in new[]{true,false}) foreach(bool chase in new[]{false,true}
   savedContacts+=w.DiagnosticSavedContacts; if(w.DiagnosticSavedContacts>0)savedGames++;
   cappedSegments+=StrengthBodyCombat.DiagnosticCappedSegments; if(StrengthBodyCombat.DiagnosticCappedSegments>0)cappedGames++;
   growthGranted+=w.DiagnosticGrowthGranted; boostGranted+=w.DiagnosticBoostGranted;
+  bankRemaining+=w.DiagnosticBoostBanked; if(w.DiagnosticBoostBanked>0)bankGames++;
+  if(w.DiagnosticBoostBanked < 0 || w.DiagnosticBoostBanked > w.DiagnosticBoostGranted || w.DiagnosticBoostBanked > 80)
+   throw new InvalidOperationException("Boost reserve violated its limit");
   int earnedUsed=Math.Min(w.DiagnosticBoostGranted,Math.Max(0,w.FreeBoostTicksUsed-PveFixedWorld.FreeBoostDurationTicks));
   boostUsed+=earnedUsed; if(earnedUsed>0)boostGames++;
-  if(w.DiagnosticBoostGranted>80 || w.FreeBoostRemaining>PveFixedWorld.FreeBoostDurationTicks || (!candidate && w.DiagnosticBoostGranted!=0))
-   throw new InvalidOperationException("Boost recharge violated allowance or baseline isolation");
+  if(w.DiagnosticBoostGranted>80 || w.FreeBoostRemaining>PveFixedWorld.FreeBoostDurationTicks || (!candidate && w.DiagnosticBoostGranted!=0) ||
+     (boostBank && boostPattern == "none" && (w.FreeBoostTicksUsed != 0 || w.DiagnosticBoostBanked != w.DiagnosticBoostGranted)))
+   throw new InvalidOperationException("Boost recharge violated allowance, reserve or baseline isolation");
+  if(candidate && boostBank && boostPattern == "none" && current != baseline[(first,chase,seed)])
+   throw new InvalidOperationException("Unused boost reserve changed the actual match outcome");
   eaten+=w.PlayerSegmentsEaten; lost+=w.PlayerSegmentsLostToBites;
   if(!w.Fighters[0].alive)deaths++; if(w.Finished && w.Winner=="you")wins++;
   length+=w.Fighters[0].motion.Length; ticks+=w.Tick;
  }
- Console.WriteLine($"first={first} policy={(chase?"tail":"fruit")} boost={boostPattern} attackOnly={attackOnly} factor={attackFactor} defenseOnly={defenseOnly} defenseFactor={defenseFactor} capOnly={capOnly} growthOnly={growthOnly} boostRecharge={boostRecharge} triggerFirst={triggerFirst} candidate={candidate} n={n} biteGames={biteGames} triggerGames={triggerGames} triggers={triggers} consumed={consumed} savedGames={savedGames} savedContacts={savedContacts} cappedGames={cappedGames} cappedSegments={cappedSegments} growthGranted={growthGranted} boostGranted={boostGranted} boostUsed={boostUsed} boostGames={boostGames} deaths={deaths} wins={wins} eaten={eaten} lost={lost} length={length} ticks={ticks} activeSamples={activeSamples} newWeakSamples={newWeakSamples} nearWeakSamples={nearWeakSamples} pairedLossLess/Same/More={lessLoss}/{sameLoss}/{moreLoss} pairedDeathAvoided/New={savedDeath}/{newDeath} pairedEatenMore/Less={moreEaten}/{lessEaten}");
+ Console.WriteLine($"first={first} policy={(chase?"tail":"fruit")} boost={boostPattern} attackOnly={attackOnly} factor={attackFactor} defenseOnly={defenseOnly} defenseFactor={defenseFactor} capOnly={capOnly} growthOnly={growthOnly} boostRecharge={boostRecharge} triggerFirst={triggerFirst} candidate={candidate} n={n} biteGames={biteGames} triggerGames={triggerGames} triggers={triggers} consumed={consumed} savedGames={savedGames} savedContacts={savedContacts} cappedGames={cappedGames} cappedSegments={cappedSegments} growthGranted={growthGranted} boostGranted={boostGranted} boostUsed={boostUsed} boostGames={boostGames} bankGames={bankGames} bankRemaining={bankRemaining} boostBank={boostBank} deaths={deaths} wins={wins} eaten={eaten} lost={lost} length={length} ticks={ticks} activeSamples={activeSamples} newWeakSamples={newWeakSamples} nearWeakSamples={nearWeakSamples} pairedLossLess/Same/More={lessLoss}/{sameLoss}/{moreLoss} pairedDeathAvoided/New={savedDeath}/{newDeath} pairedEatenMore/Less={moreEaten}/{lessEaten}");
 }
 '''
 
@@ -185,13 +211,13 @@ with tempfile.TemporaryDirectory(prefix='snake-combo-surge-') as temp:
     before = '        private readonly int[] strengthBuffTicks = new int[8];'
     replace_once(before, before + '''
         // Diagnostic-only candidate: never copied back into the project.
-        public bool DiagnosticComboCandidate, DiagnosticAttackOnly, DiagnosticDefenseOnly, DiagnosticCapOnly, DiagnosticTriggerFirst, DiagnosticGrowthOnly, DiagnosticBoostRecharge;
+        public bool DiagnosticComboCandidate, DiagnosticAttackOnly, DiagnosticDefenseOnly, DiagnosticCapOnly, DiagnosticTriggerFirst, DiagnosticGrowthOnly, DiagnosticBoostRecharge, DiagnosticBoostBank;
         public int DiagnosticAttackFactor, DiagnosticDefenseFactor;
-        public int DiagnosticComboTriggers, DiagnosticComboConsumed, DiagnosticSavedContacts, DiagnosticGrowthGranted, DiagnosticBoostGranted;
+        public int DiagnosticComboTriggers, DiagnosticComboConsumed, DiagnosticSavedContacts, DiagnosticGrowthGranted, DiagnosticBoostGranted, DiagnosticBoostBanked;
         private int diagnosticComboLast = -1, diagnosticComboUntil = -1, diagnosticComboReady;
 ''')
     before = '        public int FreeBoostRemaining => LocalFreeBoost ? Math.Max(0, FreeBoostDurationTicks - FreeBoostTicksUsed) : 0;'
-    replace_once(before, '        public int FreeBoostRemaining => LocalFreeBoost ? Math.Max(0, FreeBoostDurationTicks + DiagnosticBoostGranted - FreeBoostTicksUsed) : 0;')
+    replace_once(before, '        public int FreeBoostRemaining => LocalFreeBoost ? Math.Max(0, FreeBoostDurationTicks + DiagnosticBoostGranted - DiagnosticBoostBanked - FreeBoostTicksUsed) : 0;')
     before = '            operationFactor = StrengthLoopTicks(fighter.id) > 0 ? 1100 : 1000'
     replace_once(before, '''            operationFactor = StrengthLoopTicks(fighter.id) > 0 ? 1100 : !DiagnosticAttackOnly && !DiagnosticDefenseOnly && !DiagnosticCapOnly && !DiagnosticGrowthOnly && !DiagnosticBoostRecharge && DiagnosticComboCandidate && fighter.id == "you" && Tick <= diagnosticComboUntil ? 1050 : 1000,
             diagnosticAttackFactor = DiagnosticAttackOnly && DiagnosticComboCandidate && fighter.id == "you" && Tick <= diagnosticComboUntil && StrengthLoopTicks(fighter.id) == 0 ? DiagnosticAttackFactor : 1000,
@@ -226,6 +252,8 @@ with tempfile.TemporaryDirectory(prefix='snake-combo-surge-') as temp:
     replace_once(before, before + '''
                 if (DiagnosticComboCandidate && fighters[0].alive)
                 {
+                    if (DiagnosticBoostBanked > 0)
+                        DiagnosticBoostBanked -= Math.Min(DiagnosticBoostBanked, FreeBoostDurationTicks - FreeBoostRemaining);
                     if (LastPlayerDamageTick == Tick)
                     {
                         diagnosticComboLast = -1;
@@ -236,11 +264,16 @@ with tempfile.TemporaryDirectory(prefix='snake-combo-surge-') as temp:
                     {
                         if ((DiagnosticTriggerFirst || DiagnosticGrowthOnly || (diagnosticComboLast >= 0 && Tick - diagnosticComboLast <= 60)) && Tick >= diagnosticComboReady &&
                             (!DiagnosticGrowthOnly || (DiagnosticGrowthGranted < 4 && fighters[0].motion.Length < Arena.MaximumLength)) &&
-                            (!DiagnosticBoostRecharge || (DiagnosticBoostGranted < 80 && FreeBoostRemaining < FreeBoostDurationTicks)))
+                            (!DiagnosticBoostRecharge || (DiagnosticBoostGranted < 80 && (DiagnosticBoostBank || FreeBoostRemaining < FreeBoostDurationTicks))))
                         {
                             DiagnosticComboTriggers++; diagnosticComboUntil = Tick + 60; diagnosticComboReady = Tick + 300;
                             if (DiagnosticBoostRecharge)
-                                DiagnosticBoostGranted += Math.Min(20, Math.Min(80 - DiagnosticBoostGranted, FreeBoostDurationTicks - FreeBoostRemaining));
+                            {
+                                int grant = Math.Min(20, 80 - DiagnosticBoostGranted);
+                                if (!DiagnosticBoostBank) grant = Math.Min(grant, FreeBoostDurationTicks - FreeBoostRemaining);
+                                DiagnosticBoostGranted += grant;
+                                if (DiagnosticBoostBank) DiagnosticBoostBanked += grant;
+                            }
                             if (DiagnosticGrowthOnly)
                             {
                                 int beforeGrowth = fighters[0].motion.Length;
@@ -281,6 +314,6 @@ with tempfile.TemporaryDirectory(prefix='snake-combo-surge-') as temp:
     combat_path.write_text(combat.replace(before, after, 1))
     (folder / 'Program.cs').write_text(program)
     (folder / 'Eval.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include="Program.cs"/><Compile Include="Core/*.cs"/></ItemGroup></Project>')
-    print(f'baseline_core_sha256={fingerprint.hexdigest()} seeds=1..{args.seeds}', flush=True)
+    print(f'baseline_core_sha256={fingerprint.hexdigest()} seeds=1..{args.seeds} protected_growth_level={args.protected_growth or 0}', flush=True)
     print('Temporary candidate; scripted inputs only, not human or device evidence.', flush=True)
-    raise SystemExit(subprocess.run(['dotnet', 'run', '--project', str(folder / 'Eval.csproj'), '-c', 'Release', '--', str(args.seeds), '1' if args.attack_only else '0', str(args.attack_factor), '1' if args.defense_only else '0', str(args.defense_factor), '1' if args.one_hit_cap else '0', args.boost_pattern, '1' if args.trigger_first else '0', '1' if args.bite_growth else '0', '1' if args.boost_recharge else '0'], check=False).returncode)
+    raise SystemExit(subprocess.run(['dotnet', 'run', '--project', str(folder / 'Eval.csproj'), '-c', 'Release', '--', str(args.seeds), '1' if args.attack_only else '0', str(args.attack_factor), '1' if args.defense_only else '0', str(args.defense_factor), '1' if args.one_hit_cap else '0', args.boost_pattern, '1' if args.trigger_first else '0', '1' if args.bite_growth else '0', '1' if args.boost_recharge else '0', str(args.protected_growth or 0), '1' if args.boost_bank else '0'], check=False).returncode)
