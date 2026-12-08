@@ -30,6 +30,7 @@ Set SNAKE_STRENGTH_OPPORTUNITY=1 to test the isolated spawn candidate.
 Set SNAKE_STRENGTH_LOCAL_GROWTH=1 to test the device-only growth candidate.
 Set SNAKE_STRENGTH_MULTI_OPENING=1 to test the four-direction opening candidate.
 Add SNAKE_STRENGTH_DEFAULT_GROWTH=1 to test the actual default offline entry.
+Add SNAKE_STRENGTH_FRESH_GROWTH=1 to exercise a fresh level-one player.
 This does not replace device, Douyin or multitouch hardware validation.
 """
 from functools import partial
@@ -67,6 +68,11 @@ if protected_bite not in ('0', '1') or (protected_bite == '1' and (growth != '1'
 if os.environ.get('SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION') == '1':
     if protected_bite != '1' or not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR') or os.environ.get('SNAKE_STRENGTH_NORMAL_WAIT') == '1':
         sys.exit('Protection transition capture requires protected first-run candidate and capture directory.')
+fresh_growth = os.environ.get('SNAKE_STRENGTH_FRESH_GROWTH', '0')
+if fresh_growth not in ('0', '1') or (fresh_growth == '1' and (growth != '1' or replay_protected == '1')):
+    sys.exit('Fresh growth requires a normal local-growth match.')
+initial_growth = 0 if fresh_growth == '1' else 1049
+initial_level = 1 + initial_growth // 50
 root = Path(__file__).resolve().parent.parent
 editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/6000.0.85f2/Unity.app/Contents/MacOS/Unity'))
 chrome = Path(os.environ.get('SNAKE_CHROME', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
@@ -421,7 +427,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         # Home now loads growth before the first match; seed the disposable
         # fixture at the read boundary, not later in match construction.
         before = '            if (localGrowthLoaded) return;'
-        after = '            if (!PlayerPrefs.HasKey("snake.v034.localGrowthXp")) { PlayerPrefs.SetInt("snake.v034.localGrowthXp", 1049); PlayerPrefs.SetInt("snake.v034.localGrowthTutorial", 1); ' + ('PlayerPrefs.SetInt("snake.v034.protectedBiteTutorial", 1); ' if replay_protected == '1' else '') + '}\n' + before
+        after = '            if (!PlayerPrefs.HasKey("snake.v034.localGrowthXp")) { PlayerPrefs.SetInt("snake.v034.localGrowthXp", ' + str(initial_growth) + '); ' + ('PlayerPrefs.SetInt("snake.v034.localGrowthTutorial", 1); ' if fresh_growth != '1' else '') + ('PlayerPrefs.SetInt("snake.v034.protectedBiteTutorial", 1); ' if replay_protected == '1' else '') + '}\n' + before
         front = inject_once(front, before, after)
     if replay_protected == '1':
         before = '            protectedFirstReplayArmed = !protectedFirstReplayArmed;'
@@ -627,7 +633,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             any(flag > 3 for flag in flags) or any((flags[i - 1] & 2) and not (flags[i] & 2) for i in range(1, len(flags)))):
             sys.exit('Recording did not include valid persistent steering and boost input.')
         print('Replaying the actual recorded inputs in desktop .NET...', flush=True)
-        replay_args = (['strength-protected-bite-replay-terminal' if protected_bite == '1' else 'strength-multi-growth-replay-terminal' if multi_opening == '1' else 'strength-local-growth-replay-terminal', seed, first, '21', tape] if growth == '1' else
+        replay_args = (['strength-protected-bite-replay-terminal' if protected_bite == '1' else 'strength-multi-growth-replay-terminal' if multi_opening == '1' else 'strength-local-growth-replay-terminal', seed, first, str(initial_level), tape] if growth == '1' else
                        ['strength-opportunity-replay-terminal' if opportunity == '1' else 'strength-multi-opening-replay-terminal' if multi_opening == '1' else 'strength-opening-fruit-replay-terminal', seed, first, tape])
         ref = subprocess.run(['dotnet', 'run', '--project', str(root / 'test/v3/Snake.V3.Core.Tests.csproj'), '--'] + replay_args,
                              capture_output=True, text=True, timeout=180, check=True)

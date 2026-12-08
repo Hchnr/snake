@@ -318,15 +318,18 @@ async function main() {
   }
   let expectedGrowth = 0;
   if (process.env.SNAKE_STRENGTH_LOCAL_GROWTH === '1') {
-    const line = await waitFor(() => events.find(e => /SNAKE_TOUCH_GROWTH_RESULT 21 \d+ /.test(e)), 'actual local growth settlement');
-    const values = line.match(/SNAKE_TOUCH_GROWTH_RESULT 21 (\d+) (.*)/);
+    const initialXp = process.env.SNAKE_STRENGTH_FRESH_GROWTH === '1' ? 0 : 1049;
+    const initialLevel = 1 + Math.floor(initialXp / 50);
+    const growthResult = new RegExp('SNAKE_TOUCH_GROWTH_RESULT ' + initialLevel + ' (\\d+) (.*)');
+    const line = await waitFor(() => events.find(e => growthResult.test(e)), 'actual local growth settlement');
+    const values = line.match(growthResult);
     expectedGrowth = values ? Number(values[1]) : 0;
     if (process.env.SNAKE_STRENGTH_REPLAY_PROTECTED === '1') {
-      if (!values || expectedGrowth !== 1049 || !values[2].includes('首局练习 · 不增加本机经验'))
+      if (!values || expectedGrowth !== initialXp || !values[2].includes('首局练习 · 不增加本机经验'))
         throw Error('First-run practice did not preserve local experience: ' + line);
       console.log('PASS first-run practice preserved local experience: ' + expectedGrowth);
     } else {
-      if (!values || expectedGrowth < 1054 || expectedGrowth > 1089 || !values[2].includes('本机经验 +') || !values[2].includes('22级'))
+      if (!values || expectedGrowth < initialXp + 5 || expectedGrowth > initialXp + 40 || !values[2].includes('本机经验 +') || (initialXp === 1049 && !values[2].includes('22级')))
         throw Error('Actual match did not apply bounded local growth: ' + line);
       console.log('PASS actual match settled local growth: ' + expectedGrowth);
     }
