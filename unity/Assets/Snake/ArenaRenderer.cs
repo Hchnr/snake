@@ -105,6 +105,7 @@ namespace SnakeClub
         private readonly List<Vector3> raddyBodyVertices = new List<Vector3>();
         private readonly List<Vector3> raddyBodyNormals = new List<Vector3>();
         private readonly List<int> raddyBodyTriangles = new List<int>();
+        private readonly List<Vector3> referenceSweepPoints = new List<Vector3>();
         private readonly List<Vector3> referenceBodyVertices = new List<Vector3>();
         private readonly List<Vector3> referenceBodyNormals = new List<Vector3>();
         private readonly List<int> referenceBodyTriangles = new List<int>();
@@ -730,7 +731,7 @@ namespace SnakeClub
                                     var exitVertices = snapshot.palette == 9 ? raddyBodyVertices : snapshot.palette == 3 ? orenBodyVertices : snapshot.palette == 6 ? pinkiBodyVertices : snapshot.palette == GrayPaletteIndex ? grayBodyVertices : referenceBodyVertices;
                                     var exitNormals = snapshot.palette == 9 ? raddyBodyNormals : snapshot.palette == 3 ? orenBodyNormals : snapshot.palette == 6 ? pinkiBodyNormals : snapshot.palette == GrayPaletteIndex ? grayBodyNormals : referenceBodyNormals;
                                     var exitTriangles = snapshot.palette == 9 ? raddyBodyTriangles : snapshot.palette == 3 ? orenBodyTriangles : snapshot.palette == 6 ? pinkiBodyTriangles : snapshot.palette == GrayPaletteIndex ? grayBodyTriangles : referenceBodyTriangles;
-                                    if (exitVertices.Count + snapshot.positions.Count * JadeBodySides <= 65535)
+                                    if (exitVertices.Count + (snapshot.positions.Count * 2 - 1) * JadeBodySides <= 65535)
                                     {
                                         var a = snapshot.appearance;
                                         var shrinking = new StrengthAppearanceValues(a.BodyWidth * remaining, a.HeadScale, a.TailRatio, a.Glow);
@@ -801,7 +802,7 @@ namespace SnakeClub
                 var bodyVertices = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyVertices : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyVertices : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyVertices : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyVertices : referenceBodyVertices;
                 var bodyNormals = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyNormals : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyNormals : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyNormals : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyNormals : referenceBodyNormals;
                 var bodyTriangles = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyTriangles : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyTriangles : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyTriangles : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyTriangles : referenceBodyTriangles;
-                bool referenceBodyCandidate = referenceBodyEligible && bodyVertices.Count + positions.Count * JadeBodySides <= 65535;
+                bool referenceBodyCandidate = referenceBodyEligible && bodyVertices.Count + (positions.Count * 2 - 1) * JadeBodySides <= 65535;
                 bool continuousReference = referenceBodyCandidate && CanSweepBody(positions, referenceBodyFallback.Contains(snake.id));
                 if (!referenceBodyCandidate || continuousReference) referenceBodyFallback.Remove(snake.id);
                 else referenceBodyFallback.Add(snake.id);
@@ -1748,10 +1749,46 @@ namespace SnakeClub
             return true;
         }
 
-        private static float ReferenceNeckBlend(int index)
+        private static float ReferenceNeckBlend(float index)
         {
             float t = Mathf.Clamp01(1f - index / 4f);
             return t * t * (3f - 2f * t);
+        }
+
+        // Interpolate a bounded midpoint between simulation centres. Keep all
+        // original centres exactly, and limit curvature to avoid large visual
+        // excursions on unevenly spaced segments.
+        private static void SampleReferenceBody(List<Vector3> positions, List<Vector3> samples)
+        {
+            samples.Clear();
+            for (int i = 0; i < positions.Count; i++)
+            {
+                Vector3 a = positions[i]; samples.Add(a);
+                if (i == positions.Count - 1) continue;
+                Vector3 b = positions[i + 1];
+                Vector3 previous = positions[Mathf.Max(0, i - 1)];
+                Vector3 next = positions[Mathf.Min(positions.Count - 1, i + 2)];
+                Vector3 correction = (a + b - previous - next) * .0625f;
+                correction.y = 0f;
+                float length = new Vector2(b.x - a.x, b.z - a.z).magnitude;
+                samples.Add((a + b) * .5f + Vector3.ClampMagnitude(correction, length * .12f));
+            }
+        }
+
+        private static Vector3 ReferenceBodyAxis(List<Vector3> positions, int index)
+        {
+            int segment = index / 2;
+            Vector3 axis = positions[Mathf.Max(0, segment - 1)] - positions[Mathf.Min(positions.Count - 1, segment + 1)];
+            axis.y = 0f;
+            if ((index & 1) != 0)
+            {
+                int next = segment + 1;
+                Vector3 nextAxis = positions[Mathf.Max(0, next - 1)] - positions[Mathf.Min(positions.Count - 1, next + 1)];
+                nextAxis.y = 0f;
+                if (axis.sqrMagnitude > .0001f && nextAxis.sqrMagnitude > .0001f)
+                    axis = axis.normalized + nextAxis.normalized;
+            }
+            return axis;
         }
 
         private void AddJadeBody(List<Vector3> positions, StrengthAppearanceValues appearance)
@@ -1763,23 +1800,26 @@ namespace SnakeClub
             List<Vector3> vertices, List<Vector3> normals, List<int> triangles, bool jadeDetails)
         {
             int first = vertices.Count;
+            if (!jadeDetails) SampleReferenceBody(positions, referenceSweepPoints);
+            List<Vector3> rings = jadeDetails ? positions : referenceSweepPoints;
             Vector3 lastAxis = Vector3.forward;
-            for (int i = 0; i < positions.Count; i++)
+            for (int i = 0; i < rings.Count; i++)
             {
-                Vector3 axis = positions[Mathf.Max(0, i - 1)] - positions[Mathf.Min(positions.Count - 1, i + 1)];
+                Vector3 axis = jadeDetails ? rings[Mathf.Max(0, i - 1)] - rings[Mathf.Min(rings.Count - 1, i + 1)] : ReferenceBodyAxis(positions, i);
                 axis.y = 0f;
                 if (axis.sqrMagnitude > .0001f) lastAxis = axis.normalized;
                 Vector3 side = new Vector3(-lastAxis.z, 0f, lastAxis.x);
-                float progress = (float)i / Mathf.Max(1, positions.Count - 1);
+                float progress = (float)i / Mathf.Max(1, rings.Count - 1);
                 float width = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
-                float neck = Mathf.Lerp(1.28f, 1f, Mathf.Clamp01((i - 1f) / 3f));
+                float segmentIndex = jadeDetails ? i : i * .5f;
+                float neck = Mathf.Lerp(1.28f, 1f, Mathf.Clamp01((segmentIndex - 1f) / 3f));
                 float horizontal = width * .74f * neck, vertical = width * .275f;
-                Vector3 center = positions[i]; center.y = .30f + (center.y - .72f) * .5f;
+                Vector3 center = rings[i]; center.y = .30f + (center.y - .72f) * .5f;
                 if (!jadeDetails)
                 {
                     // Raise and round the first rings into the character torso;
                     // the actual simulation and collision centres stay unchanged.
-                    float blend = ReferenceNeckBlend(i);
+                    float blend = ReferenceNeckBlend(segmentIndex);
                     center.y += width * .35f * blend;
                     vertical += width * .25f * blend;
                 }
