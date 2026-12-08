@@ -11,6 +11,8 @@ namespace SnakeClub
     static readonly Dictionary<string, Mesh> sharedMeshes = new Dictionary<string, Mesh>();
     static int meshUsers;
     bool initialized;
+    bool poseInitialized;
+    float lastHeading, lastPoseTime, turnLean;
     Renderer[] parts;
     Transform headPivot;
     Material white, outline, face;
@@ -143,7 +145,19 @@ namespace SnakeClub
       float bob = reducedEffects ? 0f : .04f * Mathf.Sin(visualTime * 4f);
       gameObject.SetActive(true); transform.position = new Vector3(position.x, .22f + bob, position.z); transform.localScale = Vector3.one * scale;
       transform.rotation = Quaternion.Euler(0f, Mathf.Sin(heading) * 12f, 0f);
-      headPivot.localRotation = Quaternion.Euler(0f, 0f, HeadTilt(visualTime, reducedEffects));
+      if (!poseInitialized || reducedEffects || visualTime < lastPoseTime)
+      {
+        poseInitialized = true; lastHeading = heading; lastPoseTime = visualTime; turnLean = 0f;
+      }
+      else if (visualTime > lastPoseTime)
+      {
+        float elapsed = Mathf.Min(.1f, visualTime - lastPoseTime);
+        float delta = Mathf.DeltaAngle(lastHeading * Mathf.Rad2Deg, heading * Mathf.Rad2Deg);
+        float target = Mathf.Clamp(-delta / elapsed * .045f, -8f, 8f);
+        turnLean = Mathf.Lerp(turnLean, target, 1f - Mathf.Exp(-8f * elapsed));
+        lastHeading = heading; lastPoseTime = visualTime;
+      }
+      headPivot.localRotation = Quaternion.Euler(0f, 0f, HeadTilt(visualTime, reducedEffects) + turnLean);
     }
     public static float HeadTilt(float time, bool reducedEffects) => reducedEffects ? 0f : 2.5f * Mathf.Sin(time * 2.4f);
     public bool TryPose(out float tilt, out float height)
@@ -176,6 +190,7 @@ namespace SnakeClub
       result = Rect.MinMaxRect(left, bottom, right, top);
       return true;
     }
+    void OnDisable() { poseInitialized = false; turnLean = 0f; }
     void OnDestroy()
     {
       foreach (var item in owned)
