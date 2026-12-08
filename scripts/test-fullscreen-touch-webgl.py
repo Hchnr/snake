@@ -126,6 +126,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         sys.exit('3D reference prototype requires the reference diagnostic.')
     if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1':
         config['experimentalReference3D'] = True
+        shutil.copy2(root / 'scripts/ReferenceMeshLifecycleProbe.cs', project / 'Assets/Snake/ReferenceMeshLifecycleProbe.cs')
     if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1' and os.environ.get('SNAKE_TOUCH_GROWTH_BEST') != '1':
         sys.exit('Existing growth best fixture requires SNAKE_TOUCH_GROWTH_BEST=1.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
