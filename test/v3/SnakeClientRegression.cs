@@ -2774,6 +2774,14 @@ namespace SnakeClub.Tests.Editor
                 var api = root.AddComponent<GameApiClient>();
                 api.Configure(new GameConfiguration { apiUrl = "https://example.invalid", serverUrl = "", allowDevLogin = false });
                 Require(api.Config.DefaultOfflineGrowth && api.Config.ProtectedBitePreview, "connected-capable default lost protected local growth");
+                api.Config.experimentalBoostReserve = true;
+                Require(!api.Config.BoostReservePreview, "configured account service enabled isolated boost candidate");
+                api.Config.experimentalBoostReserve = false;
+                var reserveConfig = new GameConfiguration { experimentalBoostReserve = true };
+                Require(reserveConfig.BoostReservePreview, "offline boost candidate did not honor opt-in");
+                reserveConfig.allowDevLogin = true; Require(!reserveConfig.BoostReservePreview, "boost candidate allowed dev login");
+                reserveConfig.allowDevLogin = false; reserveConfig.experimentalFixedPve = true;
+                Require(!reserveConfig.BoostReservePreview, "boost candidate combined with a different experiment");
                 var renderer = root.AddComponent<ArenaRenderer>(); var connection = root.AddComponent<RoomConnection>();
                 var flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var type = typeof(SnakeGameApp);

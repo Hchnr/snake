@@ -17,6 +17,7 @@ Add SNAKE_TOUCH_SKIN_ID=25 and SNAKE_TOUCH_SKIN_PERSIST_CHECK=1 to check
 that the jade offline cosmetic remains selected after a page reload.
 Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
 temporary strength-practice skin trial; no account or network service is used.
+Set SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT to inspect a controlled real bite and reserve HUD.
 Set SNAKE_TOUCH_FRUIT_SCREENSHOT to capture a real pickup in a controlled scene.
 Set SNAKE_TOUCH_FRUIT_MULTIPLE=1 with that option to exercise a same-step burst.
 Set SNAKE_TOUCH_LEVEL_SPARKS=1 with both options to trigger a real level-up.
@@ -170,6 +171,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
     if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalGuardComparison=True)
+    if os.environ.get('SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT'):
+        config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalBoostReserve=True)
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False, apiUrl='https://example.invalid')
         api_path = project / 'Assets/Snake/GameApiClient.cs'
@@ -238,6 +241,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         front_path.write_text(inject_once(front, before, after))
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT'):
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private float diagnosticReserveFreezeUntil; private bool diagnosticReserveLogged;\n' + before)
+        before = '            if (fixedPve == null || !inGame || SimulationSuspended || WaitingForInitialControl) return;'
+        code = inject_once(code, before, before + '\n            if (Time.realtimeSinceStartup < diagnosticReserveFreezeUntil) return;')
+        before = '                    Label(new Rect(88, 173, 580, 40), freeBoost, 31, new Color(.64f, .94f, .86f), TextAnchor.MiddleLeft, true);'
+        code = inject_once(code, before, before + '\n                    if (Event.current.type == EventType.Repaint && fixedPve.LocalBoostReserve && fixedPve.BoostReserveBanked == 20) Debug.Log("SNAKE_TOUCH_BOOST_RESERVE_HUD " + freeBoost);')
     if os.environ.get('SNAKE_TOUCH_GROWTH_INVALID') == '1':
         before = '            if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete || (api.Config.ProtectedBitePreview && protectedFirstReplayArmed); }'
         code = inject_once(code, before, '            PlayerPrefs.SetInt("snake.v034.localGrowthXp", 2500); // diagnostic invalid stored value\n' + before)
@@ -498,6 +508,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
     shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    if os.environ.get('SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT'):
+        shield_override += '''            var reserveFighters = (PveFixedFighter[])fixedPve.Fighters;
+            reserveFighters[0] = new PveFixedFighter("you", new PveFixedMotion(-11700, 0, 0, 16)) { shieldTicks = 10 };
+            reserveFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(0, 0, 0, 16));
+            for (int i = 2; i < reserveFighters.Length; i++) reserveFighters[i].alive = false;
+            if (!fixedPve.LocalBoostReserve) throw new InvalidOperationException("Reserve fixture did not select candidate");
+'''
     if os.environ.get('SNAKE_TOUCH_BOUNDARY_SCREENSHOT'):
         shield_override += '''            var boundaryFighters = (PveFixedFighter[])fixedPve.Fighters;
             boundaryFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, PveFixedMotion.Edge - 5000, 0, 16)) { shieldTicks = 100000 };
@@ -562,6 +579,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
     after = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));\n                runInputs.Add(heading);'
+    if os.environ.get('SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (!diagnosticReserveLogged && fixedPve.BoostReserveBanked == 20 && fixedPve.LastPlayerAttackTick == fixedPve.Tick)
+                { diagnosticReserveLogged = true; diagnosticReserveFreezeUntil = Time.realtimeSinceStartup + 3f; Debug.Log("SNAKE_TOUCH_BOOST_RESERVE_BITE"); }
+                runInputs.Add(heading);''')
     if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 1)
                 {
