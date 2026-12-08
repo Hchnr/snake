@@ -1356,15 +1356,27 @@ namespace SnakeClub
             Label(new Rect(105, 1795, 870, 70), "全屏拖动转向  ·  " + boostHelp + "  ·  撞墙反弹", 24, new Color(.80f, .87f, .90f), TextAnchor.MiddleCenter);
         }
 
-        // Only priority targets fade the bar; labels and timer stay visible.
-        // Sprite bounds are conservative and include transparent pixels.
-        internal static bool TopBarCoversPriorityCharacter(ArenaState world, ArenaRenderer renderer, Rect barPixels, string weakId, string threatId)
+        // Preserve the labels and timer while revealing priority opponents and
+        // nearby characters that may enter the player's path under the bar.
+        // Sprite bounds conservatively include transparent pixels.
+        internal static bool TopBarCoversPriorityCharacter(ArenaState world, ArenaRenderer renderer, Rect barPixels, string weakId, string threatId, string playerId)
         {
             if (world == null || renderer == null || barPixels.width <= 0 || barPixels.height <= 0) return false;
+            SnakeState player = null;
+            foreach (var candidate in world.snakes)
+                if (candidate != null && candidate.alive && candidate.id == playerId && candidate.segments != null && candidate.segments.Count > 0)
+                { player = candidate; break; }
             foreach (var snake in world.snakes)
             {
-                if (snake == null || !snake.alive || snake.segments == null || snake.segments.Count == 0 ||
-                    (snake.id != weakId && snake.id != threatId) || string.IsNullOrEmpty(snake.id)) continue;
+                if (snake == null || !snake.alive || snake.segments == null || snake.segments.Count == 0 || string.IsNullOrEmpty(snake.id)) continue;
+                bool priority = snake.id == weakId || snake.id == threatId || snake.id == playerId;
+                if (!priority && player != null)
+                {
+                    float dx = snake.segments[0].x - player.segments[0].x;
+                    float dy = snake.segments[0].y - player.segments[0].y;
+                    priority = dx * dx + dy * dy <= 16f * 16f;
+                }
+                if (!priority) continue;
                 if ((renderer.TryCharacterScreenBounds(snake.id, out Rect bounds) ||
                      renderer.TryFallbackHeadScreenBounds(snake.segments[0], out bounds)) && barPixels.Overlaps(bounds)) return true;
             }
@@ -1379,7 +1391,7 @@ namespace SnakeClub
             {
                 topBarFrame = Time.frameCount;
                 Rect pixels = GameUiScreenRect(GameTopBar, Screen.safeArea, Screen.width, Screen.height);
-                bool covered = TopBarCoversPriorityCharacter(world, arenaRenderer, pixels, arenaRenderer.FirstBiteTarget(world), world.strengthHeadThreat);
+                bool covered = TopBarCoversPriorityCharacter(world, arenaRenderer, pixels, arenaRenderer.FirstBiteTarget(world), world.strengthHeadThreat, playerId);
                 topBarOcclusion.Advance(world.tick, covered, Time.unscaledDeltaTime, SimulationSuspended, reducedEffects);
             }
             return topBarOcclusion.Visibility;

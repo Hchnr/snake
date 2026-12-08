@@ -1712,11 +1712,15 @@ namespace SnakeClub.Tests.Editor
                     renderer.TryFallbackHeadScreenBounds(world.RenderState().snakes.Find(s => s.id == "bot-1").segments[0], out priorityBounds))
                 {
                     var snapshot = world.RenderState();
-                    bool Priority(Rect panel, string weakId, string threatId) => (bool)priorityCoverage.Invoke(null, new object[] { snapshot, renderer, panel, weakId, threatId });
+                    bool Priority(Rect panel, string weakId, string threatId) => (bool)priorityCoverage.Invoke(null, new object[] { snapshot, renderer, panel, weakId, threatId, "you" });
                     Require(Priority(priorityBounds, "bot-1", "") && Priority(priorityBounds, "", "bot-1") &&
                         !Priority(priorityBounds, "unknown", "") && !Priority(new Rect(-100000, -100000, 10, 10), "bot-1", ""),
                         "top HUD did not isolate covered weak or dangerous opponents");
                     var bot = snapshot.snakes.Find(s => s.id == "bot-1");
+                    var player = snapshot.snakes.Find(s => s.id == "you");
+                    Point playerHead = player.segments[0]; player.segments[0] = bot.segments[0] + new Point(1f, 0f);
+                    Require(Priority(priorityBounds, "unknown", ""), "nearby opponent under top HUD did not reveal its position");
+                    player.segments[0] = playerHead;
                     bot.alive = false; Require(!Priority(priorityBounds, "bot-1", ""), "dead opponent faded the top HUD");
                     bot.alive = true;
                 }
