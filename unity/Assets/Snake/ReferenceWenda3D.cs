@@ -140,10 +140,16 @@ namespace SnakeClub
       Part(headParts, "curved face", SharedMesh("face", FaceSurface), face, Vector3.zero, Vector3.one);
       parts = GetComponentsInChildren<Renderer>();
     }
-    public void Show(Vector3 position, float scale, float heading, float visualTime, bool reducedEffects)
+    public void Show(Vector3 position, float scale, float heading, float visualTime, bool reducedEffects,
+      float reactionScaleX = 1f, float reactionScaleY = 1f, float damageTint = 0f)
     {
       float bob = reducedEffects ? 0f : .04f * Mathf.Sin(visualTime * 4f);
-      gameObject.SetActive(true); transform.position = new Vector3(position.x, .22f + bob, position.z); transform.localScale = Vector3.one * scale;
+      gameObject.SetActive(true); transform.position = new Vector3(position.x, .22f + bob, position.z);
+      transform.localScale = new Vector3(scale * reactionScaleX, scale * reactionScaleY, scale);
+      Color tint = Color.Lerp(Color.white, new Color(1f, .55f, .50f), Mathf.Clamp01(damageTint));
+      white.color = new Color(.95f * tint.r, .97f * tint.g, tint.b);
+      outline.color = new Color(.48f * tint.r, .51f * tint.g, .54f * tint.b);
+      face.color = tint;
       transform.rotation = Quaternion.Euler(0f, Mathf.Sin(heading) * 12f, 0f);
       if (!poseInitialized || reducedEffects || visualTime < lastPoseTime)
       {

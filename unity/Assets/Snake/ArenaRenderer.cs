@@ -944,7 +944,7 @@ namespace SnakeClub
                             model = modelObject.AddComponent<ReferenceWenda3D>(); model.Initialize();
                             referenceModels[snake.id] = model;
                         }
-                        model.Show(center, characterScale, snake.angle, visualClock.Time, ReducedEffects);
+                        model.Show(center, characterScale, snake.angle, visualClock.Time, ReducedEffects, reaction.ScaleX, reaction.ScaleY, reaction.DamageTint);
                         visibleReferenceModels.Add(snake.id);
                         character.enabled = false;
                         if (referenceHead != null) referenceHead.enabled = false;

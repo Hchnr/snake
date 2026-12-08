@@ -679,7 +679,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1':
         before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
         renderer = inject_once(renderer, before, '        private bool diagnostic3DBoundsLogged, diagnostic3DReady;\n' + before)
-        before = '                        model.Show(center, characterScale, snake.angle, visualClock.Time, ReducedEffects);'
+        before = '                        model.Show(center, characterScale, snake.angle, visualClock.Time, ReducedEffects, reaction.ScaleX, reaction.ScaleY, reaction.DamageTint);'
         after = before + '''
                         if (!diagnostic3DReady && snake.id == playerId)
                         { diagnostic3DReady = true; Debug.Log("SNAKE_TOUCH_REFERENCE_3D_READY " + snake.id); }
