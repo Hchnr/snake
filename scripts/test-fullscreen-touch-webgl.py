@@ -8,6 +8,8 @@ Set SNAKE_TOUCH_VIEWPORT_WIDTH and SNAKE_TOUCH_VIEWPORT_HEIGHT to test another
 viewport; coordinates are mapped to the centered UI and physical corners are
 also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
+Set SNAKE_TOUCH_REFERENCE=1 to stage local reference art for this disposable
+diagnostic build and exercise the first reference character, if available.
 Add SNAKE_TOUCH_SKIN_ID=25 and SNAKE_TOUCH_SKIN_PERSIST_CHECK=1 to check
 that the jade offline cosmetic remains selected after a page reload.
 Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
@@ -97,10 +99,17 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     for name in ('Assets', 'Packages', 'ProjectSettings'):
         shutil.copytree(root / 'unity' / name, project / name,
                         ignore=shutil.ignore_patterns('ByteGame', 'ByteGame.meta', 'ReferenceSkins', 'ReferenceSkins.meta', '.DS_Store'))
+    if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1':
+        source = root / 'unity/Assets/Editor/ReferenceSkins'
+        if not (source / 'wenda.png').is_file():
+            sys.exit('Local reference art is unavailable for the disposable diagnostic.')
+        shutil.copytree(source, project / 'Assets/Editor/ReferenceSkins')
     config_path = project / 'Assets/Resources/GameConfig.json'
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,
                   experimentalFixedPve=True, experimentalStrengthPve=True, experimentalFixedPveServer=False, experimentalStrengthPveServer=False, experimentalComparison=False)
+    if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1':
+        config['allowReferenceSkinPreview'] = True
     if os.environ.get('SNAKE_TOUCH_LEVEL_SPARKS') == '1' and (not os.environ.get('SNAKE_TOUCH_FRUIT_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FRUIT_MULTIPLE') != '1'):
         sys.exit('Level sparkle fixture requires multi-fruit screenshot.')
     if os.environ.get('SNAKE_TOUCH_BOUNDARY_SCREENSHOT') and os.environ.get('SNAKE_GROWTH_CAPTURE_DIR'):
@@ -109,6 +118,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         sys.exit('Long curve fixture requires SNAKE_GROWTH_CAPTURE_DIR.')
     if os.environ.get('SNAKE_TOUCH_LONG_CURVE') == '1' and (os.environ.get('SNAKE_TOUCH_SKIN_CHECK') != '1' or os.environ.get('SNAKE_TOUCH_SKIN_ID') != '25' or os.environ.get('SNAKE_TOUCH_NAMEPLATE_CHECK') == '1'):
         sys.exit('Long curve fixture requires jade wardrobe selection and cannot combine with the nameplate fixture.')
+    if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1' and (os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_LONG_CURVE') == '1'):
+        sys.exit('Reference diagnostic uses its default local reference selection.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1' and os.environ.get('SNAKE_TOUCH_GROWTH_BEST') != '1':
         sys.exit('Existing growth best fixture requires SNAKE_TOUCH_GROWTH_BEST=1.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
@@ -518,6 +529,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
 '''
     after = shield_override + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1':
+        before = '            arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;'
+        after = before + '''
+            if (arenaRenderer.SelectedSkin != SkinCatalog.FirstReferenceIndex || SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex) == null)
+                throw new InvalidOperationException("Reference character was not retained for the match");
+            Debug.Log("SNAKE_TOUCH_REFERENCE_READY");'''
+        code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
     after = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));\n                runInputs.Add(heading);'
     if os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT'):
@@ -712,7 +730,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = before + '\n                if (MotionPaused && adjustingPausedView) Debug.Log("SNAKE_TOUCH_ZOOM " + view.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));'
     renderer_path.write_text(inject_once(renderer, before, after))
     output = temp / 'webgl'; stamp = temp / 'built'; log = temp / 'build.log'
-    env = dict(os.environ, SNAKE_BUILD_OUTPUT=str(output), SNAKE_BUILD_STAMP=str(stamp), SNAKE_INCLUDE_REFERENCE_ASSETS='0')
+    env = dict(os.environ, SNAKE_BUILD_OUTPUT=str(output), SNAKE_BUILD_STAMP=str(stamp),
+               SNAKE_INCLUDE_REFERENCE_ASSETS='1' if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1' else '0')
     command = [str(editor), '-batchmode', '-nographics', '-quit', '-projectPath', str(project), '-buildTarget', 'WebGL',
                '-executeMethod', 'SnakeClub.Editor.SnakeBuilder.BuildWebGL', '-logFile', str(log)]
     print('Building an isolated, non-graphical touch diagnostic...', flush=True)

@@ -193,19 +193,8 @@ namespace SnakeClub
             {
                 try
                 {
-                    bool hasChoice = PlayerPrefs.HasKey(OfflineCosmeticSkinKey);
                     int saved = PlayerPrefs.GetInt(OfflineCosmeticSkinKey, -1);
                     if (SkinCatalog.IsOwnedSkin(saved) && SkinVisual.Texture(saved) != null) offlineVisualSkin = saved;
-                    else if (!hasChoice && api.Config.DefaultOfflineGrowth &&
-                        !PlayerPrefs.HasKey(LocalGrowthXpKey) && !PlayerPrefs.HasKey(LocalGrowthTutorialKey) &&
-                        !PlayerPrefs.HasKey(ProtectedBiteTutorialKey) && !PlayerPrefs.HasKey(StrengthPracticeTutorialKey) &&
-                        SkinVisual.Texture(SkinCatalog.JadeSerpentIndex) != null)
-                    {
-                        // New offline players start with an actual directional snake.
-                        // Persist the visual choice without changing ownership or stats.
-                        offlineVisualSkin = SkinCatalog.JadeSerpentIndex;
-                        if (!SaveOfflineCosmetic(offlineVisualSkin)) frontNotice = "默认造型仅本次有效 · 保存失败";
-                    }
                 }
                 catch (Exception) { frontNotice = "离线造型读取失败"; }
             }

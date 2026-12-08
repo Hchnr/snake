@@ -23,6 +23,7 @@ namespace SnakeClub
             new Color(.35f, .92f, .70f), new Color(.62f, .57f, 1f)
         };
         private const int LegacyPaletteCount = 10;
+        private const float CameraPitch = 55f, CameraHeight = 29f;
         private const int JadePaletteIndex = 10, LanlightPaletteIndex = 11;
         private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, 9, 3, 8, 3, 7, 2, 6, 3, 3, 7, 5, 3, 4, 7, 3, 3, 2, 2, 2, 5, JadePaletteIndex };
         private readonly List<Matrix4x4>[] bodies = new List<Matrix4x4>[Palette.Length];
@@ -344,7 +345,7 @@ namespace SnakeClub
             view.nearClipPlane = .3f;
             view.farClipPlane = 250;
             view.cullingMask &= ~(1 << 31);
-            view.transform.rotation = Quaternion.Euler(70, 0, 0);
+            view.transform.rotation = Quaternion.Euler(CameraPitch, 0, 0);
             cameraObject.tag = "MainCamera";
 
             var lightObject = new GameObject("Sun");
@@ -619,7 +620,7 @@ namespace SnakeClub
                 bool newStrengthWorld = StrengthBodyVisual && !ReferenceEquals(strengthCameraSource, state);
                 if (newStrengthWorld) { strengthCameraSource = state; cameraReady = false; }
                 Point p = focus.segments[0];
-                Vector3 target = new Vector3(p.x, 29, p.y - 10.5f);
+                Vector3 target = new Vector3(p.x, CameraHeight, p.y - CameraHeight / Mathf.Tan(CameraPitch * Mathf.Deg2Rad));
                 view.transform.position = cameraReady ? Vector3.Lerp(view.transform.position, target, 1f - Mathf.Exp(-5f * (MotionPaused ? 0f : Time.deltaTime))) : target;
                 int preference = GrowthView.NormalizePreference(ViewPreference);
                 if (newStrengthWorld) { observedViewPreference = preference; adjustingPausedView = false; }
@@ -1531,13 +1532,13 @@ namespace SnakeClub
         }
         public Vector3 HeadToScreen(Point point) => view.WorldToScreenPoint(new Vector3(point.x, .72f, point.y));
         // Conservative 2D bounds around the .72-height body projection.
-        // Camera is orthographic and pitched 70 degrees; this allows for
+        // Camera is orthographic and pitched towards the arena; this allows for
         // weak/threat marker size and their different rendered heights.
         public Vector2 StrengthMarkerScreenPadding()
         {
             if (view == null || !view.orthographic || view.orthographicSize <= 0f) return Vector2.zero;
             float pixelsPerUnit = view.pixelHeight / (2f * view.orthographicSize);
-            return new Vector2(.8f * pixelsPerUnit, 1.15f * pixelsPerUnit);
+            return new Vector2(.8f * pixelsPerUnit, 1.7f * pixelsPerUnit);
         }
         // Use the same world height as the real fruit batch. This is a visual
         // projection only; it does not change pickup or collision geometry.

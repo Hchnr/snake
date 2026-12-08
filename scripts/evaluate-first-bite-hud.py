@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Estimate how often fixed HUD regions cover nearby first-bite opportunities.
 
-Uses immediately centered orthographic camera approximation and fixed scripted
+Uses the historical 70-degree centered orthographic camera and fixed scripted
 inputs; excludes camera lag, visibility fades, sprites, dynamic HUD and humans.
 Policies are straight, nearest fruit, nearest tail, and straight with boost.
 All run with steering recorded from the first step. This is not a phone or

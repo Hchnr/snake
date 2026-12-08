@@ -2418,7 +2418,7 @@ namespace SnakeClub.Tests.Editor
                 var next = new PveFixedWorld(59, false, null, true, localAdvantage: true).RenderState();
                 renderer.Draw(next, "you");
                 Point head = next.snakes.Find(s => s.id == "you").segments[0];
-                Require(Vector3.Distance(camera.transform.position, new Vector3(head.x, 29, head.y - 10.5f)) < .001f &&
+                Require(Vector3.Distance(camera.transform.position, new Vector3(head.x, 29, head.y - 29f / Mathf.Tan(55f * Mathf.Deg2Rad))) < .001f &&
                     Mathf.Abs(camera.orthographicSize - GrowthView.CameraSize(next.snakes.Find(s => s.id == "you").segments.Count, false, 1)) < .01f,
                     "new strength match did not reset camera");
                 renderer.StrengthBodyVisual = false;
@@ -2655,9 +2655,10 @@ namespace SnakeClub.Tests.Editor
                 PlayerPrefs.DeleteKey(offlineKey);
                 foreach (string priorKey in priorKeys) PlayerPrefs.DeleteKey(priorKey);
                 Call("LoadPreferences");
-                Require(Effective() == SkinCatalog.JadeSerpentIndex && PlayerPrefs.GetInt(offlineKey, -1) == SkinCatalog.JadeSerpentIndex &&
-                    practice.selectedSkin == 0 && !practice.ownedSkins.Contains(SkinCatalog.JadeSerpentIndex),
-                    "fresh offline default was not a persistent visual-only snake");
+                Require(Effective() == 0 && !PlayerPrefs.HasKey(offlineKey) && practice.selectedSkin == 0,
+                    "fresh offline default did not retain the character visual");
+                PlayerPrefs.SetInt(offlineKey, SkinCatalog.JadeSerpentIndex); Call("LoadPreferences");
+                Require(Effective() == SkinCatalog.JadeSerpentIndex, "saved jade choice was not preserved");
                 Call("EquipPreviewSkin", 0); Call("LoadPreferences");
                 Require(Effective() == 0 && PlayerPrefs.GetInt(offlineKey, -1) == 0, "explicit original choice was not preserved");
                 PlayerPrefs.DeleteKey(offlineKey); PlayerPrefs.SetInt(priorKeys[0], 10); Call("LoadPreferences");
