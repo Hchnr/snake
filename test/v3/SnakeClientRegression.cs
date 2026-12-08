@@ -3315,6 +3315,16 @@ namespace SnakeClub.Tests.Editor
                 var firstMesh = model.transform.Find("body").GetComponent<MeshFilter>().sharedMesh;
                 var secondMesh = otherModel.transform.Find("body").GetComponent<MeshFilter>().sharedMesh;
                 Require(ReferenceEquals(firstMesh, secondMesh), "reference characters did not share immutable geometry");
+                otherModel.Show(Vector3.zero, 1f, 0f, 1f, false);
+                otherModel.Show(Vector3.zero, 1f, .4f, 1.05f, false);
+                Require(otherModel.TryPose(out float turnTilt, out _) && turnTilt < ReferenceWenda3D.HeadTilt(1.05f, false) - .1f,
+                    "3D head did not lean into a turn");
+                otherModel.Show(Vector3.zero, 1f, .8f, 1.05f, false);
+                Require(otherModel.TryPose(out float pausedTilt, out _) && Mathf.Abs(pausedTilt - turnTilt) < .001f,
+                    "3D head lean changed while visual time was paused");
+                otherModel.Show(Vector3.zero, 1f, .8f, 1.1f, true);
+                Require(otherModel.TryPose(out float reducedTilt, out _) && Mathf.Abs(reducedTilt) < .001f,
+                    "reduced effects retained animated turn lean");
                 int childCount = sibling.transform.childCount; otherModel.Initialize();
                 Require(sibling.transform.childCount == childCount, "reinitializing a reference character duplicated its parts");
                 typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(otherModel, null);
