@@ -9,6 +9,7 @@ inspect an actual five-second timer and count any countdown sound events.
 Set SNAKE_STRENGTH_NORMAL_BEST=1 to check the local record on a normal run.
 Set SNAKE_STRENGTH_NORMAL_WAIT=1 to check first-input waiting on a normal run.
 Set SNAKE_STRENGTH_REQUIRE_PROTECTED_BITE=1 to require a real protected first bite.
+Set SNAKE_STRENGTH_CHECK_BODY_SMOOTHING=1 to measure actual body and head positions during play.
 Set SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION=1 with capture dir to inspect the two birth-shield cues.
 Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 capture an actual same-step multi-fruit effect without freezing the match.
@@ -227,6 +228,30 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         before = '            if (output == null || clip == null) return;'
         after = before + '\n            if (clip == countdown) Debug.Log("SNAKE_TOUCH_COUNTDOWN " + cursor.LastTick);'
         feedback_path.write_text(inject_once(feedback, before, after))
+    if os.environ.get('SNAKE_STRENGTH_CHECK_BODY_SMOOTHING') == '1':
+        renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
+        renderer = renderer_path.read_text()
+        before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
+        fields = '        private int diagnosticBodySamples, diagnosticBodyShifted, diagnosticBodyMax, diagnosticHeadMax;\n        private bool diagnosticBodyReported;\n'
+        renderer = inject_once(renderer, before, fields + before)
+        before = '                // Segment rotation must use the current positions of both'
+        after = '''                if (StrengthBodyVisual && snake.id == playerId && state.phase == "running" &&
+                    state.tick > 0 && advancingVisualFrame && positions.Count > 1)
+                {
+                    Point actualBody = snake.segments[1]; Vector3 drawnBody = positions[1];
+                    int offset = Mathf.RoundToInt(Vector2.Distance(new Vector2(drawnBody.x, drawnBody.z), new Vector2(actualBody.x, actualBody.y)) * 1000000f);
+                    Point measuredHead = snake.segments[0]; Vector3 drawnHead = positions[0];
+                    int headOffset = Mathf.RoundToInt(Vector2.Distance(new Vector2(drawnHead.x, drawnHead.z), new Vector2(measuredHead.x, measuredHead.y)) * 1000000f);
+                    diagnosticBodySamples++; if (offset > 100) diagnosticBodyShifted++;
+                    diagnosticBodyMax = Mathf.Max(diagnosticBodyMax, offset); diagnosticHeadMax = Mathf.Max(diagnosticHeadMax, headOffset);
+                    if (!diagnosticBodyReported && state.tick >= 200)
+                    {
+                        diagnosticBodyReported = true;
+                        Debug.Log("SNAKE_TOUCH_BODY_SMOOTH " + diagnosticBodySamples + " " + diagnosticBodyShifted + " " + diagnosticBodyMax + " " + diagnosticHeadMax);
+                    }
+                }
+''' + before
+        renderer_path.write_text(inject_once(renderer, before, after))
     if os.environ.get('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT') == '1':
         renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
         renderer = renderer_path.read_text()
@@ -537,6 +562,10 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             if not multi_fruit_evidence:
                 sys.exit('Missing evidence of the actual same-step multi-fruit effect.')
             print(multi_fruit_evidence, flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CHECK_BODY_SMOOTHING') == '1':
+            body_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual body smoothing:')), '')
+            if not body_evidence: sys.exit('Missing actual body-smoothing evidence.')
+            print(body_evidence, flush=True)
         if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1':
             first_bite_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual first-bite guide:')), '')
             if not first_bite_evidence:

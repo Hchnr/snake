@@ -287,6 +287,13 @@ async function main() {
     if (!simultaneous) throw Error('No concurrent actual body damage and recovery guidance observed');
     console.log('PASS concurrent damage and recovery: ' + simultaneous);
   }
+  if (process.env.SNAKE_STRENGTH_CHECK_BODY_SMOOTHING === '1') {
+    const body = events.find(e => /SNAKE_TOUCH_BODY_SMOOTH \d+ \d+ \d+ \d+/.test(e));
+    const values = body && body.match(/SNAKE_TOUCH_BODY_SMOOTH (\d+) (\d+) (\d+) (\d+)/);
+    if (!values || Number(values[1]) < 1 || Number(values[2]) < 1 || Number(values[3]) > 120100 || Number(values[4]) !== 0)
+      throw Error('Actual body smoothing missing, outside its bound, or head moved: ' + body);
+    console.log('PASS actual body smoothing: ' + body);
+  }
   if (process.env.SNAKE_STRENGTH_CAPTURE_FIRST_BITE === '1') {
     const firstBite = events.find(e => /SNAKE_TOUCH_REAL_FIRST_BITE \d+ \S+/.test(e));
     if (!firstBite || !firstBiteCapture) throw Error('No actual first-bite guide observed');
