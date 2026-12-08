@@ -10,7 +10,8 @@ also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
 Set SNAKE_TOUCH_REFERENCE=1 to stage local reference art for this disposable
 diagnostic build and exercise the first reference character, if available.
-Set SNAKE_TOUCH_REFERENCE_3D=1 alongside it to enable the Wenda 3D preview
+Set SNAKE_TOUCH_REFERENCE_3D=1 alongside it to enable the 3D preview
+Set SNAKE_TOUCH_REFERENCE_RADDY=1 alongside those options to inspect Raddy
 in this disposable build.
 Add SNAKE_TOUCH_SKIN_ID=25 and SNAKE_TOUCH_SKIN_PERSIST_CHECK=1 to check
 that the jade offline cosmetic remains selected after a page reload.
@@ -552,10 +553,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1':
         before = '            arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;'
-        after = before + '''
-            if (arenaRenderer.SelectedSkin != SkinCatalog.FirstReferenceIndex || SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex) == null)
+        index = 'SkinCatalog.FirstReferenceIndex + 1' if os.environ.get('SNAKE_TOUCH_REFERENCE_RADDY') == '1' else 'SkinCatalog.FirstReferenceIndex'
+        after = before + ('\n            arenaRenderer.SelectedSkin = ' + index + ';' if os.environ.get('SNAKE_TOUCH_REFERENCE_RADDY') == '1' else '') + '''
+            if (arenaRenderer.SelectedSkin != REFERENCE_INDEX || SkinVisual.Sprite(REFERENCE_INDEX) == null)
                 throw new InvalidOperationException("Reference character was not retained for the match");
             Debug.Log("SNAKE_TOUCH_REFERENCE_READY");'''
+        after = after.replace("REFERENCE_INDEX", index)
         code = inject_once(code, before, after)
     before = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                runInputs.Add(heading);'
     after = '                fixedPve.Step(heading, pointerBoost, recordedSteering);\n                Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));\n                runInputs.Add(heading);'
