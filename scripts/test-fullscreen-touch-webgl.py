@@ -10,6 +10,8 @@ also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
 Set SNAKE_TOUCH_REFERENCE=1 to stage local reference art for this disposable
 diagnostic build and exercise the first reference character, if available.
+Set SNAKE_TOUCH_REFERENCE_3D=1 alongside it to try the Wenda 3D prototype;
+the prototype is copied into this diagnostic build only.
 Add SNAKE_TOUCH_SKIN_ID=25 and SNAKE_TOUCH_SKIN_PERSIST_CHECK=1 to check
 that the jade offline cosmetic remains selected after a page reload.
 Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
@@ -120,6 +122,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         sys.exit('Long curve fixture requires jade wardrobe selection and cannot combine with the nameplate fixture.')
     if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1' and (os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_LONG_CURVE') == '1'):
         sys.exit('Reference diagnostic uses its default local reference selection.')
+    if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1' and os.environ.get('SNAKE_TOUCH_REFERENCE') != '1':
+        sys.exit('3D reference prototype requires the reference diagnostic.')
+    if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1':
+        shutil.copy2(root / 'scripts/ReferenceWendaPrototype.cs', project / 'Assets/Snake/ReferenceWendaPrototype.cs')
     if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1' and os.environ.get('SNAKE_TOUCH_GROWTH_BEST') != '1':
         sys.exit('Existing growth best fixture requires SNAKE_TOUCH_GROWTH_BEST=1.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
@@ -655,6 +661,18 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     front_path.write_text(inject_once(front, before, after))
     renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
     renderer = renderer_path.read_text()
+    if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1':
+        before = '            foreach (var character in characters.Values) if (character != null) character.enabled = false;'
+        renderer = inject_once(renderer, before, '            SnakeWendaPrototype.HideAll();\n' + before)
+        before = '                    if (reaction.DamageTint > 0) character.color = Color.Lerp(Color.white, new Color(1f, .55f, .50f), reaction.DamageTint);'
+        after = '''                    if (visualSkin == SkinCatalog.FirstReferenceIndex)
+                    {
+                        character.enabled = false;
+                        if (referenceHead != null) referenceHead.enabled = false;
+                        SnakeWendaPrototype.Show(snake.id, center, characterScale, snake.angle, visualClock.Time, ReducedEffects);
+                    }
+''' + before
+        renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_STRENGTH_GLOW_DIR'):
         before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
         renderer = inject_once(renderer, before, '        private float diagnosticGlowStart = -1f;\n        private int diagnosticGlowStage = -1;\n' + before)

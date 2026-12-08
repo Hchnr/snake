@@ -206,6 +206,10 @@ async function main() {
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_READY'), 'reference character selected for match');
     console.log('PASS local reference character selected for match');
   }
+  if (process.env.SNAKE_TOUCH_REFERENCE_3D === '1') {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_3D_READY you'), '3D reference prototype created');
+    console.log('PASS experimental 3D reference prototype created (inspect screenshot for appearance)');
+  }
   if (process.env.SNAKE_TOUCH_STRENGTH_GLOW_DIR) {
     const directory = process.env.SNAKE_TOUCH_STRENGTH_GLOW_DIR;
     fs.mkdirSync(directory, { recursive: true });
