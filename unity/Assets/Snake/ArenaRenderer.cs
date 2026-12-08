@@ -726,7 +726,7 @@ namespace SnakeClub
                     positions.Count >= 2 && jadeVertices.Count + positions.Count * JadeBodySides <= 65535;
                 bool continuousReference = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&
                     visualSkin == SkinCatalog.FirstReferenceIndex && positions.Count >= 2 &&
-                    referenceBodyVertices.Count + positions.Count * JadeBodySides <= 65535;
+                    referenceBodyVertices.Count + positions.Count * JadeBodySides <= 65535 && CanSweepBody(positions);
                 if (continuousJade) AddJadeBody(positions, appearance);
                 if (continuousReference) AddBodySurface(positions, appearance, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
                 // Segment rotation must use the current positions of both
@@ -1598,6 +1598,24 @@ namespace SnakeClub
 
         // Sweep one smooth, flattened tube along the same presentation centres
         // as the other body cues. Shared rings avoid the seams between spheres.
+        // A swept tube cannot represent an abrupt reversal or coincident rings
+        // reliably: its triangles can turn inside out. Fall back to the existing
+        // overlapping body segments for that snake until its path opens again.
+        private static bool CanSweepBody(List<Vector3> positions)
+        {
+            Vector3 previous = Vector3.zero;
+            for (int i = 1; i < positions.Count; i++)
+            {
+                Vector3 direction = positions[i] - positions[i - 1];
+                direction.y = 0f;
+                if (direction.sqrMagnitude < .0001f) return false;
+                direction.Normalize();
+                if (i > 1 && Vector3.Dot(previous, direction) < -.5f) return false;
+                previous = direction;
+            }
+            return true;
+        }
+
         private void AddJadeBody(List<Vector3> positions, StrengthAppearanceValues appearance)
         {
             AddBodySurface(positions, appearance, jadeVertices, jadeNormals, jadeTriangles, true);
