@@ -848,7 +848,8 @@ namespace SnakeClub
                         // Fallback spheres also grow and taper. Place the cue
                         // above the actual drawn sphere, not its unscaled size.
                         float progress = (float)i / Mathf.Max(1, snake.segments.Count - 1);
-                        float bodyTop = .30f + .275f * appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                        float bodyWidth = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                        float bodyTop = .30f + bodyWidth * (.275f + (continuousReference ? .60f * ReferenceNeckBlend(i) : 0f));
                         point.y = characterSprite != null ? bodyTop + .20f : positions[i].y + taper * fallbackPart * .5f + .12f;
                         weakPoints.Add(Matrix4x4.TRS(point, Quaternion.identity, Vector3.one * .48f));
                         if (findFirstBite)
@@ -880,7 +881,8 @@ namespace SnakeClub
                         // round edible-body markers, including in reduced mode.
                         Vector3 point = positions[i];
                         float progress = (float)i / Mathf.Max(1, snake.segments.Count - 1);
-                        float bodyTop = .30f + .275f * appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                        float bodyWidth = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                        float bodyTop = .30f + bodyWidth * (.275f + (continuousReference ? .60f * ReferenceNeckBlend(i) : 0f));
                         point.y = characterSprite != null ? bodyTop + .25f : positions[i].y + taper * fallbackPart * .5f + .20f;
                         Vector3 size = new Vector3(1.25f, .18f, .28f);
                         threatMarks.Add(Matrix4x4.TRS(point, Quaternion.Euler(0, 45, 0), size));
@@ -1745,6 +1747,12 @@ namespace SnakeClub
             return true;
         }
 
+        private static float ReferenceNeckBlend(int index)
+        {
+            float t = Mathf.Clamp01(1f - index / 4f);
+            return t * t * (3f - 2f * t);
+        }
+
         private void AddJadeBody(List<Vector3> positions, StrengthAppearanceValues appearance)
         {
             AddBodySurface(positions, appearance, jadeVertices, jadeNormals, jadeTriangles, true);
@@ -1766,6 +1774,14 @@ namespace SnakeClub
                 float neck = Mathf.Lerp(1.28f, 1f, Mathf.Clamp01((i - 1f) / 3f));
                 float horizontal = width * .74f * neck, vertical = width * .275f;
                 Vector3 center = positions[i]; center.y = .30f + (center.y - .72f) * .5f;
+                if (!jadeDetails)
+                {
+                    // Raise and round the first rings into the character torso;
+                    // the actual simulation and collision centres stay unchanged.
+                    float blend = ReferenceNeckBlend(i);
+                    center.y += width * .35f * blend;
+                    vertical += width * .25f * blend;
+                }
                 if (jadeDetails && i > 2 && i < positions.Count - 1 && i % 3 == 0)
                 {
                     // Sparse raised ovals follow the surface without forming

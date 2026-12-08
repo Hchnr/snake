@@ -3462,6 +3462,9 @@ namespace SnakeClub.Tests.Editor
                 Vector3 neck = (referenceVertices[0] + referenceVertices[6]) * .5f;
                 Require(Mathf.Abs(neck.x - state.snakes[0].segments[0].x) < .001f &&
                     Mathf.Abs(neck.z - state.snakes[0].segments[0].y) < .001f, "3D body did not begin at the head");
+                Vector3 fourth = (referenceVertices[48] + referenceVertices[54]) * .5f;
+                Require(neck.y > fourth.y + .20f && referenceVertices[3].y > referenceVertices[51].y + .25f,
+                    "3D neck did not smoothly rise and thicken towards the character");
                 renderer.Draw(state, "you");
                 Require(ReferenceEquals(model, models["you"]), "3D reference was recreated between frames");
                 var parts = state.snakes[0].segments;
