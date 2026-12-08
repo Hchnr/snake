@@ -56,6 +56,7 @@ namespace SnakeClub
             public readonly List<Vector3> positions = new List<Vector3>();
             public readonly List<Matrix4x4> segments = new List<Matrix4x4>();
             public bool segmented;
+            public int palette;
             public StrengthAppearanceValues appearance;
         }
         private readonly Dictionary<string, ReferenceBodySnapshot> referenceBodySnapshots = new Dictionary<string, ReferenceBodySnapshot>();
@@ -91,7 +92,10 @@ namespace SnakeClub
         private Material outerBackdropMaterial;
         private Mesh sphere;
         private Mesh jadeBodyMesh;
-        private Mesh referenceBodyMesh;
+        private Mesh referenceBodyMesh, raddyBodyMesh;
+        private readonly List<Vector3> raddyBodyVertices = new List<Vector3>();
+        private readonly List<Vector3> raddyBodyNormals = new List<Vector3>();
+        private readonly List<int> raddyBodyTriangles = new List<int>();
         private readonly List<Vector3> referenceBodyVertices = new List<Vector3>();
         private readonly List<Vector3> referenceBodyNormals = new List<Vector3>();
         private readonly List<int> referenceBodyTriangles = new List<int>();
@@ -573,6 +577,7 @@ namespace SnakeClub
             jadeScales.Clear();
             jadeVertices.Clear(); jadeNormals.Clear(); jadeTriangles.Clear();
             referenceBodyVertices.Clear(); referenceBodyNormals.Clear(); referenceBodyTriangles.Clear();
+            raddyBodyVertices.Clear(); raddyBodyNormals.Clear(); raddyBodyTriangles.Clear();
             visibleReferenceModels.Clear();
             if (fallbackOpeningBoostLine != null) fallbackOpeningBoostLine.enabled = false;
             biteGuardMarker.enabled = false;
@@ -688,7 +693,7 @@ namespace SnakeClub
                         }
                     }
                     else exitPoses.Remove(snake.id);
-                    if (Reference3DPreview && referenceModels.TryGetValue(snake.id, out var deadModel) && deadModel != null && ResolveVisualSkin(snake, playerId, playerVisual) == SkinCatalog.FirstReferenceIndex)
+                    if (Reference3DPreview && referenceModels.TryGetValue(snake.id, out var deadModel) && deadModel != null && ResolveVisualSkin(snake, playerId, playerVisual) == deadModel.SkinIndex)
                     {
                         if (characters.TryGetValue(snake.id, out var hidden)) hidden.enabled = false;
                         if (referenceHeads.TryGetValue(snake.id, out var hiddenHead) && hiddenHead != null) hiddenHead.enabled = false;
@@ -706,20 +711,26 @@ namespace SnakeClub
                                 {
                                     // Preserve overlap along the body path while narrowing its cross-section.
                                     Matrix4x4 shrink = Matrix4x4.Scale(new Vector3(remaining, remaining, 1f));
-                                    foreach (var segment in snapshot.segments) bodies[8].Add(segment * shrink);
+                                    foreach (var segment in snapshot.segments) bodies[snapshot.palette].Add(segment * shrink);
                                 }
-                                else if (referenceBodyVertices.Count + snapshot.positions.Count * JadeBodySides <= 65535)
+                                else
                                 {
-                                    var a = snapshot.appearance;
-                                    var shrinking = new StrengthAppearanceValues(a.BodyWidth * remaining, a.HeadScale, a.TailRatio, a.Glow);
-                                    AddBodySurface(snapshot.positions, shrinking, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
-                                    int last = snapshot.positions.Count - 1;
-                                    Vector3 tail = snapshot.positions[last]; tail.y = .30f + (tail.y - .72f) * .5f;
-                                    Vector3 axis = snapshot.positions[last - 1] - tail; axis.y = 0f;
-                                    Quaternion rotation = axis.sqrMagnitude > .0001f ? Quaternion.LookRotation(axis) : Quaternion.identity;
-                                    float width = a.BodyWidth * a.TailRatio;
-                                    bodies[8].Add(Matrix4x4.TRS(tail, rotation, new Vector3(width * 1.48f * remaining,
-                                        width * .55f * remaining, Mathf.Max(1.18f, width * 1.75f) * remaining)));
+                                    var exitVertices = snapshot.palette == 9 ? raddyBodyVertices : referenceBodyVertices;
+                                    var exitNormals = snapshot.palette == 9 ? raddyBodyNormals : referenceBodyNormals;
+                                    var exitTriangles = snapshot.palette == 9 ? raddyBodyTriangles : referenceBodyTriangles;
+                                    if (exitVertices.Count + snapshot.positions.Count * JadeBodySides <= 65535)
+                                    {
+                                        var a = snapshot.appearance;
+                                        var shrinking = new StrengthAppearanceValues(a.BodyWidth * remaining, a.HeadScale, a.TailRatio, a.Glow);
+                                        AddBodySurface(snapshot.positions, shrinking, exitVertices, exitNormals, exitTriangles, false);
+                                        int last = snapshot.positions.Count - 1;
+                                        Vector3 tail = snapshot.positions[last]; tail.y = .30f + (tail.y - .72f) * .5f;
+                                        Vector3 axis = snapshot.positions[last - 1] - tail; axis.y = 0f;
+                                        Quaternion rotation = axis.sqrMagnitude > .0001f ? Quaternion.LookRotation(axis) : Quaternion.identity;
+                                        float width = a.BodyWidth * a.TailRatio;
+                                        bodies[snapshot.palette].Add(Matrix4x4.TRS(tail, rotation, new Vector3(width * 1.48f * remaining,
+                                            width * .55f * remaining, Mathf.Max(1.18f, width * 1.75f) * remaining)));
+                                    }
                                 }
                             }
                         }
@@ -774,18 +785,21 @@ namespace SnakeClub
                 bool continuousJade = StrengthBodyVisual && characterSprite != null && visualSkin == SkinCatalog.JadeSerpentIndex &&
                     positions.Count >= 2 && jadeVertices.Count + positions.Count * JadeBodySides <= 65535;
                 bool referenceBodyEligible = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&
-                    visualSkin == SkinCatalog.FirstReferenceIndex && positions.Count >= 2;
-                bool referenceBodyCandidate = referenceBodyEligible && referenceBodyVertices.Count + positions.Count * JadeBodySides <= 65535;
+                    (visualSkin == SkinCatalog.FirstReferenceIndex || visualSkin == SkinCatalog.FirstReferenceIndex + 1) && positions.Count >= 2;
+                var bodyVertices = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyVertices : referenceBodyVertices;
+                var bodyNormals = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyNormals : referenceBodyNormals;
+                var bodyTriangles = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyTriangles : referenceBodyTriangles;
+                bool referenceBodyCandidate = referenceBodyEligible && bodyVertices.Count + positions.Count * JadeBodySides <= 65535;
                 bool continuousReference = referenceBodyCandidate && CanSweepBody(positions, referenceBodyFallback.Contains(snake.id));
                 if (!referenceBodyCandidate || continuousReference) referenceBodyFallback.Remove(snake.id);
                 else referenceBodyFallback.Add(snake.id);
                 if (continuousJade) AddJadeBody(positions, appearance);
                 if (continuousReference)
                 {
-                    AddBodySurface(positions, appearance, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
+                    AddBodySurface(positions, appearance, bodyVertices, bodyNormals, bodyTriangles, false);
                     if (!referenceBodySnapshots.TryGetValue(snake.id, out var snapshot))
                         referenceBodySnapshots[snake.id] = snapshot = new ReferenceBodySnapshot();
-                    snapshot.segmented = false; snapshot.segments.Clear();
+                    snapshot.segmented = false; snapshot.palette = color; snapshot.segments.Clear();
                     snapshot.positions.Clear(); snapshot.positions.AddRange(positions); snapshot.appearance = appearance;
                 }
                 else if (!referenceBodyEligible) referenceBodySnapshots.Remove(snake.id);
@@ -919,7 +933,7 @@ namespace SnakeClub
                 {
                     if (!referenceBodySnapshots.TryGetValue(snake.id, out var snapshot))
                         referenceBodySnapshots[snake.id] = snapshot = new ReferenceBodySnapshot();
-                    snapshot.segmented = true; snapshot.positions.Clear(); snapshot.segments.Clear();
+                    snapshot.segmented = true; snapshot.palette = color; snapshot.positions.Clear(); snapshot.segments.Clear();
                     for (int i = referenceBodyFirst; i < list.Count; i++) snapshot.segments.Add(list[i]);
                 }
                 Vector3 forward = new Vector3(Mathf.Cos(snake.angle), 0, Mathf.Sin(snake.angle));
@@ -997,13 +1011,19 @@ namespace SnakeClub
                         character.transform.rotation = view.transform.rotation * Quaternion.Euler(0f, 0f, heading);
                         character.transform.localScale = new Vector3(snakeScale * reaction.ScaleX, snakeScale * reaction.ScaleY, snakeScale);
                     }
-                    if (Reference3DPreview && visualSkin == SkinCatalog.FirstReferenceIndex)
+                    if (Reference3DPreview && (visualSkin == SkinCatalog.FirstReferenceIndex || visualSkin == SkinCatalog.FirstReferenceIndex + 1))
                     {
-                        if (!referenceModels.TryGetValue(snake.id, out var model) || model == null)
+                        if (referenceModels.TryGetValue(snake.id, out var model) && model != null && model.SkinIndex != visualSkin)
                         {
-                            var modelObject = new GameObject("Wenda 3D preview " + snake.id);
+                            model.gameObject.SetActive(false);
+                            if (Application.isPlaying) Destroy(model.gameObject); else DestroyImmediate(model.gameObject);
+                            model = null;
+                        }
+                        if (model == null)
+                        {
+                            var modelObject = new GameObject("Reference 3D preview " + snake.id);
                             modelObject.transform.SetParent(runtimeRoot, false);
-                            model = modelObject.AddComponent<ReferenceWenda3D>(); model.Initialize();
+                            model = modelObject.AddComponent<ReferenceWenda3D>(); model.Initialize(visualSkin);
                             referenceModels[snake.id] = model;
                         }
                         model.Show(center, characterScale, snake.angle, visualClock.Time, ReducedEffects, reaction.ScaleX, reaction.ScaleY, reaction.DamageTint);
@@ -1289,6 +1309,7 @@ namespace SnakeClub
             if (ambientVisible) Graphics.DrawMesh(ambientMesh, Matrix4x4.identity, ambientMaterial, 0, null, 0, null, false, false);
             DrawJadeBody();
             DrawReferenceBody();
+            DrawRaddyBody();
             for (int i = 0; i < bodies.Length; i++) { DrawBatch(links[i], bodyMaterials[i], cylinder); DrawBatch(bodies[i], bodyMaterials[i], sphere); DrawBatch(horns[i], bodyMaterials[i], cone); }
             for (int i = 0; i < fruits.Length; i++) DrawBatch(fruits[i], fruitMaterials[i]);
             scaleMaterial.color = Color.Lerp(Palette[SkinPalette[Mathf.Clamp(SelectedSkin, 0, SkinPalette.Length - 1)]], Color.white, .65f);
@@ -1416,6 +1437,7 @@ namespace SnakeClub
                 if (Application.isPlaying) Destroy(jadeBodyMesh);
                 else DestroyImmediate(jadeBodyMesh);
             }
+            if (raddyBodyMesh != null) { if (Application.isPlaying) Destroy(raddyBodyMesh); else DestroyImmediate(raddyBodyMesh); }
             if (referenceBodyMesh != null)
             {
                 if (Application.isPlaying) Destroy(referenceBodyMesh);
@@ -1748,6 +1770,15 @@ namespace SnakeClub
             jadeBodyMesh.SetTriangles(jadeTriangles, 0);
             jadeBodyMesh.RecalculateBounds();
             Graphics.DrawMesh(jadeBodyMesh, Matrix4x4.identity, bodyMaterials[JadePaletteIndex], 0, null, 0, null, false, false);
+        }
+
+        private void DrawRaddyBody()
+        {
+            if (raddyBodyVertices.Count == 0) return;
+            if (raddyBodyMesh == null) { raddyBodyMesh = new Mesh { name = "Continuous Raddy body" }; raddyBodyMesh.MarkDynamic(); }
+            raddyBodyMesh.Clear(); raddyBodyMesh.SetVertices(raddyBodyVertices); raddyBodyMesh.SetNormals(raddyBodyNormals);
+            raddyBodyMesh.SetTriangles(raddyBodyTriangles, 0); raddyBodyMesh.RecalculateBounds();
+            Graphics.DrawMesh(raddyBodyMesh, Matrix4x4.identity, bodyMaterials[9], 0, null, 0, null, false, false);
         }
 
         private void DrawReferenceBody()

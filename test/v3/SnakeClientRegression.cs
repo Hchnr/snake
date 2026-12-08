@@ -3421,6 +3421,26 @@ namespace SnakeClub.Tests.Editor
                 var owned = (System.Collections.Generic.List<UnityEngine.Object>)typeof(ReferenceWenda3D).GetField("owned", flags).GetValue(model);
                 var resource = owned[0]; typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(model, null);
                 Require(resource == null && owned.Count == 0 && firstMesh == null, "3D reference resources were not released");
+                if (SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex + 1) != null)
+                {
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex + 1; renderer.Draw(state, "you");
+                    var raddy = models["you"];
+                    var redVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("raddyBodyVertices", flags).GetValue(renderer);
+                    Require(raddy != null && raddy.SkinIndex == SkinCatalog.FirstReferenceIndex + 1 && raddy.gameObject.activeSelf &&
+                        !sprites["you"].enabled && redVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        "Raddy 3D did not use its own model and continuous body");
+                    Require(raddy.transform.Find("head pivot/head parts/spike 0") != null &&
+                        raddy.transform.Find("body").GetComponent<MeshRenderer>().sharedMaterial.color.r > .8f,
+                        "Raddy lost its red silhouette or spikes");
+                    renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
+                    Require(raddy.gameObject.activeSelf && redVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        "Raddy elimination lost its red continuous body");
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex; renderer.Draw(state, "you");
+                    Require(models["you"].SkinIndex == SkinCatalog.FirstReferenceIndex && models["you"].gameObject.activeSelf && (raddy == null || !raddy.gameObject.activeSelf),
+                        "switching reference identities retained the wrong model");
+                }
                 Debug.Log("PASS Unity 3D reference preview respects opt-in, switching, elimination and cleanup");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }

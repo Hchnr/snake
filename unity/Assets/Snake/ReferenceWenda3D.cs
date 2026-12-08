@@ -11,6 +11,8 @@ namespace SnakeClub
     static readonly Dictionary<string, Mesh> sharedMeshes = new Dictionary<string, Mesh>();
     static int meshUsers;
     bool initialized;
+    public int SkinIndex { get; private set; } = -1;
+    Color baseColor, outlineColor;
     bool poseInitialized;
     float lastHeading, lastPoseTime, turnLean;
     Renderer[] parts;
@@ -85,7 +87,7 @@ namespace SnakeClub
       mesh.normals = normals;
       return mesh;
     }
-    static Mesh FaceSurface()
+    static Mesh FaceSurface(bool raddy)
     {
       const int n = 24; var vertices = new List<Vector3>(); var uv = new List<Vector2>(); var triangles = new List<int>();
       for (int y = 0; y <= n; y++) for (int x = 0; x <= n; x++)
@@ -94,7 +96,7 @@ namespace SnakeClub
         float depth = Mathf.Sqrt(1f - r) + .025f;
         float tilt = 45f * Mathf.Deg2Rad, sn = Mathf.Sin(tilt), cs = Mathf.Cos(tilt);
         vertices.Add(new Vector3(px * .875f, 1.85f + .83f * (py * cs + depth * sn), .60f * (py * sn - depth * cs)));
-        uv.Add(new Vector2(.5f + px * .315f, .592f + py * .192f));
+        uv.Add(raddy ? new Vector2(.5f + px * .255f, .663f + py * .208f) : new Vector2(.5f + px * .315f, .592f + py * .192f));
       }
       for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
       {
@@ -105,13 +107,19 @@ namespace SnakeClub
       }
       var mesh = new Mesh(); mesh.SetVertices(vertices); mesh.SetUVs(0, uv); mesh.SetTriangles(triangles, 0); mesh.RecalculateNormals(); return mesh;
     }
-    public void Initialize()
+    public void Initialize() => Initialize(SnakeClub.Core.SkinCatalog.FirstReferenceIndex);
+    public void Initialize(int skinIndex)
     {
       if (initialized) return;
-      initialized = true; meshUsers++;
-      white = Mat(new Color(.95f, .97f, 1f)); owned.Add(white);
-      outline = Mat(new Color(.48f, .51f, .54f)); owned.Add(outline);
-      face = new Material(Shader.Find("Sprites/Default")); face.mainTexture = SkinVisual.Texture(SnakeClub.Core.SkinCatalog.FirstReferenceIndex); owned.Add(face);
+      if (skinIndex != SnakeClub.Core.SkinCatalog.FirstReferenceIndex && skinIndex != SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 1)
+        throw new System.ArgumentOutOfRangeException(nameof(skinIndex));
+      initialized = true; meshUsers++; SkinIndex = skinIndex;
+      bool raddy = skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 1;
+      baseColor = raddy ? new Color(.91f, .08f, .10f) : new Color(.95f, .97f, 1f);
+      outlineColor = raddy ? new Color(.40f, .025f, .035f) : new Color(.48f, .51f, .54f);
+      white = Mat(baseColor); owned.Add(white);
+      outline = Mat(outlineColor); owned.Add(outline);
+      face = new Material(Shader.Find("Sprites/Default")); face.mainTexture = SkinVisual.Texture(skinIndex); owned.Add(face);
       var sphereObj = GameObject.CreatePrimitive(PrimitiveType.Sphere); var sphere = sphereObj.GetComponent<MeshFilter>().sharedMesh;
       if (Application.isPlaying) Destroy(sphereObj); else DestroyImmediate(sphereObj);
       var body = SharedMesh("body", BodySurface);
@@ -121,6 +129,8 @@ namespace SnakeClub
       Transform headParts = new GameObject("head parts").transform;
       headParts.SetParent(headPivot, false); headParts.localPosition = new Vector3(0, -1.25f, 0);
       Part(headParts, "head", sphere, white, new Vector3(0, 1.85f, 0), new Vector3(1.75f, 1.66f, 1.20f));
+      if (!raddy)
+      {
       var leftEar = SharedMesh("left-ear", () => Prism(new Vector2(-.80f, 2.05f), new Vector2(-.88f, 3.55f), new Vector2(-.18f, 2.50f), .13f));
       var rightEar = SharedMesh("right-ear", () => Prism(new Vector2(.80f, 2.05f), new Vector2(.18f, 2.50f), new Vector2(.88f, 3.55f), .13f));
       Part(headParts, "left ear outline", leftEar, outline, Vector3.zero, Vector3.one);
@@ -137,7 +147,24 @@ namespace SnakeClub
       var rightCheekInset = SharedMesh("right-cheek-inset", () => Prism(new Vector2(.61f, 1.68f), new Vector2(.67f, 1.93f), new Vector2(1.08f, 1.85f), .115f));
       Part(headParts, "left cheek inset", leftCheekInset, white, Vector3.zero, Vector3.one);
       Part(headParts, "right cheek inset", rightCheekInset, white, Vector3.zero, Vector3.one);
-      Part(headParts, "curved face", SharedMesh("face", FaceSurface), face, Vector3.zero, Vector3.one);
+      }
+      else
+      {
+        // Five pointed silhouette features remain visible behind the rounded head.
+        Vector2[] tips = { new Vector2(-1.52f, 2.72f), new Vector2(-.84f, 3.15f), new Vector2(0f, 3.52f), new Vector2(.84f, 3.15f), new Vector2(1.52f, 2.72f) };
+        Vector2[] bases = { new Vector2(-.57f, 2.30f), new Vector2(-.43f, 2.45f), new Vector2(0f, 2.55f), new Vector2(.43f, 2.45f), new Vector2(.57f, 2.30f) };
+        for (int i = 0; i < tips.Length; i++)
+        {
+          int partIndex = i;
+          Vector2 b = bases[i], t = tips[i];
+          var spike = SharedMesh("raddy-spike-" + i, () => Prism(b + new Vector2(-.22f, -.06f), t, b + new Vector2(.22f, -.06f), .16f));
+          Part(headParts, "spike " + partIndex, spike, outline, Vector3.zero, Vector3.one);
+          Vector2 innerTip = Vector2.Lerp(b, t, .88f);
+          var inset = SharedMesh("raddy-spike-inset-" + i, () => Prism(b + new Vector2(-.14f, -.01f), innerTip, b + new Vector2(.14f, -.01f), .175f));
+          Part(headParts, "spike inset " + partIndex, inset, white, Vector3.zero, Vector3.one);
+        }
+      }
+      Part(headParts, "curved face", SharedMesh(raddy ? "raddy-face" : "face", () => FaceSurface(raddy)), face, Vector3.zero, Vector3.one);
       parts = GetComponentsInChildren<Renderer>();
     }
     public void Show(Vector3 position, float scale, float heading, float visualTime, bool reducedEffects,
@@ -147,8 +174,8 @@ namespace SnakeClub
       gameObject.SetActive(true); transform.position = new Vector3(position.x, .22f + bob, position.z);
       transform.localScale = new Vector3(scale * reactionScaleX, scale * reactionScaleY, scale);
       Color tint = Color.Lerp(Color.white, new Color(1f, .55f, .50f), Mathf.Clamp01(damageTint));
-      white.color = new Color(.95f * tint.r, .97f * tint.g, tint.b);
-      outline.color = new Color(.48f * tint.r, .51f * tint.g, .54f * tint.b);
+      white.color = baseColor * tint;
+      outline.color = outlineColor * tint;
       face.color = tint;
       transform.rotation = Quaternion.Euler(0f, Mathf.Sin(heading) * 12f, 0f);
       if (!poseInitialized || reducedEffects || visualTime < lastPoseTime)
