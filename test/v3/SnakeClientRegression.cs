@@ -134,6 +134,7 @@ namespace SnakeClub.Tests.Editor
                 TestFirstBiteGuidanceVisual();
                 TestCharacterSegmentOrientation();
                 TestJadeBodySurface();
+                TestInstanceBatchBoundaries();
                 var client = owner.AddComponent<GameApiClient>();
                 var observe = typeof(GameApiClient).GetMethod("ObserveApiResponse", BindingFlags.Instance | BindingFlags.NonPublic);
                 var sessionField = typeof(GameApiClient).GetField("session", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -3255,6 +3256,25 @@ namespace SnakeClub.Tests.Editor
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
+        private static void TestInstanceBatchBoundaries()
+        {
+            var copy = typeof(ArenaRenderer).GetMethod("CopyInstanceBatch", BindingFlags.Static | BindingFlags.NonPublic);
+            var matrices = new System.Collections.Generic.List<Matrix4x4>();
+            for (int i = 0; i < 2047; i++) matrices.Add(Matrix4x4.Translate(new Vector3(i, 0, 0)));
+            var buffer = new Matrix4x4[1023];
+            int offset = 0;
+            foreach (int expected in new[] { 1023, 1023, 1 })
+            {
+                int count = (int)copy.Invoke(null, new object[] { matrices, buffer, offset });
+                Require(count == expected, "instance batch had an incorrect size");
+                for (int i = 0; i < count; i++)
+                    Require(Mathf.Abs(buffer[i].m03 - (offset + i)) < .001f, "instance batch lost or reordered an object");
+                offset += count;
+            }
+            Require(offset == matrices.Count, "instance batches did not cover all objects");
+            Debug.Log("PASS Unity instance batches preserve every object across the 1023 limit");
+        }
+
         private static void TestJadeBodySurface()
         {
             var root = new GameObject("Jade continuous body regression");
@@ -3288,9 +3308,23 @@ namespace SnakeClub.Tests.Editor
                 Vector3 a = vertices[triangles[0]], b = vertices[triangles[1]], c = vertices[triangles[2]];
                 Require(Vector3.Dot(Vector3.Cross(b - a, c - a), vertices[0] - new Vector3(0, .30f, 0)) > 0f,
                     "jade surface faces inward");
+                var curved = new PveFixedWorld(8, false, null, true);
+                var curvedFighters = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(curved);
+                for (int i = 1; i < curvedFighters.Length; i++) curvedFighters[i].alive = false;
+                var curvedState = curved.RenderState(); var curvedParts = curvedState.snakes[0].segments;
+                curvedParts.Clear();
+                for (int i = 0; i < 52; i++)
+                    curvedParts.Add(new Point(12f * Mathf.Sin(i * .08f), 12f * (1f - Mathf.Cos(i * .08f))));
+                renderer.Draw(curvedState, "you");
+                for (int i = 0; i < curvedParts.Count; i++)
+                {
+                    Vector3 center = (vertices[i * 12] + vertices[i * 12 + 6]) * .5f;
+                    Require(Mathf.Abs(center.x - curvedParts[i].x) < .001f && Mathf.Abs(center.z - curvedParts[i].y) < .001f,
+                        "curved jade ring departed from its body centre");
+                }
                 mesh = (Mesh)typeof(ArenaRenderer).GetField("jadeBodyMesh", flags).GetValue(renderer);
                 Require(mesh != null && mesh.vertexCount == vertices.Count, "jade mesh was not drawn");
-                state.snakes[0].alive = false; renderer.Draw(state, "you");
+                curvedState.snakes[0].alive = false; renderer.Draw(curvedState, "you");
                 Require(vertices.Count == 0 && triangles.Count == 0 && scales.Count == 0, "dead snake retained stale jade geometry");
                 typeof(ArenaRenderer).GetMethod("OnDestroy", flags).Invoke(renderer, null);
                 Debug.Log("PASS Unity jade body surface follows centres and clears after death");

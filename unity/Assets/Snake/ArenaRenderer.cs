@@ -82,6 +82,8 @@ namespace SnakeClub
         private readonly List<Vector3> jadeNormals = new List<Vector3>();
         private readonly List<int> jadeTriangles = new List<int>();
         private const int JadeBodySides = 12;
+        private const int MaxInstancesPerBatch = 1023;
+        private readonly Matrix4x4[] instanceBatch = new Matrix4x4[MaxInstancesPerBatch];
         private Mesh cylinder;
         private Mesh cone;
         private Mesh crystalInlayMesh;
@@ -1615,10 +1617,26 @@ namespace SnakeClub
         {
             if (matrices.Count == 0) return;
             if (mesh == null) mesh = sphere;
-            if (SystemInfo.supportsInstancing && matrices.Count <= 1023)
-                Graphics.DrawMeshInstanced(mesh, 0, material, matrices, null, ShadowCastingMode.Off, false);
+            if (SystemInfo.supportsInstancing)
+            {
+                if (matrices.Count <= MaxInstancesPerBatch)
+                    Graphics.DrawMeshInstanced(mesh, 0, material, matrices, null, ShadowCastingMode.Off, false);
+                else
+                    for (int offset = 0; offset < matrices.Count; offset += MaxInstancesPerBatch)
+                    {
+                        int count = CopyInstanceBatch(matrices, instanceBatch, offset);
+                        Graphics.DrawMeshInstanced(mesh, 0, material, instanceBatch, count, null, ShadowCastingMode.Off, false);
+                    }
+            }
             else
                 foreach (var matrix in matrices) Graphics.DrawMesh(mesh, matrix, material, 0, null, 0, null, false, false);
+        }
+
+        internal static int CopyInstanceBatch(List<Matrix4x4> matrices, Matrix4x4[] buffer, int offset)
+        {
+            int count = Mathf.Min(buffer.Length, matrices.Count - offset);
+            matrices.CopyTo(offset, buffer, 0, count);
+            return count;
         }
     }
 }
