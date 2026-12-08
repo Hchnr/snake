@@ -2633,6 +2633,9 @@ namespace SnakeClub.Tests.Editor
             const string offlineKey = "snake.v034.offlineCosmeticSkin";
             bool hadKey = PlayerPrefs.HasKey(key); int original = PlayerPrefs.GetInt(key, 0);
             bool hadOfflineKey = PlayerPrefs.HasKey(offlineKey); int originalOffline = PlayerPrefs.GetInt(offlineKey, -1);
+            string[] priorKeys = { "snake.v034.localGrowthXp", "snake.v034.localGrowthTutorial", "snake.v034.protectedBiteTutorial", "snake.v033.strengthPracticeTutorial" };
+            bool[] priorExists = new bool[priorKeys.Length]; int[] priorValues = new int[priorKeys.Length];
+            for (int i = 0; i < priorKeys.Length; i++) { priorExists[i] = PlayerPrefs.HasKey(priorKeys[i]); priorValues[i] = PlayerPrefs.GetInt(priorKeys[i], 0); }
             var root = new GameObject("Offline cosmetic trial regression");
             try
             {
@@ -2648,6 +2651,16 @@ namespace SnakeClub.Tests.Editor
                 var practice = (PlayerProgress)Field("practiceProfile").GetValue(app);
                 Field("localGrowthRead").SetValue(app, new Func<string, int, int>((key, fallback) => 0));
                 PlayerPrefs.DeleteKey(offlineKey);
+                foreach (string priorKey in priorKeys) PlayerPrefs.DeleteKey(priorKey);
+                Call("LoadPreferences");
+                Require(Effective() == SkinCatalog.JadeSerpentIndex && PlayerPrefs.GetInt(offlineKey, -1) == SkinCatalog.JadeSerpentIndex &&
+                    practice.selectedSkin == 0 && !practice.ownedSkins.Contains(SkinCatalog.JadeSerpentIndex),
+                    "fresh offline default was not a persistent visual-only snake");
+                Call("EquipPreviewSkin", 0); Call("LoadPreferences");
+                Require(Effective() == 0 && PlayerPrefs.GetInt(offlineKey, -1) == 0, "explicit original choice was not preserved");
+                PlayerPrefs.DeleteKey(offlineKey); PlayerPrefs.SetInt(priorKeys[0], 10); Call("LoadPreferences");
+                Require(Effective() == 0 && !PlayerPrefs.HasKey(offlineKey), "existing player without a skin choice was migrated");
+                PlayerPrefs.DeleteKey(priorKeys[0]);
                 Call("EquipPreviewSkin", 24);
                 Require(Effective() == 24 && practice.selectedSkin == 0 && !practice.ownedSkins.Contains(24),
                     "offline cosmetic trial changed ownership or did not select the visual");
@@ -2671,7 +2684,7 @@ namespace SnakeClub.Tests.Editor
                 PlayerPrefs.SetInt(offlineKey, int.MaxValue); Call("LoadPreferences");
                 Require(Effective() == 0, "invalid saved cosmetic was restored");
                 Call("EquipPreviewSkin", 24); Call("EquipPreviewSkin", 0); Call("LoadPreferences");
-                Require(Effective() == 0 && !PlayerPrefs.HasKey(offlineKey), "restoring default cosmetic did not persist");
+                Require(Effective() == 0 && PlayerPrefs.GetInt(offlineKey, -1) == 0, "restoring original cosmetic did not persist");
                 Debug.Log("PASS Unity offline cosmetic trial is visual-only and isolated");
             }
             finally
@@ -2679,6 +2692,7 @@ namespace SnakeClub.Tests.Editor
                 UnityEngine.Object.DestroyImmediate(root);
                 if (hadKey) PlayerPrefs.SetInt(key, original); else PlayerPrefs.DeleteKey(key);
                 if (hadOfflineKey) PlayerPrefs.SetInt(offlineKey, originalOffline); else PlayerPrefs.DeleteKey(offlineKey);
+                for (int i = 0; i < priorKeys.Length; i++) { if (priorExists[i]) PlayerPrefs.SetInt(priorKeys[i], priorValues[i]); else PlayerPrefs.DeleteKey(priorKeys[i]); }
                 PlayerPrefs.Save();
             }
         }
