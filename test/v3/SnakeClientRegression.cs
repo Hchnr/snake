@@ -3639,6 +3639,27 @@ namespace SnakeClub.Tests.Editor
                     Require(models["you"].SkinIndex == ReferenceWenda3D.PinkiIndex && models["you"].gameObject.activeSelf &&
                         (gray == null || !gray.gameObject.activeSelf), "Gray-to-Pinki switch retained the wrong model");
                 }
+                if (SkinVisual.Sprite(ReferenceWenda3D.SimonIndex) != null)
+                {
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = ReferenceWenda3D.SimonIndex; renderer.Draw(state, "you");
+                    var simon = models["you"];
+                    var yellowVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("simonBodyVertices", flags).GetValue(renderer);
+                    Require(simon != null && simon.SkinIndex == ReferenceWenda3D.SimonIndex && simon.gameObject.activeSelf &&
+                        !sprites["you"].enabled && yellowVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
+                        "Simon 3D did not show its own continuous body");
+                    Require(simon.transform.Find("head pivot/head parts/antenna tip -1") != null &&
+                        simon.transform.Find("head pivot/head parts/pointed ear 1") != null &&
+                        renderer.TrailColor(state.snakes[0], "you") == ArenaRenderer.Palette[13],
+                        "Simon lost its antennae, pointed ears or yellow color");
+                    renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
+                    Require(simon.gameObject.activeSelf && yellowVertices.Count == (parts.Count * 2 - 1) * 12,
+                        "Simon elimination lost its yellow body");
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = ReferenceWenda3D.PinkiIndex; renderer.Draw(state, "you");
+                    Require(models["you"].SkinIndex == ReferenceWenda3D.PinkiIndex && (simon == null || !simon.gameObject.activeSelf),
+                        "Simon-to-Pinki switch retained the wrong model");
+                }
                 if (SkinVisual.Sprite(ReferenceWenda3D.PinkiIndex) != null && SkinVisual.Sprite(ReferenceWenda3D.GrayIndex) != null &&
                     SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex + 1) != null && SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex + 2) != null)
                 {
