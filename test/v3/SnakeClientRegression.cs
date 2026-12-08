@@ -3396,6 +3396,13 @@ namespace SnakeClub.Tests.Editor
                 "body fallback should not flicker near the reversal threshold");
             path[2] = Vector3.right + Vector3.forward;
             Require((bool)canSweep.Invoke(null, new object[] { path, true }), "body did not recover when the bend opened");
+            var sampleBody = typeof(ArenaRenderer).GetMethod("SampleReferenceBody", BindingFlags.Static | BindingFlags.NonPublic);
+            var samples = new System.Collections.Generic.List<Vector3>();
+            var curve = new System.Collections.Generic.List<Vector3> { Vector3.zero, Vector3.right, Vector3.right + Vector3.forward };
+            sampleBody.Invoke(null, new object[] { curve, samples });
+            Require(samples.Count == 5 && samples[0] == curve[0] && samples[2] == curve[1] && samples[4] == curve[2] &&
+                samples[1].z < 0f && Vector3.Distance(samples[1], (curve[0] + curve[1]) * .5f) <= .121f,
+                "reference curve did not preserve centres and bound midpoint correction");
             var body = (Mesh)typeof(ReferenceWenda3D).GetMethod("BodySurface", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
             try
             {
@@ -3464,12 +3471,12 @@ namespace SnakeClub.Tests.Editor
                 UnityEngine.Object.DestroyImmediate(sibling);
                 Require(firstMesh != null && model.transform.Find("body").GetComponent<MeshFilter>().sharedMesh == firstMesh,
                     "destroying one character destroyed another character's shared mesh");
-                Require(referenceVertices.Count == state.snakes[0].segments.Count * 12, "3D reference body was not continuous");
+                Require(referenceVertices.Count == (state.snakes[0].segments.Count * 2 - 1) * 12, "3D reference body was not continuous");
                 Vector3 neck = (referenceVertices[0] + referenceVertices[6]) * .5f;
                 Require(Mathf.Abs(neck.x - state.snakes[0].segments[0].x) < .001f &&
                     Mathf.Abs(neck.z - state.snakes[0].segments[0].y) < .001f, "3D body did not begin at the head");
-                Vector3 fourth = (referenceVertices[48] + referenceVertices[54]) * .5f;
-                Require(neck.y > fourth.y + .20f && referenceVertices[3].y > referenceVertices[51].y + .25f,
+                Vector3 fourth = (referenceVertices[96] + referenceVertices[102]) * .5f;
+                Require(neck.y > fourth.y + .20f && referenceVertices[3].y > referenceVertices[99].y + .25f,
                     "3D neck did not smoothly rise and thicken towards the character");
                 renderer.Draw(state, "you");
                 Require(ReferenceEquals(model, models["you"]), "3D reference was recreated between frames");
@@ -3493,7 +3500,7 @@ namespace SnakeClub.Tests.Editor
                 Require(bodies[8].Count == 0 && !model.gameObject.activeSelf, "segmented elimination did not clear");
                 state.snakes[0].alive = true; renderer.ReducedEffects = true;
                 parts[1] = previousSegment; smoothed.Clear(); renderer.Draw(state, "you");
-                Require(referenceVertices.Count == parts.Count * 12, "continuous body did not recover after overlap");
+                Require(referenceVertices.Count == (parts.Count * 2 - 1) * 12, "continuous body did not recover after overlap");
                 renderer.SelectedSkin = 0; renderer.Draw(state, "you");
                 Require(!model.gameObject.activeSelf && sprites["you"].enabled && referenceVertices.Count == 0, "switching skin retained the 3D model or body");
                 renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
@@ -3508,7 +3515,7 @@ namespace SnakeClub.Tests.Editor
                 Require(Vector3.Distance(camera.transform.position, exitCamera) < .001f,
                     "camera abandoned the 3D exit for a surviving opponent");
                 Vector3 exitScale = model.transform.localScale;
-                Require(model.gameObject.activeSelf && !sprites["you"].enabled && referenceVertices.Count == parts.Count * 12,
+                Require(model.gameObject.activeSelf && !sprites["you"].enabled && referenceVertices.Count == (parts.Count * 2 - 1) * 12,
                     "3D elimination did not preserve the body without the 2D sprite");
                 float exitBodyWidth = Vector3.Distance(referenceVertices[0], referenceVertices[6]);
                 var exitClock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
@@ -3546,13 +3553,13 @@ namespace SnakeClub.Tests.Editor
                     var raddy = models["you"];
                     var redVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("raddyBodyVertices", flags).GetValue(renderer);
                     Require(raddy != null && raddy.SkinIndex == SkinCatalog.FirstReferenceIndex + 1 && raddy.gameObject.activeSelf &&
-                        !sprites["you"].enabled && redVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        !sprites["you"].enabled && redVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Raddy 3D did not use its own model and continuous body");
                     Require(raddy.transform.Find("head pivot/head parts/spike 0") != null &&
                         raddy.transform.Find("body").GetComponent<MeshRenderer>().sharedMaterial.color.r > .8f,
                         "Raddy lost its red silhouette or spikes");
                     renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
-                    Require(raddy.gameObject.activeSelf && redVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                    Require(raddy.gameObject.activeSelf && redVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Raddy elimination lost its red continuous body");
                     state.snakes[0].alive = true; renderer.ReducedEffects = true;
                     renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex; renderer.Draw(state, "you");
@@ -3566,14 +3573,14 @@ namespace SnakeClub.Tests.Editor
                     var oren = models["you"];
                     var orangeVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("orenBodyVertices", flags).GetValue(renderer);
                     Require(oren != null && oren.SkinIndex == SkinCatalog.FirstReferenceIndex + 2 && oren.gameObject.activeSelf &&
-                        !sprites["you"].enabled && orangeVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        !sprites["you"].enabled && orangeVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Oren 3D did not show its own model and continuous body");
                     Require(oren.transform.Find("head pivot/head parts/headphone band") != null &&
                         oren.transform.Find("head pivot/head parts/earcup -1") != null &&
                         oren.transform.Find("head pivot/head parts/antenna tip 1") != null,
                         "Oren lost its headphones or antennae");
                     renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
-                    Require(oren.gameObject.activeSelf && orangeVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                    Require(oren.gameObject.activeSelf && orangeVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Oren elimination lost its orange continuous body");
                     state.snakes[0].alive = true; renderer.ReducedEffects = true;
                     renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex + 1; renderer.Draw(state, "you");
@@ -3587,13 +3594,13 @@ namespace SnakeClub.Tests.Editor
                     var pinki = models["you"];
                     var pinkVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("pinkiBodyVertices", flags).GetValue(renderer);
                     Require(pinki != null && pinki.SkinIndex == ReferenceWenda3D.PinkiIndex && pinki.gameObject.activeSelf &&
-                        !sprites["you"].enabled && pinkVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        !sprites["you"].enabled && pinkVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Pinki 3D did not show its own model and continuous body");
                     Require(pinki.transform.Find("head pivot/head parts/rabbit ear -1") != null &&
                         pinki.transform.Find("head pivot/head parts/bow knot") != null,
                         "Pinki lost its ears or bow");
                     renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
-                    Require(pinki.gameObject.activeSelf && pinkVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                    Require(pinki.gameObject.activeSelf && pinkVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Pinki elimination lost its pink body");
                     state.snakes[0].alive = true; renderer.ReducedEffects = true;
                     renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex + 2; renderer.Draw(state, "you");
@@ -3607,14 +3614,14 @@ namespace SnakeClub.Tests.Editor
                     var gray = models["you"];
                     var grayVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("grayBodyVertices", flags).GetValue(renderer);
                     Require(gray != null && gray.SkinIndex == ReferenceWenda3D.GrayIndex && gray.gameObject.activeSelf &&
-                        !sprites["you"].enabled && grayVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        !sprites["you"].enabled && grayVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Gray 3D did not show its own model and continuous body");
                     Require(gray.transform.Find("head pivot/head parts/cat ear -1") != null &&
                         gray.transform.Find("head pivot/head parts/cat ear 1") != null &&
                         renderer.TrailColor(state.snakes[0], "you") == ArenaRenderer.Palette[12],
                         "Gray lost its cat ears or gray color");
                     renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
-                    Require(gray.gameObject.activeSelf && grayVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                    Require(gray.gameObject.activeSelf && grayVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Gray elimination lost its continuous body");
                     state.snakes[0].alive = true; renderer.ReducedEffects = true;
                     renderer.SelectedSkin = ReferenceWenda3D.PinkiIndex; renderer.Draw(state, "you");
