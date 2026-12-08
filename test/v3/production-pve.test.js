@@ -150,7 +150,8 @@ test('production disables development rooms and unverified PvE while preserving 
       'fixed-pve/start', 'fixed-pve/verify', 'strength-pve/start', 'strength-pve/verify',
       'local-strength-pve/start', 'local-strength-pve/verify',
       'local-strength-pve/v16/start', 'local-strength-pve/v16/verify',
-      'local-strength-pve/v17/start', 'local-strength-pve/v17/verify'
+      'local-strength-pve/v17/start', 'local-strength-pve/v17/verify',
+      'local-strength-pve/growth/start', 'local-strength-pve/growth/verify'
     ]) {
       const response = await fetch(`${endpoint}/api/v3/internal/${path}`, {
         method: 'POST', headers: { Authorization: `Bearer ${session}`, 'Content-Type': 'application/json' }, body: '{}'
