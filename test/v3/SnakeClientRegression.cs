@@ -2742,7 +2742,8 @@ namespace SnakeClub.Tests.Editor
                     "connected cosmetic trial changed account or failed to select visual");
                 Call("BeginDefaultStrengthPractice");
                 var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
-                Require(renderer.SelectedSkin == 24 && world.StrengthBasePower == 120 && world.StrengthHardness == 80,
+                Require(renderer.SelectedSkin == 24 && world.LocalGrowthLevel > 0 &&
+                    world.StrengthBasePower == StrengthLocalGrowth.BasePower(world.LocalGrowthLevel) && world.StrengthHardness == StrengthLocalGrowth.Hardness(world.LocalGrowthLevel),
                     "connected cosmetic trial did not render in strength practice or changed strength");
                 Call("BeginPve", new object[] { null });
                 Require(renderer.SelectedSkin == 0, "connected cosmetic trial leaked into legacy practice");
@@ -2761,13 +2762,18 @@ namespace SnakeClub.Tests.Editor
         {
             const string key = "snake.v033.strengthPracticeTutorial";
             bool hadKey = PlayerPrefs.HasKey(key); int original = PlayerPrefs.GetInt(key, 0);
+            string[] growthKeys = { "snake.v034.localGrowthXp", "snake.v034.protectedBiteTutorial" };
+            bool[] growthPresent = Array.ConvertAll(growthKeys, PlayerPrefs.HasKey);
+            int[] growthSaved = Array.ConvertAll(growthKeys, k => PlayerPrefs.GetInt(k, 0));
             var root = new GameObject("Default strength main regression");
             try
             {
                 PlayerPrefs.DeleteKey(key);
+                foreach (string growthKey in growthKeys) PlayerPrefs.DeleteKey(growthKey);
                 var app = root.AddComponent<SnakeGameApp>();
                 var api = root.AddComponent<GameApiClient>();
                 api.Configure(new GameConfiguration { apiUrl = "https://example.invalid", serverUrl = "", allowDevLogin = false });
+                Require(api.Config.DefaultOfflineGrowth && api.Config.ProtectedBitePreview, "connected-capable default lost protected local growth");
                 var renderer = root.AddComponent<ArenaRenderer>(); var connection = root.AddComponent<RoomConnection>();
                 var flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var type = typeof(SnakeGameApp);
@@ -2781,7 +2787,7 @@ namespace SnakeClub.Tests.Editor
                 string pending = PlayerPrefs.GetString("snake.v3.pending", "");
                 Call("LoadPreferences"); Call("StartMain");
                 var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
-                Require(world != null && world.StrengthPreview && world.LocalStrengthAdvantage && world.LocalOpeningFood && world.LocalOpeningEncounter && world.LocalRecoverySupply && world.LocalSafeRecovery && world.LocalAlignedStart && world.LocalCappedStart && world.LocalStableBlocked && world.LocalRecoveryPriority && world.LocalSqueezeEscape && world.LocalMultiBite && world.LocalHeadTieAfterBite && world.LocalOpeningBoost && world.LocalFreeBoost && world.LocalOpeningDefense && world.LocalOpeningFruit && world.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules && Field("activeRun").GetValue(app) == null &&
+                Require(world != null && world.StrengthPreview && world.LocalStrengthAdvantage && world.LocalOpeningFood && world.LocalOpeningEncounter && world.LocalRecoverySupply && world.LocalSafeRecovery && world.LocalAlignedStart && world.LocalCappedStart && world.LocalStableBlocked && world.LocalRecoveryPriority && world.LocalSqueezeEscape && world.LocalMultiBite && world.LocalHeadTieAfterBite && world.LocalOpeningBoost && world.LocalFreeBoost && world.LocalOpeningDefense && world.LocalOpeningFruit && world.RulesVersion == PveFixedRecording.LocalStrengthProtectedBiteRules && world.LocalMultiOpening && world.LocalProtectedBite && world.LocalGrowthLevel == 1 && Field("activeRun").GetValue(app) == null &&
                     (bool)Field("defaultStrengthPractice").GetValue(app), "default entry did not start local strength rules");
                 Require((bool)Field("firstRun").GetValue(app) && world.RenderState().remaining == 60 && world.OpeningBoostRemaining == 300, "account tutorial changed local first run or opening boost");
                 var tape = (System.Collections.Generic.List<byte>)Field("runInputs").GetValue(app);
@@ -2819,13 +2825,15 @@ namespace SnakeClub.Tests.Editor
                     "boost, steering recording or one-time capped turn was wrong");
                 world.Fighters[0].alive = false; world.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
                 Require(account.coins == 123 && account.experience == 200 && account.completedMatches == 0 &&
-                    PlayerPrefs.GetString("snake.v3.pending", "") == pending && PlayerPrefs.GetInt(key, 0) == 1,
+                    PlayerPrefs.GetString("snake.v3.pending", "") == pending && PlayerPrefs.GetInt(growthKeys[0], 0) == 5 && PlayerPrefs.GetInt(growthKeys[1], 0) == 1,
                     "default practice changed account or failed to retain local tutorial");
                 Require(((string)Field("resultNote").GetValue(app)).Contains("不计账号奖励"), "practice reward status was unclear");
                 Field("busy").SetValue(app, true); Call("RetryMatch");
                 Require(ReferenceEquals(world, Field("fixedPve").GetValue(app)), "busy retry started a new match");
+                // Losing the account service must not silently switch the local rules.
+                typeof(GameApiClient).GetField("reachable", flags).SetValue(api, false);
                 Field("busy").SetValue(app, false); Call("RetryMatch"); world = (PveFixedWorld)Field("fixedPve").GetValue(app);
-                Require(world.StrengthPreview && world.LocalStrengthAdvantage && world.LocalOpeningFood && world.LocalOpeningEncounter && world.LocalRecoverySupply && world.LocalSafeRecovery && world.LocalAlignedStart && world.LocalCappedStart && world.LocalStableBlocked && world.LocalRecoveryPriority && world.LocalSqueezeEscape && world.LocalMultiBite && world.LocalHeadTieAfterBite && world.LocalOpeningBoost && world.LocalFreeBoost && world.LocalOpeningDefense && world.LocalOpeningFruit && world.FreeBoostRemaining == 160 && world.RulesVersion == PveFixedRecording.LocalStrengthOpeningFruitRules && Field("activeRun").GetValue(app) == null && !(bool)Field("firstRun").GetValue(app) &&
+                Require(world.StrengthPreview && world.LocalStrengthAdvantage && world.LocalOpeningFood && world.LocalOpeningEncounter && world.LocalRecoverySupply && world.LocalSafeRecovery && world.LocalAlignedStart && world.LocalCappedStart && world.LocalStableBlocked && world.LocalRecoveryPriority && world.LocalSqueezeEscape && world.LocalMultiBite && world.LocalHeadTieAfterBite && world.LocalOpeningBoost && world.LocalFreeBoost && world.LocalOpeningDefense && world.LocalOpeningFruit && world.FreeBoostRemaining == 160 && world.RulesVersion == PveFixedRecording.LocalStrengthProtectedBiteRules && world.LocalMultiOpening && world.LocalProtectedBite && world.LocalGrowthLevel == 1 && Field("activeRun").GetValue(app) == null && !(bool)Field("firstRun").GetValue(app) &&
                     world.RenderState().remaining == 90, "retry did not remain in local strength practice");
                 Call("AdvanceFixedPve", 1f);
                 Require(world.Tick == 0 && (bool)waiting.GetValue(app) && world.OpeningBoostRemaining == 300 && world.FreeBoostRemaining == 160,
@@ -2833,8 +2841,11 @@ namespace SnakeClub.Tests.Editor
                 Field("hasSteered").SetValue(app, true); Field("direction").SetValue(app, new Point(0, 1));
                 Call("AdvanceFixedPve", .05f);
                 Require(world.Tick == 1 && world.OpeningSteeringSeen, "ordinary retry did not start on steering");
+                Require(account.coins == 123 && account.experience == 200 && account.completedMatches == 0 &&
+                    PlayerPrefs.GetString("snake.v3.pending", "") == pending, "local growth changed an account or queued a reward");
+                typeof(GameApiClient).GetField("reachable", flags).SetValue(api, true);
                 Call("BackToMenu"); Require(!(bool)Field("defaultStrengthPractice").GetValue(app), "main mode leaked after returning home");
-                Field("strengthPracticeTutorialComplete").SetValue(app, false); Call("StartMain");
+                Field("localGrowthTutorialComplete").SetValue(app, false); Call("StartMain");
                 world = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Field("controlActions").SetValue(app, 1); Field("pointerBoost").SetValue(app, true);
                 Call("AdvanceFixedPve", .05f);
@@ -2848,6 +2859,8 @@ namespace SnakeClub.Tests.Editor
             {
                 UnityEngine.Object.DestroyImmediate(root);
                 if (hadKey) PlayerPrefs.SetInt(key, original); else PlayerPrefs.DeleteKey(key);
+                for (int i = 0; i < growthKeys.Length; i++)
+                    if (growthPresent[i]) PlayerPrefs.SetInt(growthKeys[i], growthSaved[i]); else PlayerPrefs.DeleteKey(growthKeys[i]);
                 PlayerPrefs.Save();
             }
         }
@@ -3948,7 +3961,8 @@ namespace SnakeClub.Tests.Editor
                 config.experimentalBiteGuard = false; config.experimentalOpportunitySpawn = true;
                 Require(!config.LocalGrowthPreview && !config.OpportunitySpawnPreview, "growth combined with opening candidate");
                 config.experimentalOpportunitySpawn = false; config.apiUrl = "https://example.invalid";
-                Require(!config.LocalGrowthPreview, "growth allowed a server"); config.apiUrl = "";
+                Require(defaultMain ? config.LocalGrowthPreview && config.ProtectedBitePreview : !config.LocalGrowthPreview,
+                    "default practice and explicit experiments did not isolate configured account service"); config.apiUrl = "";
                 var app = root.AddComponent<SnakeGameApp>(); var api = root.AddComponent<GameApiClient>(); api.Configure(config);
                 var flags = BindingFlags.Instance | BindingFlags.NonPublic; var type = typeof(SnakeGameApp);
                 FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);

@@ -171,7 +171,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalGuardComparison=True)
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
-        config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
+        config.update(experimentalFixedPve=False, experimentalStrengthPve=False, apiUrl='https://example.invalid')
         api_path = project / 'Assets/Snake/GameApiClient.cs'
         api = api_path.read_text()
         before = '        public bool Connected => Profile != null && !string.IsNullOrEmpty(session) && reachable;'
@@ -313,7 +313,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         code = inject_once(code, '        private void Start() => ConnectProfile();',
                            '        private void Start() { homeAvatar = gameObject.AddComponent<HomeAvatar>(); }')
         before = '            arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;'
-        code = inject_once(code, before, before + '\n            Debug.Log("SNAKE_TOUCH_CONNECTED_MATCH skin=" + arenaRenderer.SelectedSkin + " owned=" + CurrentProfile.ownedSkins.Contains(arenaRenderer.SelectedSkin));')
+        code = inject_once(code, before, before + '\n            if (!fixedPve.LocalProtectedBite || !fixedPve.LocalMultiOpening || fixedPve.LocalGrowthLevel <= 0 || activeRun != null) throw new InvalidOperationException("Configured account service changed local practice rules");\n            Debug.Log("SNAKE_TOUCH_CONNECTED_MATCH skin=" + arenaRenderer.SelectedSkin + " owned=" + CurrentProfile.ownedSkins.Contains(arenaRenderer.SelectedSkin));')
     if os.environ.get('SNAKE_TOUCH_STYLE_AUDIT') == '1':
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private int diagnosticLabelCalls, diagnosticLabelStyleCreates;\n' + before)

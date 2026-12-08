@@ -118,10 +118,10 @@ namespace SnakeClub
         public bool StrengthPvePreview => experimentalStrengthPve && FixedPvePreview && !experimentalFixedPveServer && !experimentalComparison;
         public bool BiteGuardPreview => experimentalBiteGuard && StrengthPvePreview && !experimentalLocalGrowth && !experimentalMultiOpening;
         public bool OpportunitySpawnPreview => experimentalOpportunitySpawn && StrengthPvePreview && !experimentalBiteGuard && !experimentalGuardComparison && !experimentalLocalGrowth && !experimentalMultiOpening;
-        // The unconfigured, offline main game uses the current growth and
-        // protected-opening rules. Explicit experiments and any configured
-        // account service retain their own independently versioned rules.
-        public bool DefaultOfflineGrowth => !allowDevLogin && string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl) &&
+        // The main match is always device-local practice, even when an account
+        // service is configured or connected. Explicit experiments keep their
+        // own isolated rules; this flag never authorizes account settlement.
+        public bool DefaultOfflineGrowth =>
             !experimentalFixedPve && !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn &&
             !experimentalMultiOpening && !experimentalLocalGrowth && !experimentalProtectedBite && !experimentalComparison && !experimentalGuardComparison &&
             !experimentalFixedPveServer && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer &&
