@@ -3444,6 +3444,12 @@ namespace SnakeClub.Tests.Editor
                     "3D head lean changed while visual time was paused");
                 otherModel.Show(Vector3.zero, 2f, .8f, 1.05f, false, 1.1f, .88f, .25f);
                 var bodyMaterial = otherModel.transform.Find("body").GetComponent<MeshRenderer>().sharedMaterial;
+                var torsoTransform = otherModel.transform.Find("body");
+                otherModel.Show(Vector3.zero, 1f, 0f, 1.05f, true, bodyDirection: Vector3.right);
+                Require(torsoTransform.localPosition.x > .25f &&
+                    Vector3.Distance(torsoTransform.localPosition + torsoTransform.localRotation * new Vector3(0f, 1.18f, 0f), new Vector3(0f, 1.18f, 0f)) < .001f,
+                    "3D torso did not lean toward the actual body while keeping its shoulder anchored");
+                otherModel.Show(Vector3.zero, 2f, .8f, 1.05f, false, 1.1f, .88f, .25f);
                 Require(Mathf.Abs(otherModel.transform.localScale.x - 2.2f) < .001f &&
                     Mathf.Abs(otherModel.transform.localScale.y - 1.76f) < .001f && bodyMaterial.color.g < .97f,
                     "3D character did not show actual reaction scale and damage tint");
