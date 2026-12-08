@@ -3,10 +3,10 @@ using System.Collections.Generic;
 
 namespace SnakeClub
 {
-  // Diagnostic-only bespoke 3D silhouette. Not included in normal builds.
-  public sealed class SnakeWendaPrototype : MonoBehaviour
+  // Opt-in internal reference study. The reference texture is supplied only
+  // by explicitly staged preview builds; normal players keep their skin.
+  public sealed class ReferenceWenda3D : MonoBehaviour
   {
-    static readonly Dictionary<string, SnakeWendaPrototype> instances = new Dictionary<string, SnakeWendaPrototype>();
     readonly List<Object> owned = new List<Object>();
     Renderer[] parts;
     Transform headPivot;
@@ -55,7 +55,7 @@ namespace SnakeClub
       }
       var mesh = new Mesh(); mesh.SetVertices(vertices); mesh.SetUVs(0, uv); mesh.SetTriangles(triangles, 0); mesh.RecalculateNormals(); return mesh;
     }
-    void Build()
+    public void Initialize()
     {
       white = Mat(new Color(.95f, .97f, 1f)); owned.Add(white);
       outline = Mat(new Color(.48f, .51f, .54f)); owned.Add(outline);
@@ -87,33 +87,28 @@ namespace SnakeClub
       Part(headParts, "curved face", Own(FaceSurface()), face, Vector3.zero, Vector3.one);
       parts = GetComponentsInChildren<Renderer>();
     }
-    public static void Show(string id, Vector3 position, float scale, float heading, float visualTime, bool reducedEffects)
+    public void Show(Vector3 position, float scale, float heading, float visualTime, bool reducedEffects)
     {
-      if (!instances.TryGetValue(id, out var model) || model == null) { var obj = new GameObject("Wenda 3D diagnostic " + id); model = obj.AddComponent<SnakeWendaPrototype>(); model.Build(); instances[id] = model; Debug.Log("SNAKE_TOUCH_REFERENCE_3D_READY " + id); }
       float bob = reducedEffects ? 0f : .04f * Mathf.Sin(visualTime * 4f);
-      model.gameObject.SetActive(true); model.transform.position = new Vector3(position.x, .22f + bob, position.z); model.transform.localScale = Vector3.one * scale;
-      model.transform.rotation = Quaternion.Euler(0f, Mathf.Sin(heading) * 12f, 0f);
-      model.headPivot.localRotation = Quaternion.Euler(0f, 0f, HeadTilt(visualTime, reducedEffects));
+      gameObject.SetActive(true); transform.position = new Vector3(position.x, .22f + bob, position.z); transform.localScale = Vector3.one * scale;
+      transform.rotation = Quaternion.Euler(0f, Mathf.Sin(heading) * 12f, 0f);
+      headPivot.localRotation = Quaternion.Euler(0f, 0f, HeadTilt(visualTime, reducedEffects));
     }
     public static float HeadTilt(float time, bool reducedEffects) => reducedEffects ? 0f : 2.5f * Mathf.Sin(time * 2.4f);
-    public static bool TryPose(string id, out float tilt, out float height)
+    public bool TryPose(out float tilt, out float height)
     {
       tilt = height = 0f;
-      if (string.IsNullOrEmpty(id) || !instances.TryGetValue(id, out var model) || model == null || !model.gameObject.activeInHierarchy) return false;
-      tilt = Mathf.DeltaAngle(0f, model.headPivot.localEulerAngles.z);
-      height = model.transform.position.y;
+      if (!gameObject.activeInHierarchy || headPivot == null) return false;
+      tilt = Mathf.DeltaAngle(0f, headPivot.localEulerAngles.z);
+      height = transform.position.y;
       return true;
     }
-    public static void HideAll()
-    {
-      foreach (var model in instances.Values) if (model != null) model.gameObject.SetActive(false);
-    }
-    public static bool TryScreenBounds(string id, Camera camera, out Rect result)
+    public bool TryScreenBounds(Camera camera, out Rect result)
     {
       result = default;
-      if (camera == null || string.IsNullOrEmpty(id) || !instances.TryGetValue(id, out var model) || model == null || !model.gameObject.activeInHierarchy || model.parts == null) return false;
+      if (camera == null || !gameObject.activeInHierarchy || parts == null) return false;
       float left = float.PositiveInfinity, right = float.NegativeInfinity, bottom = float.PositiveInfinity, top = float.NegativeInfinity;
-      foreach (var part in model.parts)
+      foreach (var part in parts)
       {
         if (part == null || !part.enabled) continue;
         Bounds bounds = part.bounds;
@@ -130,6 +125,14 @@ namespace SnakeClub
       result = Rect.MinMaxRect(left, bottom, right, top);
       return true;
     }
-    void OnDestroy() { foreach (var item in owned) if (item != null) Destroy(item); }
+    void OnDestroy()
+    {
+      foreach (var item in owned)
+      {
+        if (item == null) continue;
+        if (Application.isPlaying) Destroy(item); else DestroyImmediate(item);
+      }
+      owned.Clear();
+    }
   }
 }

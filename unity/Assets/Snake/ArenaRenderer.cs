@@ -42,6 +42,8 @@ namespace SnakeClub
         private readonly Dictionary<string, List<Vector3>> smoothed = new Dictionary<string, List<Vector3>>();
         private readonly Dictionary<string, SpriteRenderer> characters = new Dictionary<string, SpriteRenderer>();
         private readonly Dictionary<string, SpriteRenderer> referenceHeads = new Dictionary<string, SpriteRenderer>();
+        private readonly Dictionary<string, ReferenceWenda3D> referenceModels = new Dictionary<string, ReferenceWenda3D>();
+        private readonly HashSet<string> visibleReferenceModels = new HashSet<string>();
         private readonly Dictionary<string, CharacterMotion> characterMotions = new Dictionary<string, CharacterMotion>();
         private readonly Dictionary<string, StrengthReactionCursor> strengthReactions = new Dictionary<string, StrengthReactionCursor>();
         private ArenaState reactionSource;
@@ -180,6 +182,7 @@ namespace SnakeClub
         private Vector3 reboundPosition;
         public int SelectedSkin { get; set; }
         public bool ReducedEffects { get; set; }
+        public bool Reference3DPreview { get; set; }
         public bool LegacyDangerWarning { get; set; } = true;
         private bool strengthBodyVisual, hiddenStrengthCamera;
         public bool OpeningBoostVisual { get; set; }
@@ -208,6 +211,7 @@ namespace SnakeClub
                 view.enabled = value;
                 if (!value)
                 {
+                    foreach (var model in referenceModels.Values) if (model != null) model.gameObject.SetActive(false);
                     // Backgrounding the same strength match must not discard an
                     // in-progress paused zoom or snap its following camera.
                     // New worlds and changes of render target reset separately.
@@ -326,7 +330,7 @@ namespace SnakeClub
             var previous = transform.Find("Arena Runtime");
             if (previous != null) { previous.gameObject.SetActive(false); Destroy(previous.gameObject); }
             var runtime = new GameObject("Arena Runtime");
-            runtime.transform.SetParent(transform, false); runtimeRoot = runtime.transform; characters.Clear(); characterTrails.Clear(); characterTrailVertices.Clear(); opponentMarkers.Clear(); protectionMarkers.Clear();
+            runtime.transform.SetParent(transform, false); runtimeRoot = runtime.transform; characters.Clear(); referenceHeads.Clear(); referenceModels.Clear(); visibleReferenceModels.Clear(); characterTrails.Clear(); characterTrailVertices.Clear(); opponentMarkers.Clear(); protectionMarkers.Clear();
             RenderSettings.ambientLight = new Color(.44f, .48f, .61f);
             RenderSettings.fog = true;
             RenderSettings.fogColor = new Color(.025f, .045f, .09f);
@@ -553,6 +557,7 @@ namespace SnakeClub
             eyes.Clear(); pupils.Clear(); scales.Clear(); weakPoints.Clear(); threatMarks.Clear(); trail.Clear(); sparks.Clear(); trailPulses.Clear();
             jadeScales.Clear();
             jadeVertices.Clear(); jadeNormals.Clear(); jadeTriangles.Clear();
+            visibleReferenceModels.Clear();
             if (fallbackOpeningBoostLine != null) fallbackOpeningBoostLine.enabled = false;
             biteGuardMarker.enabled = false;
             foreach (var character in characters.Values) if (character != null) character.enabled = false;
@@ -662,6 +667,11 @@ namespace SnakeClub
                         }
                     }
                     else exitPoses.Remove(snake.id);
+                    if (Reference3DPreview && referenceModels.TryGetValue(snake.id, out var deadModel) && deadModel != null && ResolveVisualSkin(snake, playerId, playerVisual) == SkinCatalog.FirstReferenceIndex)
+                    {
+                        if (characters.TryGetValue(snake.id, out var hidden)) hidden.enabled = false;
+                        if (referenceHeads.TryGetValue(snake.id, out var hiddenHead) && hiddenHead != null) hiddenHead.enabled = false;
+                    }
                     continue;
                 }
                 if (snake.segments.Count == 0) continue;
@@ -909,6 +919,20 @@ namespace SnakeClub
                         float heading = -Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
                         character.transform.rotation = view.transform.rotation * Quaternion.Euler(0f, 0f, heading);
                         character.transform.localScale = new Vector3(snakeScale * reaction.ScaleX, snakeScale * reaction.ScaleY, snakeScale);
+                    }
+                    if (Reference3DPreview && visualSkin == SkinCatalog.FirstReferenceIndex)
+                    {
+                        if (!referenceModels.TryGetValue(snake.id, out var model) || model == null)
+                        {
+                            var modelObject = new GameObject("Wenda 3D preview " + snake.id);
+                            modelObject.transform.SetParent(runtimeRoot, false);
+                            model = modelObject.AddComponent<ReferenceWenda3D>(); model.Initialize();
+                            referenceModels[snake.id] = model;
+                        }
+                        model.Show(center, characterScale, snake.angle, visualClock.Time, ReducedEffects);
+                        visibleReferenceModels.Add(snake.id);
+                        character.enabled = false;
+                        if (referenceHead != null) referenceHead.enabled = false;
                     }
                     if (reaction.DamageTint > 0) character.color = Color.Lerp(Color.white, new Color(1f, .55f, .50f), reaction.DamageTint);
                     if (layered && referenceHead != null)
@@ -1183,6 +1207,8 @@ namespace SnakeClub
             }
             for (int i = shownRecoveryFruit; i < recoverySupplyRings.Length; i++) recoverySupplyRings[i].enabled = false;
             for (int i = shownOpeningFruit; i < openingFruitRings.Length; i++) openingFruitRings[i].enabled = false;
+            foreach (var pair in referenceModels)
+                if (pair.Value != null && !visibleReferenceModels.Contains(pair.Key)) pair.Value.gameObject.SetActive(false);
             if (ambientVisible) Graphics.DrawMesh(ambientMesh, Matrix4x4.identity, ambientMaterial, 0, null, 0, null, false, false);
             DrawJadeBody();
             for (int i = 0; i < bodies.Length; i++) { DrawBatch(links[i], bodyMaterials[i], cylinder); DrawBatch(bodies[i], bodyMaterials[i], sphere); DrawBatch(horns[i], bodyMaterials[i], cone); }
@@ -1493,6 +1519,7 @@ namespace SnakeClub
         public bool TryCharacterScreenBounds(string id, out Rect screenBounds)
         {
             screenBounds = default;
+            if (Reference3DPreview && !string.IsNullOrEmpty(id) && referenceModels.TryGetValue(id, out var model) && model != null && model.TryScreenBounds(view, out screenBounds)) return true;
             if (view == null || string.IsNullOrEmpty(id) || !characters.TryGetValue(id, out var sprite) ||
                 sprite == null || !sprite.enabled || sprite.sprite == null) return false;
             Bounds bounds = sprite.bounds; Vector3 min = bounds.min, max = bounds.max;

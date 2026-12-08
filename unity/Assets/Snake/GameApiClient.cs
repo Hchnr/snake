@@ -21,6 +21,8 @@ namespace SnakeClub
         public string rewardedAdUnitId = "";
         public bool allowDevLogin;
         public bool allowReferenceSkinPreview;
+        public bool experimentalReference3D;
+        public bool Reference3DPreview => allowReferenceSkinPreview && experimentalReference3D;
         public bool experimentalFixedPve;
         public bool experimentalStrengthPve;
         public bool experimentalBiteGuard;

@@ -88,7 +88,7 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
     def tearDown(self):
         self.temp.cleanup()
 
-    def build(self, include_reference=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False, candidate_music=False, local_growth=False, multi_opening=False, protected_bite=False):
+    def build(self, include_reference=False, reference_3d=False, fixed_pve=False, no_graphics=False, graphics=False, strength=False, guard=False, guard_comparison=False, candidate_music=False, local_growth=False, multi_opening=False, protected_bite=False):
         capture = self.root / 'capture.json'
         output = self.root / ('internal' if include_reference else 'normal')
         command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
@@ -103,6 +103,8 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
             command.append('--candidate-battle-music')
         if include_reference:
             command.append('--include-reference-skins')
+        if reference_3d:
+            command.append('--reference-3d-preview')
         if fixed_pve:
             command.append('--fixed-pve-preview')
         if strength:
@@ -134,6 +136,7 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         self.assertFalse(result['config']['experimentalLocalGrowth'])
         self.assertFalse(result['config']['experimentalGuardComparison'])
         self.assertFalse(result['config']['allowReferenceSkinPreview'])
+        self.assertFalse(result['config']['experimentalReference3D'])
         self.assertFalse(result['referencePresent'])
         self.assertEqual(result['referenceOptIn'], '0')
         self.assertTrue(result['noGraphics'])
@@ -262,8 +265,20 @@ pathlib.Path(os.environ['SNAKE_DOUYIN_PREVIEW_STAMP']).write_text(str(artifact))
         result = self.build(include_reference=True)
         self.assertTrue(result['referencePresent'])
         self.assertTrue(result['config']['allowReferenceSkinPreview'])
+        self.assertFalse(result['config']['experimentalReference3D'])
         self.assertEqual(result['referenceOptIn'], '1')
         self.assertIn('WebGL: SNAKE_DOUYIN_TTSDK', result['settings'])
+
+    def test_reference_3d_requires_and_records_internal_opt_in(self):
+        command = [sys.executable, str(self.root / 'scripts/build-douyin-preview.py'),
+                   '--appid', 'test-appid', '--output', str(self.root / 'bad'), '--reference-3d-preview']
+        rejected = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn('--reference-3d-preview requires --include-reference-skins', rejected.stderr)
+        result = self.build(include_reference=True, reference_3d=True)
+        self.assertTrue(result['config']['experimentalReference3D'])
+        manifest = json.loads((self.root / 'internal/snake-preview-build.json').read_text())
+        self.assertTrue(manifest['reference_3d_preview'])
 
     def test_no_graphics_is_forwarded_to_unity(self):
         result = self.build(no_graphics=True)
