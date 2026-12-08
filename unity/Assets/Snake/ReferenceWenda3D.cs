@@ -20,7 +20,7 @@ namespace SnakeClub
     bool poseInitialized;
     float lastHeading, lastPoseTime, turnLean;
     Renderer[] parts;
-    Transform headPivot;
+    Transform headPivot, torso;
     Material white, outline, face, headset;
     static Material Mat(Color c) { var m = new Material(Shader.Find("Standard")); m.color = c; m.SetFloat("_Glossiness", .22f); return m; }
     static Transform Part(Transform parent, string name, Mesh mesh, Material mat, Vector3 p, Vector3 scale)
@@ -155,7 +155,7 @@ namespace SnakeClub
       var sphereObj = GameObject.CreatePrimitive(PrimitiveType.Sphere); var sphere = sphereObj.GetComponent<MeshFilter>().sharedMesh;
       if (Application.isPlaying) Destroy(sphereObj); else DestroyImmediate(sphereObj);
       var body = SharedMesh("body", BodySurface);
-      Part(transform, "body", body, white, Vector3.zero, Vector3.one);
+      torso = Part(transform, "body", body, white, Vector3.zero, Vector3.one);
       headPivot = new GameObject("head pivot").transform;
       headPivot.SetParent(transform, false); headPivot.localPosition = new Vector3(0, 1.25f, 0);
       Transform headParts = new GameObject("head parts").transform;
@@ -241,7 +241,7 @@ namespace SnakeClub
       parts = GetComponentsInChildren<Renderer>();
     }
     public void Show(Vector3 position, float scale, float heading, float visualTime, bool reducedEffects,
-      float reactionScaleX = 1f, float reactionScaleY = 1f, float damageTint = 0f)
+      float reactionScaleX = 1f, float reactionScaleY = 1f, float damageTint = 0f, Vector3 bodyDirection = default)
     {
       float bob = reducedEffects ? 0f : .04f * Mathf.Sin(visualTime * 4f);
       gameObject.SetActive(true); transform.position = new Vector3(position.x, .22f + bob, position.z);
@@ -252,6 +252,16 @@ namespace SnakeClub
       if (headset != null) headset.color = new Color(.96f, .68f, .52f) * tint;
       face.color = tint;
       transform.rotation = Quaternion.Euler(0f, Mathf.Sin(heading) * 12f, 0f);
+      // Anchor the shoulder under the head while the torso's base follows the
+      // first body segment. A bounded lean avoids an upright, disconnected post.
+      bodyDirection.y = 0f;
+      Vector3 localTail = Quaternion.Inverse(transform.rotation) * bodyDirection;
+      Quaternion torsoLean = localTail.sqrMagnitude > .0001f
+        ? Quaternion.FromToRotation(Vector3.up, (Vector3.up - localTail.normalized * .35f).normalized)
+        : Quaternion.identity;
+      Vector3 shoulder = new Vector3(0f, 1.18f, 0f);
+      torso.localRotation = torsoLean;
+      torso.localPosition = shoulder - torsoLean * shoulder;
       if (!poseInitialized || reducedEffects || visualTime < lastPoseTime)
       {
         poseInitialized = true; lastHeading = heading; lastPoseTime = visualTime; turnLean = 0f;

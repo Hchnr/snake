@@ -1040,7 +1040,8 @@ namespace SnakeClub
                             model = modelObject.AddComponent<ReferenceWenda3D>(); model.Initialize(visualSkin);
                             referenceModels[snake.id] = model;
                         }
-                        model.Show(center, characterScale, snake.angle, visualClock.Time, ReducedEffects, reaction.ScaleX, reaction.ScaleY, reaction.DamageTint);
+                        model.Show(center, characterScale, snake.angle, visualClock.Time, ReducedEffects, reaction.ScaleX, reaction.ScaleY, reaction.DamageTint,
+                            positions.Count > 1 ? positions[1] - positions[0] : Vector3.zero);
                         visibleReferenceModels.Add(snake.id);
                         character.enabled = false;
                         if (referenceHead != null) referenceHead.enabled = false;
