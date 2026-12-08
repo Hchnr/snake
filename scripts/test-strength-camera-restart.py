@@ -43,7 +43,7 @@ public static class StrengthCameraRestartRegression
             void AtPlayer(PveFixedWorld world)
             {
                 var player = world.Fighters[0].motion;
-                var expected = new Vector3(player.X / 1000f, 29, player.Y / 1000f - 10.5f);
+                var expected = new Vector3(player.X / 1000f, 29, player.Y / 1000f - 29f / Mathf.Tan(55f * Mathf.Deg2Rad));
                 Require(Vector3.Distance(view.transform.position, expected) < .001f, "camera did not start at the new player");
             }
             var first = World(1, -80000, -20000, 48);
