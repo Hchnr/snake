@@ -34,6 +34,7 @@ parser.add_argument('--appid', required=True, help='Douyin mini-game AppID')
 parser.add_argument('--output', required=True, help='new TTSDK build output directory')
 parser.add_argument('--candidate-battle-music', action='store_true', help='stage the CC0 Flowerbed Fields music candidate in this offline build')
 parser.add_argument('--include-reference-skins', action='store_true', help='include local reference art for internal testing only')
+parser.add_argument('--reference-3d-preview', action='store_true', help='enable experimental 3D character in internal reference preview')
 parser.add_argument('--fixed-pve-preview', action='store_true', help='enable experimental integer PvE in this offline preview')
 parser.add_argument('--strength-pve-preview', action='store_true', help='enable experimental strength body-eating in this offline preview')
 parser.add_argument('--bite-guard-preview', action='store_true', help='enable offline v17 bite guard experiment; requires --strength-pve-preview')
@@ -47,6 +48,8 @@ graphics.add_argument('--no-graphics', dest='no_graphics', action='store_true', 
 graphics.add_argument('--graphics', dest='no_graphics', action='store_false', help='allow graphics if the installed TTSDK needs them')
 parser.set_defaults(no_graphics=True)
 args = parser.parse_args()
+if args.reference_3d_preview and not args.include_reference_skins:
+    parser.error('--reference-3d-preview requires --include-reference-skins')
 if args.protected_bite_preview and not (args.strength_pve_preview and args.local_growth_preview and args.multi_opening_preview):
     parser.error('--protected-bite-preview requires strength, local-growth and multi-opening preview flags')
 if args.multi_opening_preview and (not args.strength_pve_preview or args.bite_guard_preview or args.opportunity_spawn_preview or args.guard_comparison_preview):
@@ -94,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
     config_path = project / 'Assets/Resources/GameConfig.json'
     # Preview configuration is an allowlist. Copying unknown fields could put
     # local-only credentials or new production options into the player bundle.
-    config = dict(serverUrl='', apiUrl='', rewardedAdUnitId='', allowDevLogin=False, allowReferenceSkinPreview=args.include_reference_skins,
+    config = dict(serverUrl='', apiUrl='', rewardedAdUnitId='', allowDevLogin=False, allowReferenceSkinPreview=args.include_reference_skins, experimentalReference3D=args.reference_3d_preview,
                   experimentalFixedPve=args.fixed_pve_preview or args.strength_pve_preview, experimentalStrengthPve=args.strength_pve_preview,
                   experimentalBiteGuard=args.bite_guard_preview,
                   experimentalOpportunitySpawn=args.opportunity_spawn_preview, experimentalLocalGrowth=args.local_growth_preview, experimentalMultiOpening=args.multi_opening_preview, experimentalProtectedBite=args.protected_bite_preview,
@@ -187,6 +190,7 @@ with tempfile.TemporaryDirectory(prefix='snake-douyin-preview-') as directory:
             'protected_bite_preview': args.protected_bite_preview,
             'fixed_pve_preview': args.fixed_pve_preview,
             'reference_skins': args.include_reference_skins,
+            'reference_3d_preview': args.reference_3d_preview,
             'battle_music_candidate': CANDIDATE_ID if args.candidate_battle_music else None,
             'no_graphics': args.no_graphics,
         }

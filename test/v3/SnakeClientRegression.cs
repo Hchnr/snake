@@ -133,6 +133,7 @@ namespace SnakeClub.Tests.Editor
                 TestStrengthLevelVisual();
                 TestFirstBiteGuidanceVisual();
                 TestCharacterSegmentOrientation();
+                TestReference3DPreviewLifecycle();
                 TestJadeBodySurface();
                 TestInstanceBatchBoundaries();
                 var client = owner.AddComponent<GameApiClient>();
@@ -3253,6 +3254,52 @@ namespace SnakeClub.Tests.Editor
                 aiMatch.Step(0, false); renderer.Draw(aiMatch.RenderState(), "you");
                 Require(aiMatch.LastPlayerFruitTick == -1 && !fruitRing.enabled, "AI fruit pickup produced player feedback");
                 Debug.Log("PASS Unity level and fruit effects follow real events and suspension");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestReference3DPreviewLifecycle()
+        {
+            var config = new GameConfiguration { experimentalReference3D = true };
+            Require(!config.Reference3DPreview, "3D reference preview enabled without reference preview");
+            config.allowReferenceSkinPreview = true;
+            Require(config.Reference3DPreview, "3D reference preview did not honor explicit opt-in");
+            if (SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex) == null) return;
+            var root = new GameObject("3D reference preview lifecycle regression");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true; renderer.ReducedEffects = true;
+                renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex;
+                var world = new PveFixedWorld(7, false, null, true);
+                var fighters = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(world);
+                for (int i = 1; i < fighters.Length; i++) fighters[i].alive = false;
+                var state = world.RenderState();
+                var models = (System.Collections.Generic.Dictionary<string, ReferenceWenda3D>)typeof(ArenaRenderer).GetField("referenceModels", flags).GetValue(renderer);
+                var sprites = (System.Collections.Generic.Dictionary<string, SpriteRenderer>)typeof(ArenaRenderer).GetField("characters", flags).GetValue(renderer);
+                renderer.Draw(state, "you");
+                Require(models.Count == 0 && sprites["you"].enabled, "3D reference appeared without opt-in");
+                renderer.Reference3DPreview = true; renderer.Draw(state, "you");
+                Require(models.TryGetValue("you", out var model) && model != null && model.gameObject.activeSelf && !sprites["you"].enabled &&
+                    renderer.TryCharacterScreenBounds("you", out var bounds) && bounds.width > 0 && bounds.height > 0,
+                    "3D reference was not displayed with usable bounds");
+                renderer.Draw(state, "you");
+                Require(ReferenceEquals(model, models["you"]), "3D reference was recreated between frames");
+                renderer.SelectedSkin = 0; renderer.Draw(state, "you");
+                Require(!model.gameObject.activeSelf && sprites["you"].enabled, "switching skin retained the 3D model");
+                renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
+                Require(sprites["you"].enabled, "inactive 3D model suppressed another skin's elimination visual");
+                state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex; renderer.Draw(state, "you");
+                Require(model.gameObject.activeSelf, "3D reference did not return after switching back");
+                state.snakes[0].alive = false; renderer.ReducedEffects = false; renderer.Draw(state, "you"); renderer.Draw(state, "you");
+                Require(!model.gameObject.activeSelf && !sprites["you"].enabled, "eliminated 3D reference remained visible");
+                var owned = (System.Collections.Generic.List<UnityEngine.Object>)typeof(ReferenceWenda3D).GetField("owned", flags).GetValue(model);
+                var resource = owned[0]; typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(model, null);
+                Require(resource == null && owned.Count == 0, "3D reference resources were not released");
+                Debug.Log("PASS Unity 3D reference preview respects opt-in, switching, elimination and cleanup");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

@@ -10,8 +10,8 @@ also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
 Set SNAKE_TOUCH_REFERENCE=1 to stage local reference art for this disposable
 diagnostic build and exercise the first reference character, if available.
-Set SNAKE_TOUCH_REFERENCE_3D=1 alongside it to try the Wenda 3D prototype;
-the prototype is copied into this diagnostic build only.
+Set SNAKE_TOUCH_REFERENCE_3D=1 alongside it to enable the Wenda 3D preview
+in this disposable build.
 Add SNAKE_TOUCH_SKIN_ID=25 and SNAKE_TOUCH_SKIN_PERSIST_CHECK=1 to check
 that the jade offline cosmetic remains selected after a page reload.
 Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
@@ -125,7 +125,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1' and os.environ.get('SNAKE_TOUCH_REFERENCE') != '1':
         sys.exit('3D reference prototype requires the reference diagnostic.')
     if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1':
-        shutil.copy2(root / 'scripts/ReferenceWendaPrototype.cs', project / 'Assets/Snake/ReferenceWendaPrototype.cs')
+        config['experimentalReference3D'] = True
     if os.environ.get('SNAKE_TOUCH_GROWTH_BEST_EXISTING') == '1' and os.environ.get('SNAKE_TOUCH_GROWTH_BEST') != '1':
         sys.exit('Existing growth best fixture requires SNAKE_TOUCH_GROWTH_BEST=1.')
     if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
@@ -663,26 +663,18 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     renderer = renderer_path.read_text()
     if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1':
         before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
-        renderer = inject_once(renderer, before, '        private bool diagnostic3DBoundsLogged;\n' + before)
-        before = '            screenBounds = default;\n            if (view == null || string.IsNullOrEmpty(id) || !characters.TryGetValue(id, out var sprite) ||'
-        after = '            screenBounds = default;\n            if (SnakeWendaPrototype.TryScreenBounds(id, view, out screenBounds)) return true;\n            if (view == null || string.IsNullOrEmpty(id) || !characters.TryGetValue(id, out var sprite) ||'
-        renderer = inject_once(renderer, before, after)
-        before = '            foreach (var character in characters.Values) if (character != null) character.enabled = false;'
-        renderer = inject_once(renderer, before, '            SnakeWendaPrototype.HideAll();\n' + before)
-        before = '                    if (reaction.DamageTint > 0) character.color = Color.Lerp(Color.white, new Color(1f, .55f, .50f), reaction.DamageTint);'
-        after = '''                    if (visualSkin == SkinCatalog.FirstReferenceIndex)
-                    {
-                        character.enabled = false;
-                        if (referenceHead != null) referenceHead.enabled = false;
-                        SnakeWendaPrototype.Show(snake.id, center, characterScale, snake.angle, visualClock.Time, ReducedEffects);
-                        if (snake.id == playerId && Time.frameCount % 6 == 0 && SnakeWendaPrototype.TryPose(snake.id, out float tilt, out float height))
+        renderer = inject_once(renderer, before, '        private bool diagnostic3DBoundsLogged, diagnostic3DReady;\n' + before)
+        before = '                        model.Show(center, characterScale, snake.angle, visualClock.Time, ReducedEffects);'
+        after = before + '''
+                        if (!diagnostic3DReady && snake.id == playerId)
+                        { diagnostic3DReady = true; Debug.Log("SNAKE_TOUCH_REFERENCE_3D_READY " + snake.id); }
+                        if (snake.id == playerId && Time.frameCount % 6 == 0 && model.TryPose(out float tilt, out float height))
                             Debug.Log("SNAKE_TOUCH_3D_POSE " + (MotionPaused ? 1 : 0) + " " + tilt.ToString("F4", System.Globalization.CultureInfo.InvariantCulture) + " " + height.ToString("F4", System.Globalization.CultureInfo.InvariantCulture));
-                        if (snake.id == playerId && SnakeWendaPrototype.HeadTilt(1f, true) != 0f)
+                        if (snake.id == playerId && ReferenceWenda3D.HeadTilt(1f, true) != 0f)
                             throw new System.InvalidOperationException("Reduced effects did not stop 3D head motion");
                         if (!diagnostic3DBoundsLogged && snake.id == playerId && TryCharacterScreenBounds(snake.id, out Rect diagnosticBounds) && diagnosticBounds.width > 0f && diagnosticBounds.height > 0f)
                         { diagnostic3DBoundsLogged = true; Debug.Log("SNAKE_TOUCH_REFERENCE_3D_BOUNDS"); }
-                    }
-''' + before
+'''
         renderer = inject_once(renderer, before, after)
     if os.environ.get('SNAKE_TOUCH_STRENGTH_GLOW_DIR'):
         before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'

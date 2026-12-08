@@ -527,6 +527,7 @@ namespace SnakeClub
                 (!homeVisible || (renderWardrobePreview && arenaRenderer.PreviewTexture != null));
             if (homeScreen != null) homeScreen.SetArenaPreview(renderWardrobePreview ? arenaRenderer.PreviewTexture : null);
             arenaRenderer.ReducedEffects = reducedEffects;
+            arenaRenderer.Reference3DPreview = api.Config.Reference3DPreview;
             arenaRenderer.LegacyDangerWarning = fixedPve == null || !fixedPve.StrengthPreview;
             arenaRenderer.StrengthBodyVisual = fixedPve != null && fixedPve.StrengthPreview;
             arenaRenderer.OpeningBoostVisual = fixedPve != null && fixedPve.OpeningBoostRemaining > 0;
