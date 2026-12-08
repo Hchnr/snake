@@ -809,7 +809,9 @@ namespace SnakeClub
                         Vector3 midpoint = (positions[i - 1] + positions[i]) * .5f;
                         midpoint.y = .30f + (midpoint.y - .72f) * .5f;
                         Quaternion along = Quaternion.LookRotation(delta);
-                        list.Add(Matrix4x4.TRS(midpoint, along, new Vector3(width * 1.30f * neckWidth, width * .46f, delta.magnitude + width * .55f)));
+                        float bridgeWidth = visualSkin == SkinCatalog.JadeSerpentIndex ? 1.30f : 1.43f;
+                        float bridgeHeight = visualSkin == SkinCatalog.JadeSerpentIndex ? .46f : .53f;
+                        list.Add(Matrix4x4.TRS(midpoint, along, new Vector3(width * bridgeWidth * neckWidth, width * bridgeHeight, delta.magnitude + width * .55f)));
                     }
                 }
                 Vector3 forward = new Vector3(Mathf.Cos(snake.angle), 0, Mathf.Sin(snake.angle));
