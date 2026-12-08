@@ -11,6 +11,7 @@ Set SNAKE_STRENGTH_NORMAL_WAIT=1 to check first-input waiting on a normal run.
 Set SNAKE_STRENGTH_REQUIRE_PROTECTED_BITE=1 to require a real protected first bite.
 Set SNAKE_STRENGTH_CHECK_BODY_SMOOTHING=1 to measure actual body and head positions during play.
 Set SNAKE_STRENGTH_CAPTURE_TURNS=1 with SNAKE_STRENGTH_CAPTURE_DIR to inspect simulated turns.
+Add SNAKE_STRENGTH_FREEZE_TURNS=1 to hold the actual turn briefly for capture.
 Set SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION=1 with capture dir to inspect the two birth-shield cues.
 Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 capture an actual same-step multi-fruit effect without freezing the match.
@@ -88,6 +89,8 @@ if not 60 <= match_timeout <= 900:
 opening_left = os.environ.get('SNAKE_STRENGTH_OPENING_LEFT', '0')
 if opening_left not in ('0', '1'):
     sys.exit('SNAKE_STRENGTH_OPENING_LEFT must be 0 or 1.')
+if os.environ.get('SNAKE_STRENGTH_FREEZE_TURNS') == '1' and (opening_left == '1' or default_growth != '1' or fresh_growth != '1'):
+    sys.exit('Frozen turn capture requires the fresh default entry and upward opening.')
 require_recovery = os.environ.get('SNAKE_STRENGTH_REQUIRE_RECOVERY', '1')
 if require_recovery not in ('0', '1'):
     sys.exit('SNAKE_STRENGTH_REQUIRE_RECOVERY must be 0 or 1.')
@@ -100,6 +103,8 @@ weak_edge_capture = os.environ.get('SNAKE_WEAK_EDGE_CAPTURE_DIR', '')
 body_edge_capture = os.environ.get('SNAKE_BODY_THREAT_CAPTURE_DIR', '')
 if os.environ.get('SNAKE_STRENGTH_CAPTURE_TURNS') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
     sys.exit('Turn capture requires SNAKE_STRENGTH_CAPTURE_DIR.')
+if os.environ.get('SNAKE_STRENGTH_FREEZE_TURNS') == '1' and os.environ.get('SNAKE_STRENGTH_CAPTURE_TURNS') != '1':
+    sys.exit('Frozen turns require turn capture.')
 if os.environ.get('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
     sys.exit('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT requires SNAKE_STRENGTH_CAPTURE_DIR.')
 if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
@@ -151,6 +156,25 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
     app_path = project / 'Assets/Snake/SnakeGameApp.cs'
     code = app_path.read_text()
+    if os.environ.get('SNAKE_STRENGTH_FREEZE_TURNS') == '1':
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private int diagnosticTurnHeading = -1, diagnosticTurnSteps, diagnosticTurns;\n        private float diagnosticTurnFreezeUntil;\n' + before)
+        before = '            while (stepTimer >= .05f && !fixedPve.Finished)\n            {\n'
+        code = inject_once(code, before, before + '                if (diagnosticTurnFreezeUntil > Time.realtimeSinceStartup) { stepTimer = 0; return; }\n')
+        before = '                state = fixedPve.RenderState();\n                strengthProtectionNotice.Observe(fixedPve, state, playerId);'
+        after = '''                state = fixedPve.RenderState();
+                if (diagnosticTurns < 2 && heading == (diagnosticTurns == 0 ? 128 : 192))
+                {
+                    if (diagnosticTurnHeading != heading) { diagnosticTurnHeading = heading; diagnosticTurnSteps = 0; }
+                    if (++diagnosticTurnSteps == 12)
+                    {
+                        diagnosticTurns++;
+                        diagnosticTurnFreezeUntil = Time.realtimeSinceStartup + 8f;
+                        Debug.Log("SNAKE_TOUCH_FROZEN_TURN " + fixedPve.Tick + " " + heading);
+                    }
+                }
+                strengthProtectionNotice.Observe(fixedPve, state, playerId);'''
+        code = inject_once(code, before, after)
     if os.environ.get('SNAKE_STRENGTH_CAPTURE_HEAD_THREAT') == '1':
         freeze_head_threat = os.environ.get('SNAKE_STRENGTH_FREEZE_HEAD_THREAT') == '1'
         before = '        [NonSerialized] private bool initializedInDomain;'
@@ -522,6 +546,11 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             if 'PASS turn capture completed' not in result.stdout:
                 sys.exit('Missing turn capture evidence.')
             print('PASS turn capture completed', flush=True)
+            if os.environ.get('SNAKE_STRENGTH_FREEZE_TURNS') == '1':
+                for name in ('turn-left', 'turn-down'):
+                    evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS ' + name + ' frozen at tick ')), '')
+                    if not evidence: sys.exit('Missing frozen turn evidence: ' + name)
+                    print(evidence, flush=True)
         if os.environ.get('SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION') == '1':
             evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual opponent protection transition: ')), '')
             if not evidence: sys.exit('Missing opponent protection transition evidence.')
