@@ -214,6 +214,14 @@ async function main() {
     console.log('PASS experimental 3D reference prototype created (inspect screenshot for appearance)');
     console.log('PASS 3D reference reports projected bounds for character UI');
   }
+  if (process.env.SNAKE_TOUCH_REFERENCE_EXIT) {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_EXIT_MID'), '3D elimination midpoint');
+    const shot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_REFERENCE_EXIT, Buffer.from(shot.data, 'base64'));
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_EXIT_END'), '3D elimination finished');
+    console.log('PASS controlled 3D elimination reaches midpoint and finishes');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_STRENGTH_GLOW_DIR) {
     const directory = process.env.SNAKE_TOUCH_STRENGTH_GLOW_DIR;
     fs.mkdirSync(directory, { recursive: true });
