@@ -3266,11 +3266,16 @@ namespace SnakeClub.Tests.Editor
             Require(config.Reference3DPreview, "3D reference preview did not honor explicit opt-in");
             var canSweep = typeof(ArenaRenderer).GetMethod("CanSweepBody", BindingFlags.Static | BindingFlags.NonPublic);
             var path = new System.Collections.Generic.List<Vector3> { Vector3.zero, Vector3.right, Vector3.right + Vector3.forward };
-            Require((bool)canSweep.Invoke(null, new object[] { path }), "ordinary body curve should remain continuous");
+            Require((bool)canSweep.Invoke(null, new object[] { path, false }), "ordinary body curve should remain continuous");
             path[2] = Vector3.zero;
-            Require(!(bool)canSweep.Invoke(null, new object[] { path }), "body reversal should not sweep a twisted mesh");
+            Require(!(bool)canSweep.Invoke(null, new object[] { path, false }), "body reversal should not sweep a twisted mesh");
             path[2] = Vector3.right;
-            Require(!(bool)canSweep.Invoke(null, new object[] { path }), "coincident body rings should not sweep a mesh");
+            Require(!(bool)canSweep.Invoke(null, new object[] { path, false }), "coincident body rings should not sweep a mesh");
+            path[2] = new Vector3(.6f, 0f, .916515f);
+            Require((bool)canSweep.Invoke(null, new object[] { path, false }) && !(bool)canSweep.Invoke(null, new object[] { path, true }),
+                "body fallback should not flicker near the reversal threshold");
+            path[2] = Vector3.right + Vector3.forward;
+            Require((bool)canSweep.Invoke(null, new object[] { path, true }), "body did not recover when the bend opened");
             var body = (Mesh)typeof(ReferenceWenda3D).GetMethod("BodySurface", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
             try
             {

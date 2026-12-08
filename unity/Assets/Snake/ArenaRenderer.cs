@@ -43,6 +43,7 @@ namespace SnakeClub
         private readonly Dictionary<string, SpriteRenderer> characters = new Dictionary<string, SpriteRenderer>();
         private readonly Dictionary<string, SpriteRenderer> referenceHeads = new Dictionary<string, SpriteRenderer>();
         private readonly Dictionary<string, ReferenceWenda3D> referenceModels = new Dictionary<string, ReferenceWenda3D>();
+        private readonly HashSet<string> referenceBodyFallback = new HashSet<string>();
         private readonly HashSet<string> visibleReferenceModels = new HashSet<string>();
         private readonly Dictionary<string, CharacterMotion> characterMotions = new Dictionary<string, CharacterMotion>();
         private readonly Dictionary<string, StrengthReactionCursor> strengthReactions = new Dictionary<string, StrengthReactionCursor>();
@@ -334,7 +335,7 @@ namespace SnakeClub
             var previous = transform.Find("Arena Runtime");
             if (previous != null) { previous.gameObject.SetActive(false); Destroy(previous.gameObject); }
             var runtime = new GameObject("Arena Runtime");
-            runtime.transform.SetParent(transform, false); runtimeRoot = runtime.transform; characters.Clear(); referenceHeads.Clear(); referenceModels.Clear(); visibleReferenceModels.Clear(); characterTrails.Clear(); characterTrailVertices.Clear(); opponentMarkers.Clear(); protectionMarkers.Clear();
+            runtime.transform.SetParent(transform, false); runtimeRoot = runtime.transform; characters.Clear(); referenceHeads.Clear(); referenceModels.Clear(); referenceBodyFallback.Clear(); visibleReferenceModels.Clear(); characterTrails.Clear(); characterTrailVertices.Clear(); opponentMarkers.Clear(); protectionMarkers.Clear();
             RenderSettings.ambientLight = new Color(.44f, .48f, .61f);
             RenderSettings.fog = true;
             RenderSettings.fogColor = new Color(.025f, .045f, .09f);
@@ -551,6 +552,7 @@ namespace SnakeClub
             {
                 strengthReactions.Clear(); reactionSource = state;
                 if (StrengthBodyVisual) smoothed.Clear();
+                referenceBodyFallback.Clear();
             }
             if (state.tick < presentationTick) { eliminations.Reset(); exitPoses.Clear(); characterMotions.Clear(); }
             presentationTick = state.tick;
@@ -657,6 +659,7 @@ namespace SnakeClub
             {
                 if (!snake.alive)
                 {
+                    referenceBodyFallback.Remove(snake.id);
                     if (eliminations.ObserveDead(snake.id, visualClock.Time, out float progress, out bool started) &&
                         characters.TryGetValue(snake.id, out var departing) && departing != null)
                     {
@@ -724,9 +727,12 @@ namespace SnakeClub
                 // continue to use the existing instanced segment fallback.
                 bool continuousJade = StrengthBodyVisual && characterSprite != null && visualSkin == SkinCatalog.JadeSerpentIndex &&
                     positions.Count >= 2 && jadeVertices.Count + positions.Count * JadeBodySides <= 65535;
-                bool continuousReference = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&
+                bool referenceBodyCandidate = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&
                     visualSkin == SkinCatalog.FirstReferenceIndex && positions.Count >= 2 &&
-                    referenceBodyVertices.Count + positions.Count * JadeBodySides <= 65535 && CanSweepBody(positions);
+                    referenceBodyVertices.Count + positions.Count * JadeBodySides <= 65535;
+                bool continuousReference = referenceBodyCandidate && CanSweepBody(positions, referenceBodyFallback.Contains(snake.id));
+                if (!referenceBodyCandidate || continuousReference) referenceBodyFallback.Remove(snake.id);
+                else referenceBodyFallback.Add(snake.id);
                 if (continuousJade) AddJadeBody(positions, appearance);
                 if (continuousReference) AddBodySurface(positions, appearance, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
                 // Segment rotation must use the current positions of both
@@ -1601,16 +1607,18 @@ namespace SnakeClub
         // A swept tube cannot represent an abrupt reversal or coincident rings
         // reliably: its triangles can turn inside out. Fall back to the existing
         // overlapping body segments for that snake until its path opens again.
-        private static bool CanSweepBody(List<Vector3> positions)
+        private static bool CanSweepBody(List<Vector3> positions, bool recovering)
         {
             Vector3 previous = Vector3.zero;
             for (int i = 1; i < positions.Count; i++)
             {
                 Vector3 direction = positions[i] - positions[i - 1];
                 direction.y = 0f;
-                if (direction.sqrMagnitude < .0001f) return false;
+                if (direction.sqrMagnitude < (recovering ? .0004f : .0001f)) return false;
                 direction.Normalize();
-                if (i > 1 && Vector3.Dot(previous, direction) < -.5f) return false;
+                // Require a more open bend before returning to the tube, so
+                // small position changes near the limit do not cause flicker.
+                if (i > 1 && Vector3.Dot(previous, direction) < (recovering ? -.25f : -.5f)) return false;
                 previous = direction;
             }
             return true;
