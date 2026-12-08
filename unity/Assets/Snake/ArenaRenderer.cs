@@ -686,8 +686,9 @@ namespace SnakeClub
                         float width = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
                         Vector3 direction = positions[i - 1] - positions[i]; direction.y = 0;
                         Quaternion rotation = direction.sqrMagnitude > .0001f ? Quaternion.LookRotation(direction) : Quaternion.identity;
-                        Vector3 point = positions[i]; point.y = .30f;
-                        list.Add(Matrix4x4.TRS(point, rotation, new Vector3(width * 1.65f, width * .55f, Mathf.Max(.98f, width * 1.45f))));
+                        float neckWidth = Mathf.Lerp(1.28f, 1f, Mathf.Clamp01((i - 1f) / 3f));
+                        Vector3 point = positions[i]; point.y = .30f + (point.y - .72f) * .5f;
+                        list.Add(Matrix4x4.TRS(point, rotation, new Vector3(width * 1.48f * neckWidth, width * .55f, Mathf.Max(.98f, width * 1.35f))));
                     }
                     if (StrengthBodyVisual && i < snake.strengthWeakSegments.Count && snake.strengthWeakSegments[i])
                     {
@@ -767,6 +768,20 @@ namespace SnakeClub
                         float part = Mathf.Lerp(appearance.BodyWidth / .8f, appearance.BodyWidth / .8f * appearance.TailRatio,
                             (float)i / Mathf.Max(1, positions.Count - 1));
                         links[color].Add(Matrix4x4.TRS((positions[i - 1] + positions[i]) * .5f, Quaternion.FromToRotation(Vector3.up, delta), new Vector3(diameter * part, delta.magnitude * .5f, diameter * part)));
+                    }
+                    else if (StrengthBodyVisual)
+                    {
+                        // A shallow lit bridge joins the actual segment centres,
+                        // including the neck between the head and the first segment.
+                        delta.y = 0f;
+                        if (delta.sqrMagnitude < .0001f) continue;
+                        float progress = (i - .5f) / Mathf.Max(1, positions.Count - 1);
+                        float width = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                        float neckWidth = Mathf.Lerp(1.28f, 1f, Mathf.Clamp01((i - .5f) / 3f));
+                        Vector3 midpoint = (positions[i - 1] + positions[i]) * .5f;
+                        midpoint.y = .30f + (midpoint.y - .72f) * .5f;
+                        Quaternion along = Quaternion.LookRotation(delta);
+                        list.Add(Matrix4x4.TRS(midpoint, along, new Vector3(width * 1.30f * neckWidth, width * .46f, delta.magnitude + width * .55f)));
                     }
                 }
                 Vector3 forward = new Vector3(Mathf.Cos(snake.angle), 0, Mathf.Sin(snake.angle));
