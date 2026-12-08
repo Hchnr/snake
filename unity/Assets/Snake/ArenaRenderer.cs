@@ -15,7 +15,7 @@ namespace SnakeClub
             new Color(1f, .72f, .23f), new Color(.75f, .43f, 1f), new Color(.20f, .77f, 1f),
             new Color(1f, .45f, .79f), new Color(.70f, .91f, .30f),
             new Color(.93f, .96f, 1f), new Color(.91f, .20f, .24f),
-            new Color(.06f, .62f, .43f)
+            new Color(.06f, .62f, .43f), new Color(.24f, .65f, .32f)
         };
         private static readonly Color[] FruitColors =
         {
@@ -23,7 +23,7 @@ namespace SnakeClub
             new Color(.35f, .92f, .70f), new Color(.62f, .57f, 1f)
         };
         private const int LegacyPaletteCount = 10;
-        private const int JadePaletteIndex = 10;
+        private const int JadePaletteIndex = 10, LanlightPaletteIndex = 11;
         private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, 9, 3, 8, 3, 7, 2, 6, 3, 3, 7, 5, 3, 4, 7, 3, 3, 2, 2, 2, 5, JadePaletteIndex };
         private readonly List<Matrix4x4>[] bodies = new List<Matrix4x4>[Palette.Length];
         private readonly List<Matrix4x4>[] links = new List<Matrix4x4>[Palette.Length];
@@ -272,8 +272,9 @@ namespace SnakeClub
             fruitMaterials = new Material[FruitColors.Length];
             for (int i = 0; i < Palette.Length; i++)
             {
-                bodyMaterials[i] = MakeMaterial(Palette[i], .28f);
+                bodyMaterials[i] = MakeMaterial(Palette[i], i == LanlightPaletteIndex ? .08f : .28f);
                 if (i == JadePaletteIndex) bodyMaterials[i].SetFloat("_Glossiness", .32f);
+                if (i == LanlightPaletteIndex) bodyMaterials[i].SetFloat("_Glossiness", .25f);
             }
             for (int i = 0; i < FruitColors.Length; i++) fruitMaterials[i] = MakeMaterial(FruitColors[i], .15f);
             eyeMaterial = MakeMaterial(new Color(.96f, .99f, 1f), .15f);
@@ -1309,7 +1310,8 @@ namespace SnakeClub
         }
 
         private int PaletteIndex(SnakeState snake, string playerId, int visualSkin, bool hasSprite)
-            => hasSprite || snake.id == playerId ? SkinPalette[Mathf.Clamp(visualSkin, 0, SkinPalette.Length - 1)] : Mathf.Abs(snake.color % LegacyPaletteCount);
+            => hasSprite && visualSkin == 0 ? LanlightPaletteIndex :
+                hasSprite || snake.id == playerId ? SkinPalette[Mathf.Clamp(visualSkin, 0, SkinPalette.Length - 1)] : Mathf.Abs(snake.color % LegacyPaletteCount);
 
         // Map dots must use the exact same skin fallback and palette as trails.
         public Color TrailColor(SnakeState snake, string playerId)

@@ -1985,6 +1985,15 @@ namespace SnakeClub.Tests.Editor
                 var materials = (Material[])typeof(ArenaRenderer).GetField("bodyMaterials", flags).GetValue(renderer);
                 Require(Mathf.Abs(materials[10].GetFloat("_Glossiness") - .32f) < .001f &&
                     Mathf.Abs(materials[0].GetFloat("_Glossiness") - .55f) < .001f, "jade finish leaked to the original character");
+                renderer.SelectedSkin = 0;
+                Require(renderer.TrailColor(me, "you") == new Color(.24f, .65f, .32f) &&
+                    Mathf.Abs(materials[11].GetFloat("_Glossiness") - .25f) < .001f &&
+                    Mathf.Abs(materials[11].GetFloat("_Metallic") - .08f) < .001f,
+                    "lanlight body and trail did not use their softer shared palette");
+                var paletteIndex = typeof(ArenaRenderer).GetMethod("PaletteIndex", flags);
+                Require((int)paletteIndex.Invoke(renderer, new object[] { me, "you", 0, false }) == 0,
+                    "character material leaked to the fallback body");
+                renderer.SelectedSkin = SkinCatalog.JadeSerpentIndex;
                 var view = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
                 Require(Quaternion.Angle(sprites["you"].transform.rotation, view.transform.rotation * Quaternion.Euler(0, 0, -90)) < .01f,
                     "jade head did not face its movement direction");
@@ -3252,7 +3261,7 @@ namespace SnakeClub.Tests.Editor
                 parts[0] = new Point(6, 6); parts[1] = new Point(5, 6); renderer.Draw(state, "you");
                 var bodies = (System.Collections.Generic.List<Matrix4x4>[])typeof(ArenaRenderer).GetField("bodies", flags).GetValue(renderer);
                 bool found = false;
-                foreach (var body in bodies[0])
+                foreach (var body in bodies[11])
                 {
                     Vector3 p = body.GetColumn(3);
                     if (Mathf.Abs(p.x - 5f) > .001f || Mathf.Abs(p.z - 6f) > .001f) continue;
