@@ -27,13 +27,51 @@ namespace SnakeClub
         : new[] { 0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5 };
       m.RecalculateNormals(); return m;
     }
-    static Mesh Frustum()
+    // A rounded profile keeps the torso continuous into the underside of the
+    // head. Extra rings give the shoulder and lower silhouette a soft curve.
+    static Mesh BodySurface()
     {
-      const int n = 32; var v = new Vector3[n * 2 + 2]; var t = new int[n * 12];
-      for (int i = 0; i < n; i++) { float a = i * Mathf.PI * 2 / n; v[i] = new Vector3(Mathf.Cos(a) * .55f, 0, Mathf.Sin(a) * .42f); v[i + n] = new Vector3(Mathf.Cos(a) * .30f, 1.25f, Mathf.Sin(a) * .26f); }
-      v[n * 2] = Vector3.zero; v[n * 2 + 1] = new Vector3(0, 1.25f, 0);
-      for (int i = 0; i < n; i++) { int j = (i + 1) % n, k = i * 12; t[k] = i; t[k + 1] = i + n; t[k + 2] = j; t[k + 3] = j; t[k + 4] = i + n; t[k + 5] = j + n; t[k + 6] = n * 2; t[k + 7] = j; t[k + 8] = i; t[k + 9] = n * 2 + 1; t[k + 10] = i + n; t[k + 11] = j + n; }
-      var m = new Mesh(); m.vertices = v; m.triangles = t; m.RecalculateNormals(); return m;
+      const int sides = 32;
+      float[] heights = { 0f, .07f, .22f, .46f, .72f, .95f, 1.14f, 1.32f, 1.45f };
+      float[] radii = { .34f, .46f, .53f, .54f, .50f, .44f, .39f, .36f, .31f };
+      var vertices = new Vector3[(heights.Length + 2) * (sides + 1)];
+      var triangles = new List<int>();
+      // Duplicate seam vertices and close the surface at both ends.
+      for (int ring = 0; ring < heights.Length; ring++)
+        for (int i = 0; i <= sides; i++)
+        {
+          float angle = i * Mathf.PI * 2f / sides;
+          float radius = radii[ring];
+          vertices[ring * (sides + 1) + i] = new Vector3(Mathf.Cos(angle) * radius, heights[ring], Mathf.Sin(angle) * radius * .78f);
+          if (ring > 0 && i > 0)
+          {
+            int current = ring * (sides + 1) + i, previous = current - sides - 1;
+            triangles.Add(previous - 1); triangles.Add(current - 1); triangles.Add(previous);
+            triangles.Add(previous); triangles.Add(current - 1); triangles.Add(current);
+          }
+        }
+      int bottom = heights.Length * (sides + 1), top = bottom + sides + 1;
+      for (int i = 0; i <= sides; i++)
+      {
+        vertices[bottom + i] = new Vector3(0f, heights[0], 0f);
+        vertices[top + i] = new Vector3(0f, heights[heights.Length - 1], 0f);
+        if (i == 0) continue;
+        triangles.Add(bottom + i); triangles.Add(i - 1); triangles.Add(i);
+        int last = (heights.Length - 1) * (sides + 1);
+        triangles.Add(top + i); triangles.Add(last + i); triangles.Add(last + i - 1);
+      }
+      var mesh = new Mesh(); mesh.vertices = vertices; mesh.SetTriangles(triangles, 0);
+      mesh.RecalculateNormals();
+      // Seam vertices share positions but not indices; explicitly join normals.
+      var normals = mesh.normals;
+      for (int ring = 0; ring < heights.Length; ring++)
+      {
+        int a = ring * (sides + 1), b = a + sides;
+        Vector3 joined = (normals[a] + normals[b]).normalized;
+        normals[a] = joined; normals[b] = joined;
+      }
+      mesh.normals = normals;
+      return mesh;
     }
     static Mesh FaceSurface()
     {
@@ -61,8 +99,8 @@ namespace SnakeClub
       outline = Mat(new Color(.48f, .51f, .54f)); owned.Add(outline);
       face = new Material(Shader.Find("Sprites/Default")); face.mainTexture = SkinVisual.Texture(SnakeClub.Core.SkinCatalog.FirstReferenceIndex); owned.Add(face);
       var sphereObj = GameObject.CreatePrimitive(PrimitiveType.Sphere); var sphere = sphereObj.GetComponent<MeshFilter>().sharedMesh; Destroy(sphereObj);
-      var frustum = Own(Frustum());
-      Part(transform, "body", frustum, white, Vector3.zero, Vector3.one);
+      var body = Own(BodySurface());
+      Part(transform, "body", body, white, Vector3.zero, Vector3.one);
       headPivot = new GameObject("head pivot").transform;
       headPivot.SetParent(transform, false); headPivot.localPosition = new Vector3(0, 1.25f, 0);
       Transform headParts = new GameObject("head parts").transform;
