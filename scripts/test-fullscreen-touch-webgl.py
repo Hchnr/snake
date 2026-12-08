@@ -8,6 +8,8 @@ Set SNAKE_TOUCH_VIEWPORT_WIDTH and SNAKE_TOUCH_VIEWPORT_HEIGHT to test another
 viewport; coordinates are mapped to the centered UI and physical corners are
 also tested when the viewport differs from the 540 x 960 reference.
 Set SNAKE_TOUCH_SKIN_CHECK=1 to exercise selecting a skin and returning home.
+Add SNAKE_TOUCH_SKIN_ID=25 and SNAKE_TOUCH_SKIN_PERSIST_CHECK=1 to check
+that the jade offline cosmetic remains selected after a page reload.
 Set SNAKE_TOUCH_CONNECTED_TRIAL=1 to exercise a synthetic connected account's
 temporary strength-practice skin trial; no account or network service is used.
 Set SNAKE_TOUCH_FRUIT_SCREENSHOT to capture a real pickup in a controlled scene.

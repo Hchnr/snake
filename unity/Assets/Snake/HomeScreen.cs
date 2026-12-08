@@ -245,7 +245,7 @@ namespace SnakeClub
             bool canEquip = available || (owned && !skin.ReferencePreview);
             Set(skinActionText, equipped == selectedPreview ? (!owned && !skin.ReferencePreview && offlineCosmeticPreview ? "试玩中 · 未解锁" : "使用中") : !available ? (canEquip ? "使用备用显示" : "素材不可用") : skin.ReferencePreview ? "本机试用" : owned ? "使用造型" :
                 offlineCosmeticPreview ? "离线试玩造型" : skin.Price + (selectedPreview == 1 ? " 金币提前解锁" : " 金币解锁"));
-            Set(skinNotice, !available ? (owned ? "素材暂不可用，使用备用显示；拥有状态保留" : "素材暂不可用，请稍后再试") : string.IsNullOrEmpty(message) ? (offlineCosmeticPreview && !owned && !skin.ReferencePreview ? "仅本次离线试玩 · 不解锁、不保存" : "金币 " + profile.coins) : message);
+            Set(skinNotice, !available ? (owned ? "素材暂不可用，使用备用显示；拥有状态保留" : "素材暂不可用，请稍后再试") : string.IsNullOrEmpty(message) ? (offlineCosmeticPreview && !owned && !skin.ReferencePreview ? "离线造型保存在本机 · 不解锁" : "金币 " + profile.coins) : message);
             skinAction.interactable = canEquip && !busy && equipped != selectedPreview;
             bool restoreTrial = strengthTrialSkin >= 0 && (selectedPreview == strengthTrialSkin || selectedPreview == equipped);
             skinTrial.gameObject.SetActive(available && !skin.ReferencePreview && (strengthTrialAvailable ? (!owned || restoreTrial) : trialAvailable && !owned));

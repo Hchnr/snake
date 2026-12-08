@@ -2619,7 +2619,9 @@ namespace SnakeClub.Tests.Editor
         private static void TestOfflineCosmeticTrial()
         {
             const string key = "snake.v031.previewSkin";
+            const string offlineKey = "snake.v034.offlineCosmeticSkin";
             bool hadKey = PlayerPrefs.HasKey(key); int original = PlayerPrefs.GetInt(key, 0);
+            bool hadOfflineKey = PlayerPrefs.HasKey(offlineKey); int originalOffline = PlayerPrefs.GetInt(offlineKey, -1);
             var root = new GameObject("Offline cosmetic trial regression");
             try
             {
@@ -2633,9 +2635,12 @@ namespace SnakeClub.Tests.Editor
                 int Effective() => (int)type.GetProperty("EffectiveSkin", flags).GetValue(app);
                 Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, renderer); Field("connection").SetValue(app, connection);
                 var practice = (PlayerProgress)Field("practiceProfile").GetValue(app);
+                PlayerPrefs.DeleteKey(offlineKey);
                 Call("EquipPreviewSkin", 24);
                 Require(Effective() == 24 && practice.selectedSkin == 0 && !practice.ownedSkins.Contains(24),
                     "offline cosmetic trial changed ownership or did not select the visual");
+                Field("offlineVisualSkin").SetValue(app, -1); Call("LoadPreferences");
+                Require(Effective() == 24 && !practice.ownedSkins.Contains(24), "offline cosmetic did not survive reload without ownership");
                 Call("BeginDefaultStrengthPractice");
                 var world = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(renderer.SelectedSkin == 24 && world.LocalStrengthAdvantage && world.StrengthBasePower == 120 && world.StrengthHardness == 80 && practice.selectedSkin == 0,
@@ -2647,12 +2652,21 @@ namespace SnakeClub.Tests.Editor
                 Require(Effective() == 0, "temporary offline visual leaked to configured account mode");
                 Call("EquipPreviewSkin", 24);
                 Require(Effective() == 0 && !practice.ownedSkins.Contains(24), "disconnected account mode allowed free selection");
+                Call("LoadPreferences"); Require(Effective() == 0, "saved offline cosmetic leaked into configured account mode");
+                api.Configure(new GameConfiguration { apiUrl = "", serverUrl = "", allowDevLogin = false });
+                PlayerPrefs.SetInt(offlineKey, 4); Call("LoadPreferences");
+                Require(Effective() == 0, "reference-only skin was restored as an offline cosmetic");
+                PlayerPrefs.SetInt(offlineKey, int.MaxValue); Call("LoadPreferences");
+                Require(Effective() == 0, "invalid saved cosmetic was restored");
+                Call("EquipPreviewSkin", 24); Call("EquipPreviewSkin", 0); Call("LoadPreferences");
+                Require(Effective() == 0 && !PlayerPrefs.HasKey(offlineKey), "restoring default cosmetic did not persist");
                 Debug.Log("PASS Unity offline cosmetic trial is visual-only and isolated");
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(root);
                 if (hadKey) PlayerPrefs.SetInt(key, original); else PlayerPrefs.DeleteKey(key);
+                if (hadOfflineKey) PlayerPrefs.SetInt(offlineKey, originalOffline); else PlayerPrefs.DeleteKey(offlineKey);
                 PlayerPrefs.Save();
             }
         }

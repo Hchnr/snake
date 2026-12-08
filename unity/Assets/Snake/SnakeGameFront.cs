@@ -41,6 +41,7 @@ namespace SnakeClub
         private string caveStory = "";
         private float caveStoryUntil;
         private int previewSkin, lastRewardCoins, localVisualSkin = -1, offlineVisualSkin = -1;
+        private const string OfflineCosmeticSkinKey = "snake.v034.offlineCosmeticSkin";
         private int strengthTrialSkin = -1;
         private string strengthTrialOwner = "";
         private ApiReply board;
@@ -124,11 +125,12 @@ namespace SnakeClub
                 if (!OfflineCosmeticPreview) { frontNotice = "联网后可解锁并保存皮肤"; return; }
                 if (SkinVisual.Texture(index) == null) { frontNotice = "素材暂不可用，无法试玩"; return; }
                 localVisualSkin = -1; offlineVisualSkin = index; PlayerPrefs.DeleteKey("snake.v031.previewSkin"); previewSkin = index;
-                frontNotice = "离线试玩造型 · 不解锁、不保存";
+                frontNotice = SaveOfflineCosmetic(index) ? "离线造型已保存在本机 · 不解锁" : "离线造型仅本次有效 · 保存失败";
             }
             else if (!api.Connected)
             {
                 localVisualSkin = -1; offlineVisualSkin = -1; practiceProfile.selectedSkin = index; PlayerPrefs.DeleteKey("snake.v031.previewSkin"); previewSkin = index;
+                if (OfflineCosmeticPreview && !SaveOfflineCosmetic(-1)) frontNotice = "造型已切换 · 保存失败";
             }
             else Mutate(p.ownedSkins.Contains(index) ? "skin/equip" : "skin/buy", new ApiRequest { index = index }, reply =>
             {
@@ -186,6 +188,28 @@ namespace SnakeClub
             tutorialHints = PlayerPrefs.GetInt("snake.v031.tutorialHints", 1) != 0;
             viewPreference = GrowthView.NormalizePreference(PlayerPrefs.GetInt("snake.v034.viewPreference", 0));
             strengthPracticeTutorialComplete = PlayerPrefs.GetInt(StrengthPracticeTutorialKey, 0) != 0;
+            offlineVisualSkin = -1;
+            if (OfflineCosmeticPreview)
+            {
+                try
+                {
+                    int saved = PlayerPrefs.GetInt(OfflineCosmeticSkinKey, -1);
+                    if (SkinCatalog.IsOwnedSkin(saved) && SkinVisual.Texture(saved) != null) offlineVisualSkin = saved;
+                }
+                catch (Exception) { frontNotice = "离线造型读取失败"; }
+            }
+        }
+
+        private static bool SaveOfflineCosmetic(int index)
+        {
+            try
+            {
+                if (index < 0) PlayerPrefs.DeleteKey(OfflineCosmeticSkinKey);
+                else PlayerPrefs.SetInt(OfflineCosmeticSkinKey, index);
+                PlayerPrefs.Save();
+                return true;
+            }
+            catch (Exception) { return false; }
         }
 
         private void CycleViewPreference()
