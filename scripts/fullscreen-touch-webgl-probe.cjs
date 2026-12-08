@@ -216,6 +216,8 @@ async function main() {
   }
   if (process.env.SNAKE_TOUCH_REFERENCE_EXIT) {
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_EXIT_MID'), '3D elimination midpoint');
+    if (process.env.SNAKE_TOUCH_REFERENCE_EXIT_SEGMENTED === '1')
+      await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_EXIT_SEGMENTS '), 'segmented body in 3D elimination');
     const shot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_REFERENCE_EXIT, Buffer.from(shot.data, 'base64'));
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_EXIT_END'), '3D elimination finished');

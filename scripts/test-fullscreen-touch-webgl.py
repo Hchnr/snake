@@ -691,9 +691,18 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                         { diagnostic3DBoundsLogged = true; Debug.Log("SNAKE_TOUCH_REFERENCE_3D_BOUNDS"); }
 '''
         renderer = inject_once(renderer, before, after)
+    if os.environ.get('SNAKE_TOUCH_REFERENCE_EXIT_SEGMENTED') == '1' and not os.environ.get('SNAKE_TOUCH_REFERENCE_EXIT'):
+        sys.exit('Segmented exit fixture requires the 3D exit diagnostic.')
     if os.environ.get('SNAKE_TOUCH_REFERENCE_EXIT'):
         if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') != '1':
             sys.exit('3D exit fixture requires the reference 3D preview.')
+        if os.environ.get('SNAKE_TOUCH_REFERENCE_EXIT_SEGMENTED') == '1':
+            before = '                bool referenceBodyEligible = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&'
+            after = '                if (snake.id == playerId && positions.Count > 1) positions[1] = positions[0]; // force visual fallback\n' + before
+            renderer = inject_once(renderer, before, after)
+            before = '                                    Matrix4x4 shrink = Matrix4x4.Scale(new Vector3(remaining, remaining, 1f));'
+            after = '                                    if (snapshot.segments.Count == 0) throw new System.InvalidOperationException("Empty segmented exit");\n                                    Debug.Log("SNAKE_TOUCH_REFERENCE_EXIT_SEGMENTS " + snapshot.segments.Count);\n' + before
+            renderer = inject_once(renderer, before, after)
         before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
         renderer = inject_once(renderer, before, '        private float diagnosticExitAt = -1f, diagnosticExitHoldUntil;\n        private bool diagnosticExitMid, diagnosticExitEnd;\n' + before)
         before = '                visualClock.Advance(Time.deltaTime, MotionPaused);'

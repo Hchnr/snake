@@ -3370,6 +3370,18 @@ namespace SnakeClub.Tests.Editor
                 var bodies = (System.Collections.Generic.List<Matrix4x4>[])typeof(ArenaRenderer).GetField("bodies", flags).GetValue(renderer);
                 Require(referenceVertices.Count == 0 && bodies[8].Count > 0 && model.gameObject.activeSelf,
                     "overlapping rings did not fall back to visible body segments");
+                int fallbackCount = bodies[8].Count;
+                state.snakes[0].alive = false; renderer.ReducedEffects = false; renderer.Draw(state, "you");
+                Require(model.gameObject.activeSelf && referenceVertices.Count == 0 && bodies[8].Count == fallbackCount,
+                    "3D elimination dropped the segmented body");
+                float fallbackWidth = bodies[8][0].MultiplyVector(Vector3.right).magnitude;
+                var fallbackClock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
+                fallbackClock.Advance(.12f, false); renderer.Draw(state, "you");
+                Require(bodies[8].Count == fallbackCount && bodies[8][0].MultiplyVector(Vector3.right).magnitude < fallbackWidth,
+                    "segmented body did not shrink during elimination");
+                fallbackClock.Advance(.4f, false); renderer.Draw(state, "you");
+                Require(bodies[8].Count == 0 && !model.gameObject.activeSelf, "segmented elimination did not clear");
+                state.snakes[0].alive = true; renderer.ReducedEffects = true;
                 parts[1] = previousSegment; smoothed.Clear(); renderer.Draw(state, "you");
                 Require(referenceVertices.Count == parts.Count * 12, "continuous body did not recover after overlap");
                 renderer.SelectedSkin = 0; renderer.Draw(state, "you");
