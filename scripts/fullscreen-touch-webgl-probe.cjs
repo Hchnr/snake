@@ -453,6 +453,10 @@ async function main() {
   }
   await drag('top-left', 10, 20, 10, 100, 192);
   await captureReferenceTurn('drag-down');
+  const pitch = Number(process.env.SNAKE_TOUCH_CAMERA_PITCH || '35') * Math.PI / 180;
+  const diagonal = Math.round(Math.atan2(1 / Math.sin(pitch), 1) * 128 / Math.PI);
+  await drag('diagonal up-right', 200, 400, 280, 320, diagonal);
+  await drag('diagonal down-left', 280, 320, 200, 400, 128 + diagonal);
   await drag('top status text', 120, 80, 180, 80, 0);
   await drag('top-right', 530, 20, 450, 20, 128);
   await captureReferenceTurn('drag-left');

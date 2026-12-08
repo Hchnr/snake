@@ -117,9 +117,9 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         except ValueError: sys.exit('Camera study pitch must be numeric.')
         if not 35 <= pitch <= 70: sys.exit('Camera study pitch must be between 35 and 70 degrees.')
         renderer_file = project / 'Assets/Snake/ArenaRenderer.cs'
-        renderer_file.write_text(inject_once(renderer_file.read_text(), 'CameraPitch = 45f', f'CameraPitch = {pitch:.2f}f'))
+        renderer_file.write_text(inject_once(renderer_file.read_text(), 'CameraPitch = 35f', f'CameraPitch = {pitch:.2f}f'))
         face_file = project / 'Assets/Snake/ReferenceWenda3D.cs'
-        face_file.write_text(inject_once(face_file.read_text(), 'float tilt = 45f * Mathf.Deg2Rad', f'float tilt = {pitch:.2f}f * Mathf.Deg2Rad'))
+        face_file.write_text(inject_once(face_file.read_text(), 'float tilt = 35f * Mathf.Deg2Rad', f'float tilt = {pitch:.2f}f * Mathf.Deg2Rad'))
     config_path = project / 'Assets/Resources/GameConfig.json'
     config = json.loads(config_path.read_text())
     config.update(serverUrl='', apiUrl='', allowDevLogin=False, allowReferenceSkinPreview=False,

@@ -23,7 +23,7 @@ namespace SnakeClub
             new Color(.35f, .92f, .70f), new Color(.62f, .57f, 1f)
         };
         private const int LegacyPaletteCount = 10;
-        private const float CameraPitch = 45f, CameraHeight = 29f;
+        private const float CameraPitch = 35f, CameraHeight = 29f;
         private const int JadePaletteIndex = 10, LanlightPaletteIndex = 11;
         private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, 9, 3, 8, 3, 7, 2, 6, 3, 3, 7, 5, 3, 4, 7, 3, 3, 2, 2, 2, 5, JadePaletteIndex };
         private readonly List<Matrix4x4>[] bodies = new List<Matrix4x4>[Palette.Length];
@@ -1675,6 +1675,21 @@ namespace SnakeClub
             return fallback;
         }
         public Vector3 HeadToScreen(Point point) => view.WorldToScreenPoint(new Vector3(point.x, .72f, point.y));
+
+        // Invert the camera's horizontal-plane projection so a screen drag
+        // stays aligned with its visible direction at any supported pitch/yaw.
+        public Point ScreenDirectionToArena(Point screen)
+        {
+            Point fallback = screen.Normalized;
+            if (view == null || !view.orthographic) return fallback;
+            Vector3 right = view.transform.right, up = view.transform.up;
+            float determinant = right.x * up.z - right.z * up.x;
+            if (float.IsNaN(determinant) || float.IsInfinity(determinant) || Mathf.Abs(determinant) < .001f) return fallback;
+            float x = (screen.x * up.z - right.z * screen.y) / determinant;
+            float z = (right.x * screen.y - screen.x * up.x) / determinant;
+            if (float.IsNaN(x) || float.IsNaN(z) || float.IsInfinity(x) || float.IsInfinity(z)) return fallback;
+            return new Point(x, z).Normalized;
+        }
         // Conservative 2D bounds around the .72-height body projection.
         // Camera is orthographic and pitched towards the arena; this allows for
         // weak/threat marker size and their different rendered heights.
@@ -1682,7 +1697,11 @@ namespace SnakeClub
         {
             if (view == null || !view.orthographic || view.orthographicSize <= 0f) return Vector2.zero;
             float pixelsPerUnit = view.pixelHeight / (2f * view.orthographicSize);
-            return new Vector2(.8f * pixelsPerUnit, 1.7f * pixelsPerUnit);
+            // The marker may extend from y=.45 to 2.70 around a y=.72
+            // anchor. A lower camera projects more of its height vertically.
+            Vector3 up = view.transform.up;
+            float verticalPadding = 2f * Mathf.Abs(up.y) + .55f * (Mathf.Abs(up.x) + Mathf.Abs(up.z));
+            return new Vector2(.8f * pixelsPerUnit, verticalPadding * pixelsPerUnit);
         }
         // Use the same world height as the real fruit batch. This is a visual
         // projection only; it does not change pickup or collision geometry.
