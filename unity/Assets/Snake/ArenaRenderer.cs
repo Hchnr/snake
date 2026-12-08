@@ -15,7 +15,7 @@ namespace SnakeClub
             new Color(1f, .72f, .23f), new Color(.75f, .43f, 1f), new Color(.20f, .77f, 1f),
             new Color(1f, .45f, .79f), new Color(.70f, .91f, .30f),
             new Color(.93f, .96f, 1f), new Color(.91f, .20f, .24f),
-            new Color(.06f, .62f, .43f), new Color(.24f, .65f, .32f)
+            new Color(.06f, .62f, .43f), new Color(.24f, .65f, .32f), new Color(.49f, .50f, .53f)
         };
         private static readonly Color[] FruitColors =
         {
@@ -24,8 +24,8 @@ namespace SnakeClub
         };
         private const int LegacyPaletteCount = 10;
         private const float CameraPitch = 35f, CameraHeight = 29f;
-        private const int JadePaletteIndex = 10, LanlightPaletteIndex = 11;
-        private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, 9, 3, 8, 3, 7, 2, 6, 3, 3, 7, 5, 3, 4, 7, 3, 3, 2, 2, 2, 5, JadePaletteIndex };
+        private const int JadePaletteIndex = 10, LanlightPaletteIndex = 11, GrayPaletteIndex = 12;
+        private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, 9, 3, 8, 3, 7, GrayPaletteIndex, 6, 3, 3, 7, 5, 3, 4, 7, 3, 3, 2, 2, 2, 5, JadePaletteIndex };
         private readonly List<Matrix4x4>[] bodies = new List<Matrix4x4>[Palette.Length];
         private readonly List<Matrix4x4>[] links = new List<Matrix4x4>[Palette.Length];
         private readonly List<Matrix4x4>[] horns = new List<Matrix4x4>[Palette.Length];
@@ -92,7 +92,10 @@ namespace SnakeClub
         private Material outerBackdropMaterial;
         private Mesh sphere;
         private Mesh jadeBodyMesh;
-        private Mesh referenceBodyMesh, raddyBodyMesh, orenBodyMesh, pinkiBodyMesh;
+        private Mesh referenceBodyMesh, raddyBodyMesh, orenBodyMesh, pinkiBodyMesh, grayBodyMesh;
+        private readonly List<Vector3> grayBodyVertices = new List<Vector3>();
+        private readonly List<Vector3> grayBodyNormals = new List<Vector3>();
+        private readonly List<int> grayBodyTriangles = new List<int>();
         private readonly List<Vector3> pinkiBodyVertices = new List<Vector3>();
         private readonly List<Vector3> pinkiBodyNormals = new List<Vector3>();
         private readonly List<int> pinkiBodyTriangles = new List<int>();
@@ -586,6 +589,7 @@ namespace SnakeClub
             raddyBodyVertices.Clear(); raddyBodyNormals.Clear(); raddyBodyTriangles.Clear();
             orenBodyVertices.Clear(); orenBodyNormals.Clear(); orenBodyTriangles.Clear();
             pinkiBodyVertices.Clear(); pinkiBodyNormals.Clear(); pinkiBodyTriangles.Clear();
+            grayBodyVertices.Clear(); grayBodyNormals.Clear(); grayBodyTriangles.Clear();
             visibleReferenceModels.Clear();
             if (fallbackOpeningBoostLine != null) fallbackOpeningBoostLine.enabled = false;
             biteGuardMarker.enabled = false;
@@ -723,9 +727,9 @@ namespace SnakeClub
                                 }
                                 else
                                 {
-                                    var exitVertices = snapshot.palette == 9 ? raddyBodyVertices : snapshot.palette == 3 ? orenBodyVertices : snapshot.palette == 6 ? pinkiBodyVertices : referenceBodyVertices;
-                                    var exitNormals = snapshot.palette == 9 ? raddyBodyNormals : snapshot.palette == 3 ? orenBodyNormals : snapshot.palette == 6 ? pinkiBodyNormals : referenceBodyNormals;
-                                    var exitTriangles = snapshot.palette == 9 ? raddyBodyTriangles : snapshot.palette == 3 ? orenBodyTriangles : snapshot.palette == 6 ? pinkiBodyTriangles : referenceBodyTriangles;
+                                    var exitVertices = snapshot.palette == 9 ? raddyBodyVertices : snapshot.palette == 3 ? orenBodyVertices : snapshot.palette == 6 ? pinkiBodyVertices : snapshot.palette == GrayPaletteIndex ? grayBodyVertices : referenceBodyVertices;
+                                    var exitNormals = snapshot.palette == 9 ? raddyBodyNormals : snapshot.palette == 3 ? orenBodyNormals : snapshot.palette == 6 ? pinkiBodyNormals : snapshot.palette == GrayPaletteIndex ? grayBodyNormals : referenceBodyNormals;
+                                    var exitTriangles = snapshot.palette == 9 ? raddyBodyTriangles : snapshot.palette == 3 ? orenBodyTriangles : snapshot.palette == 6 ? pinkiBodyTriangles : snapshot.palette == GrayPaletteIndex ? grayBodyTriangles : referenceBodyTriangles;
                                     if (exitVertices.Count + snapshot.positions.Count * JadeBodySides <= 65535)
                                     {
                                         var a = snapshot.appearance;
@@ -794,9 +798,9 @@ namespace SnakeClub
                     positions.Count >= 2 && jadeVertices.Count + positions.Count * JadeBodySides <= 65535;
                 bool referenceBodyEligible = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&
                     ReferenceWenda3D.Supports(visualSkin) && positions.Count >= 2;
-                var bodyVertices = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyVertices : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyVertices : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyVertices : referenceBodyVertices;
-                var bodyNormals = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyNormals : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyNormals : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyNormals : referenceBodyNormals;
-                var bodyTriangles = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyTriangles : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyTriangles : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyTriangles : referenceBodyTriangles;
+                var bodyVertices = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyVertices : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyVertices : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyVertices : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyVertices : referenceBodyVertices;
+                var bodyNormals = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyNormals : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyNormals : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyNormals : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyNormals : referenceBodyNormals;
+                var bodyTriangles = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyTriangles : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyTriangles : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyTriangles : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyTriangles : referenceBodyTriangles;
                 bool referenceBodyCandidate = referenceBodyEligible && bodyVertices.Count + positions.Count * JadeBodySides <= 65535;
                 bool continuousReference = referenceBodyCandidate && CanSweepBody(positions, referenceBodyFallback.Contains(snake.id));
                 if (!referenceBodyCandidate || continuousReference) referenceBodyFallback.Remove(snake.id);
@@ -1320,6 +1324,7 @@ namespace SnakeClub
             DrawRaddyBody();
             DrawOrenBody();
             DrawPinkiBody();
+            DrawGrayBody();
             for (int i = 0; i < bodies.Length; i++) { DrawBatch(links[i], bodyMaterials[i], cylinder); DrawBatch(bodies[i], bodyMaterials[i], sphere); DrawBatch(horns[i], bodyMaterials[i], cone); }
             for (int i = 0; i < fruits.Length; i++) DrawBatch(fruits[i], fruitMaterials[i]);
             scaleMaterial.color = Color.Lerp(Palette[SkinPalette[Mathf.Clamp(SelectedSkin, 0, SkinPalette.Length - 1)]], Color.white, .65f);
@@ -1447,6 +1452,7 @@ namespace SnakeClub
                 if (Application.isPlaying) Destroy(jadeBodyMesh);
                 else DestroyImmediate(jadeBodyMesh);
             }
+            if (grayBodyMesh != null) { if (Application.isPlaying) Destroy(grayBodyMesh); else DestroyImmediate(grayBodyMesh); }
             if (pinkiBodyMesh != null) { if (Application.isPlaying) Destroy(pinkiBodyMesh); else DestroyImmediate(pinkiBodyMesh); }
             if (orenBodyMesh != null) { if (Application.isPlaying) Destroy(orenBodyMesh); else DestroyImmediate(orenBodyMesh); }
             if (raddyBodyMesh != null) { if (Application.isPlaying) Destroy(raddyBodyMesh); else DestroyImmediate(raddyBodyMesh); }
@@ -1801,6 +1807,15 @@ namespace SnakeClub
             jadeBodyMesh.SetTriangles(jadeTriangles, 0);
             jadeBodyMesh.RecalculateBounds();
             Graphics.DrawMesh(jadeBodyMesh, Matrix4x4.identity, bodyMaterials[JadePaletteIndex], 0, null, 0, null, false, false);
+        }
+
+        private void DrawGrayBody()
+        {
+            if (grayBodyVertices.Count == 0) return;
+            if (grayBodyMesh == null) { grayBodyMesh = new Mesh { name = "Continuous Gray body" }; grayBodyMesh.MarkDynamic(); }
+            grayBodyMesh.Clear(); grayBodyMesh.SetVertices(grayBodyVertices); grayBodyMesh.SetNormals(grayBodyNormals);
+            grayBodyMesh.SetTriangles(grayBodyTriangles, 0); grayBodyMesh.RecalculateBounds();
+            Graphics.DrawMesh(grayBodyMesh, Matrix4x4.identity, bodyMaterials[GrayPaletteIndex], 0, null, 0, null, false, false);
         }
 
         private void DrawPinkiBody()
