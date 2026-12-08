@@ -116,9 +116,17 @@ namespace SnakeClub
         public bool StrengthPvePreview => experimentalStrengthPve && FixedPvePreview && !experimentalFixedPveServer && !experimentalComparison;
         public bool BiteGuardPreview => experimentalBiteGuard && StrengthPvePreview && !experimentalLocalGrowth && !experimentalMultiOpening;
         public bool OpportunitySpawnPreview => experimentalOpportunitySpawn && StrengthPvePreview && !experimentalBiteGuard && !experimentalGuardComparison && !experimentalLocalGrowth && !experimentalMultiOpening;
-        public bool LocalGrowthPreview => experimentalLocalGrowth && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison;
-        public bool MultiOpeningPreview => experimentalMultiOpening && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison;
-        public bool ProtectedBitePreview => experimentalProtectedBite && LocalGrowthPreview && MultiOpeningPreview;
+        // The unconfigured, offline main game uses the current growth and
+        // protected-opening rules. Explicit experiments and any configured
+        // account service retain their own independently versioned rules.
+        public bool DefaultOfflineGrowth => !allowDevLogin && string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl) &&
+            !experimentalFixedPve && !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn &&
+            !experimentalMultiOpening && !experimentalLocalGrowth && !experimentalProtectedBite && !experimentalComparison && !experimentalGuardComparison &&
+            !experimentalFixedPveServer && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer &&
+            !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 && !experimentalLocalStrengthPveGrowth;
+        public bool LocalGrowthPreview => DefaultOfflineGrowth || (experimentalLocalGrowth && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison);
+        public bool MultiOpeningPreview => DefaultOfflineGrowth || (experimentalMultiOpening && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison);
+        public bool ProtectedBitePreview => DefaultOfflineGrowth || (experimentalProtectedBite && LocalGrowthPreview && MultiOpeningPreview);
         public bool GuardComparisonPreview => experimentalGuardComparison && !experimentalComparison && !experimentalFixedPve &&
             !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalLocalGrowth && !experimentalMultiOpening && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
             !experimentalLocalStrengthPveServer && !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 && !experimentalLocalStrengthPveGrowth &&
