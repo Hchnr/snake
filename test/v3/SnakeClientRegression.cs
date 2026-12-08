@@ -3379,8 +3379,22 @@ namespace SnakeClub.Tests.Editor
                 state.snakes[0].alive = true; renderer.ReducedEffects = true;
                 renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex; renderer.Draw(state, "you");
                 Require(model.gameObject.activeSelf, "3D reference did not return after switching back");
-                state.snakes[0].alive = false; renderer.ReducedEffects = false; renderer.Draw(state, "you"); renderer.Draw(state, "you");
-                Require(!model.gameObject.activeSelf && !sprites["you"].enabled && referenceVertices.Count == 0, "eliminated 3D reference remained visible");
+                state.snakes[0].alive = false; renderer.ReducedEffects = false; renderer.Draw(state, "you");
+                Vector3 exitScale = model.transform.localScale;
+                Require(model.gameObject.activeSelf && !sprites["you"].enabled && referenceVertices.Count == 0,
+                    "3D elimination did not start without the 2D sprite");
+                var exitClock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
+                exitClock.Advance(.12f, false); renderer.Draw(state, "you");
+                Require(model.gameObject.activeSelf && model.transform.localScale.x < exitScale.x,
+                    "3D elimination did not shrink with the visual clock");
+                Vector3 pausedExit = model.transform.localScale;
+                renderer.MotionPaused = true; exitClock.Advance(1f, true); renderer.Draw(state, "you");
+                Require(model.transform.localScale == pausedExit, "3D elimination advanced while paused");
+                renderer.MotionPaused = false; exitClock.Advance(.4f, false); renderer.Draw(state, "you");
+                Require(!model.gameObject.activeSelf && !sprites["you"].enabled, "finished 3D elimination remained visible");
+                state.snakes[0].alive = true; renderer.ReducedEffects = true; renderer.Draw(state, "you");
+                state.snakes[0].alive = false; renderer.Draw(state, "you");
+                Require(!model.gameObject.activeSelf && !sprites["you"].enabled, "reduced effects retained 3D elimination motion");
                 var owned = (System.Collections.Generic.List<UnityEngine.Object>)typeof(ReferenceWenda3D).GetField("owned", flags).GetValue(model);
                 var resource = owned[0]; typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(model, null);
                 Require(resource == null && owned.Count == 0 && firstMesh == null, "3D reference resources were not released");

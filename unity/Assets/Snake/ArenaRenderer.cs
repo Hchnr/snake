@@ -50,6 +50,7 @@ namespace SnakeClub
         private ArenaState reactionSource;
         private readonly EliminationTransition eliminations = new EliminationTransition();
         private readonly Dictionary<string, ExitPose> exitPoses = new Dictionary<string, ExitPose>();
+        private readonly Dictionary<string, ExitPose> referenceExitPoses = new Dictionary<string, ExitPose>();
         private int presentationTick = -1;
         private readonly ArenaVisualClock visualClock = new ArenaVisualClock();
         private int visualFrame = -1;
@@ -222,7 +223,7 @@ namespace SnakeClub
                     // New worlds and changes of render target reset separately.
                     hiddenStrengthCamera = StrengthBodyVisual;
                     if (!StrengthBodyVisual) { cameraReady = false; adjustingPausedView = false; }
-                    eliminations.Reset(); exitPoses.Clear(); characterMotions.Clear(); strengthReactions.Clear(); reactionSource = null; presentationTick = -1;
+                    eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); characterMotions.Clear(); strengthReactions.Clear(); reactionSource = null; presentationTick = -1;
                 }
             }
         }
@@ -554,7 +555,7 @@ namespace SnakeClub
                 if (StrengthBodyVisual) smoothed.Clear();
                 referenceBodyFallback.Clear();
             }
-            if (state.tick < presentationTick) { eliminations.Reset(); exitPoses.Clear(); characterMotions.Clear(); }
+            if (state.tick < presentationTick) { eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); characterMotions.Clear(); }
             presentationTick = state.tick;
             foreach (var list in bodies) list.Clear();
             foreach (var list in links) list.Clear();
@@ -660,8 +661,8 @@ namespace SnakeClub
                 if (!snake.alive)
                 {
                     referenceBodyFallback.Remove(snake.id);
-                    if (eliminations.ObserveDead(snake.id, visualClock.Time, out float progress, out bool started) &&
-                        characters.TryGetValue(snake.id, out var departing) && departing != null)
+                    bool exiting = eliminations.ObserveDead(snake.id, visualClock.Time, out float progress, out bool started);
+                    if (exiting && characters.TryGetValue(snake.id, out var departing) && departing != null)
                     {
                         if (started) exitPoses[snake.id] = new ExitPose { position = departing.transform.position, scale = departing.transform.localScale };
                         if (!ReducedEffects && exitPoses.TryGetValue(snake.id, out var pose))
@@ -679,7 +680,17 @@ namespace SnakeClub
                     {
                         if (characters.TryGetValue(snake.id, out var hidden)) hidden.enabled = false;
                         if (referenceHeads.TryGetValue(snake.id, out var hiddenHead) && hiddenHead != null) hiddenHead.enabled = false;
+                        if (started && deadModel.gameObject.activeSelf)
+                            referenceExitPoses[snake.id] = new ExitPose { position = deadModel.transform.position, scale = deadModel.transform.localScale };
+                        if (!ReducedEffects && exiting && referenceExitPoses.TryGetValue(snake.id, out var referencePose))
+                        {
+                            deadModel.transform.position = referencePose.position + view.transform.up * (.35f * progress);
+                            deadModel.transform.localScale = referencePose.scale * (1f - progress);
+                            visibleReferenceModels.Add(snake.id);
+                        }
+                        else referenceExitPoses.Remove(snake.id);
                     }
+                    else referenceExitPoses.Remove(snake.id);
                     continue;
                 }
                 if (snake.segments.Count == 0) continue;
@@ -883,7 +894,7 @@ namespace SnakeClub
                         character = item.AddComponent<SpriteRenderer>(); character.sortingOrder = 10;
                         characters[snake.id] = character;
                     }
-                    eliminations.ObserveAlive(snake.id); exitPoses.Remove(snake.id);
+                    eliminations.ObserveAlive(snake.id); exitPoses.Remove(snake.id); referenceExitPoses.Remove(snake.id);
                     // Keep the controlled character recognizable when sprites overlap.
                     // Re-evaluate every frame because online player identity can change.
                     character.sortingOrder = snake.id == playerId ? 20 : 10;
