@@ -3264,6 +3264,18 @@ namespace SnakeClub.Tests.Editor
             Require(!config.Reference3DPreview, "3D reference preview enabled without reference preview");
             config.allowReferenceSkinPreview = true;
             Require(config.Reference3DPreview, "3D reference preview did not honor explicit opt-in");
+            var body = (Mesh)typeof(ReferenceWenda3D).GetMethod("BodySurface", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
+            try
+            {
+                var vertices = body.vertices; var normals = body.normals;
+                Require(vertices.Length > 200 && body.bounds.max.y > 1.4f, "3D torso does not overlap the head");
+                Require(vertices[2 * 33].x > vertices[7 * 33].x && vertices[3 * 33].x > vertices[0].x,
+                    "3D torso silhouette lost its rounded shoulder or base");
+                for (int ring = 0; ring < 9; ring++)
+                    Require(Vector3.Distance(normals[ring * 33], normals[ring * 33 + 32]) < .001f,
+                        "3D torso has a lighting seam");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(body); }
             if (SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex) == null) return;
             var root = new GameObject("3D reference preview lifecycle regression");
             try
