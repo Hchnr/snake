@@ -670,6 +670,12 @@ namespace SnakeClub
                     Vector3 target = new Vector3(p.x, .72f + (ReducedEffects ? 0f : .045f * Mathf.Sin(visualClock.Time * 7f - i * .55f)), p.y);
                     positions[i] = characterMode || Vector3.Distance(positions[i], target) > 8f ? target :
                         Vector3.Lerp(positions[i], target, 1f - Mathf.Exp(-16f * (MotionPaused ? 0f : Time.deltaTime)));
+                }
+                // Segment rotation must use the current positions of both
+                // neighbours, even when rendering from tail to head.
+                for (int i = snake.segments.Count - 1; i >= 0; i--)
+                {
+                    Point p = snake.segments[i];
                     float taper = characterSprite != null ? .80f : i == 0 ? 1.65f : Mathf.Lerp(.72f, 1.40f, Mathf.Clamp01((snake.segments.Count - i) / 6f));
                     float fallbackPart = 1f;
                     if (characterSprite == null)
