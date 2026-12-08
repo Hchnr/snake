@@ -3237,6 +3237,34 @@ namespace SnakeClub.Tests.Editor
                         visibleBody = true;
                     }
                 Require(visibleBody, "eligible character body segment was not rendered at its real location");
+                var player = state.snakes[0];
+                var head = player.segments[0]; var first = player.segments[1];
+                float neckX = (head.x + first.x) * .5f, neckZ = (head.y + first.y) * .5f;
+                bool neckConnected = false;
+                foreach (var batch in bodyBatches)
+                    foreach (var link in batch)
+                    {
+                        Vector3 position = link.GetColumn(3);
+                        if (Mathf.Abs(position.x - neckX) < .01f && Mathf.Abs(position.z - neckZ) < .01f && Mathf.Abs(position.y - .30f) < .01f)
+                            neckConnected = true;
+                    }
+                Require(neckConnected, "character head and first body segment are not connected");
+                float NeckHeight()
+                {
+                    foreach (var batch in bodyBatches)
+                        foreach (var body in batch)
+                        {
+                            Vector3 p = body.GetColumn(3);
+                            if (Mathf.Abs(p.x - neckX) < .01f && Mathf.Abs(p.z - neckZ) < .01f) return p.y;
+                        }
+                    throw new Exception("Missing character neck");
+                }
+                var visualClock = (ArenaVisualClock)typeof(ArenaRenderer).GetField("visualClock", flags).GetValue(renderer);
+                renderer.ReducedEffects = false; visualClock.Advance(.12f, false); renderer.Draw(state, "you");
+                float movingNeck = NeckHeight();
+                renderer.MotionPaused = true; visualClock.Advance(2f, true); renderer.Draw(state, "you");
+                Require(Mathf.Abs(NeckHeight() - movingNeck) < .0001f, "paused character neck kept moving");
+                renderer.MotionPaused = false; renderer.ReducedEffects = true; renderer.Draw(state, "you");
                 Require(renderer.FirstBiteTarget(state) == "bot-1" && renderer.FirstBiteTarget(new ArenaState()) == "",
                     "guide ownership leaked to a different world");
                 var candidates = new System.Collections.Generic.List<int>();
