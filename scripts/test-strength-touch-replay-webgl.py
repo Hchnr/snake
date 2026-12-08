@@ -232,7 +232,7 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
         renderer = renderer_path.read_text()
         before = '        private LineRenderer strengthFruitRing;'
         renderer = inject_once(renderer, before, '        private bool diagnosticMultiFruit;\n' + before)
-        before = '            var levelPlayer = state.snakes.Find(item => item.id == playerId && item.alive && item.segments.Count > 0);'
+        before = '            SnakeState levelPlayer = null;'
         after = '''            if (!diagnosticMultiFruit && strengthFruitRing.enabled && additionalFruitCount > 0)
             { diagnosticMultiFruit = true; Debug.Log("SNAKE_TOUCH_REAL_MULTI_FRUIT " + state.strengthFruitTick + " " + (additionalFruitCount + 1)); }
 ''' + before
@@ -532,6 +532,11 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
             if not fruit_evidence:
                 sys.exit('Missing evidence of the v16 actual fruit attraction.')
             print(fruit_evidence, flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT') == '1':
+            multi_fruit_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual simultaneous fruit effect:')), '')
+            if not multi_fruit_evidence:
+                sys.exit('Missing evidence of the actual same-step multi-fruit effect.')
+            print(multi_fruit_evidence, flush=True)
         if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1':
             first_bite_evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual first-bite guide:')), '')
             if not first_bite_evidence:
