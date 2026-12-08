@@ -207,6 +207,8 @@ async function main() {
     console.log('PASS local reference character selected for match');
   }
   if (process.env.SNAKE_TOUCH_REFERENCE_3D === '1') {
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_MESH_LIFECYCLE_OK'), 'runtime reference mesh lifecycle; stages: ' + events.filter(e => e.includes('SNAKE_TOUCH_REFERENCE_MESH_STAGE')).join(', '));
+    console.log('PASS shared reference meshes survive partial destruction and recreate after final destruction');
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_3D_READY you'), '3D reference prototype created');
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_3D_BOUNDS'), '3D reference projected bounds');
     console.log('PASS experimental 3D reference prototype created (inspect screenshot for appearance)');
