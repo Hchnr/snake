@@ -864,8 +864,10 @@ namespace SnakeClub.Tests.Editor
                         "actual body damage did not reach the 3D character");
                     renderer.SelectedSkin = priorSkin; renderer.Reference3DPreview = false;
                     renderer.Draw(match.RenderState(), "you");
-                    // Edit-mode fixtures invoke the lifecycle callback explicitly.
-                    typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(model, null);
+                    // Edit-mode fixtures invoke the lifecycle callback explicitly
+                    // for every spawned reference model, including opponents.
+                    foreach (var reference in models.Values)
+                        if (reference != null) typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(reference, null);
                 }
                 renderer.MotionPaused = true; var pausedScale = playerSprite.transform.localScale;
                 clock.Advance(1f, true); renderer.Draw(match.RenderState(), "you");
@@ -3485,6 +3487,14 @@ namespace SnakeClub.Tests.Editor
                 state.snakes[0].alive = true; renderer.ReducedEffects = true; renderer.Draw(state, "you");
                 state.snakes[0].alive = false; renderer.Draw(state, "you");
                 Require(!model.gameObject.activeSelf && !sprites["you"].enabled, "reduced effects retained 3D elimination motion");
+                // Other reference skins may have created inactive 3D models;
+                // release those owners before checking final shared-mesh cleanup.
+                foreach (var pair in models)
+                    if (pair.Key != "you" && pair.Value != null)
+                    {
+                        typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(pair.Value, null);
+                        UnityEngine.Object.DestroyImmediate(pair.Value.gameObject);
+                    }
                 var owned = (System.Collections.Generic.List<UnityEngine.Object>)typeof(ReferenceWenda3D).GetField("owned", flags).GetValue(model);
                 var resource = owned[0]; typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(model, null);
                 Require(resource == null && owned.Count == 0 && firstMesh == null, "3D reference resources were not released");
@@ -3507,6 +3517,27 @@ namespace SnakeClub.Tests.Editor
                     renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex; renderer.Draw(state, "you");
                     Require(models["you"].SkinIndex == SkinCatalog.FirstReferenceIndex && models["you"].gameObject.activeSelf && (raddy == null || !raddy.gameObject.activeSelf),
                         "switching reference identities retained the wrong model");
+                }
+                if (SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex + 2) != null)
+                {
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex + 2; renderer.Draw(state, "you");
+                    var oren = models["you"];
+                    var orangeVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("orenBodyVertices", flags).GetValue(renderer);
+                    Require(oren != null && oren.SkinIndex == SkinCatalog.FirstReferenceIndex + 2 && oren.gameObject.activeSelf &&
+                        !sprites["you"].enabled && orangeVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        "Oren 3D did not show its own model and continuous body");
+                    Require(oren.transform.Find("head pivot/head parts/headphone band") != null &&
+                        oren.transform.Find("head pivot/head parts/earcup -1") != null &&
+                        oren.transform.Find("head pivot/head parts/antenna tip 1") != null,
+                        "Oren lost its headphones or antennae");
+                    renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
+                    Require(oren.gameObject.activeSelf && orangeVertices.Count == parts.Count * 12 && referenceVertices.Count == 0,
+                        "Oren elimination lost its orange continuous body");
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex + 1; renderer.Draw(state, "you");
+                    Require(models["you"].SkinIndex == SkinCatalog.FirstReferenceIndex + 1 && models["you"].gameObject.activeSelf &&
+                        (oren == null || !oren.gameObject.activeSelf), "Oren-to-Raddy switch retained the wrong model");
                 }
                 Debug.Log("PASS Unity 3D reference preview respects opt-in, switching, elimination and cleanup");
             }
