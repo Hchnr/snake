@@ -809,8 +809,11 @@ namespace SnakeClub
                         Vector3 midpoint = (positions[i - 1] + positions[i]) * .5f;
                         midpoint.y = .30f + (midpoint.y - .72f) * .5f;
                         Quaternion along = Quaternion.LookRotation(delta);
-                        float bridgeWidth = visualSkin == SkinCatalog.JadeSerpentIndex ? 1.40f : 1.43f;
-                        float bridgeHeight = visualSkin == SkinCatalog.JadeSerpentIndex ? .52f : .53f;
+                        // Give the head-to-neck join more overlap, then taper it
+                        // into the existing body without changing collision geometry.
+                        float neckBlend = Mathf.Clamp01((i - 1f) / 4f);
+                        float bridgeWidth = visualSkin == SkinCatalog.JadeSerpentIndex ? Mathf.Lerp(1.47f, 1.40f, neckBlend) : 1.43f;
+                        float bridgeHeight = visualSkin == SkinCatalog.JadeSerpentIndex ? Mathf.Lerp(.55f, .52f, neckBlend) : .53f;
                         list.Add(Matrix4x4.TRS(midpoint, along, new Vector3(width * bridgeWidth * neckWidth, width * bridgeHeight, delta.magnitude + width * .55f)));
                     }
                 }
