@@ -54,6 +54,8 @@ namespace SnakeClub
         private sealed class ReferenceBodySnapshot
         {
             public readonly List<Vector3> positions = new List<Vector3>();
+            public readonly List<Matrix4x4> segments = new List<Matrix4x4>();
+            public bool segmented;
             public StrengthAppearanceValues appearance;
         }
         private readonly Dictionary<string, ReferenceBodySnapshot> referenceBodySnapshots = new Dictionary<string, ReferenceBodySnapshot>();
@@ -697,20 +699,28 @@ namespace SnakeClub
                             deadModel.transform.position = referencePose.position + view.transform.up * (.35f * progress);
                             deadModel.transform.localScale = referencePose.scale * (1f - progress);
                             visibleReferenceModels.Add(snake.id);
-                            if (referenceBodySnapshots.TryGetValue(snake.id, out var snapshot) &&
-                                referenceBodyVertices.Count + snapshot.positions.Count * JadeBodySides <= 65535)
+                            if (referenceBodySnapshots.TryGetValue(snake.id, out var snapshot))
                             {
                                 float remaining = 1f - progress;
-                                var a = snapshot.appearance;
-                                var shrinking = new StrengthAppearanceValues(a.BodyWidth * remaining, a.HeadScale, a.TailRatio, a.Glow);
-                                AddBodySurface(snapshot.positions, shrinking, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
-                                int last = snapshot.positions.Count - 1;
-                                Vector3 tail = snapshot.positions[last]; tail.y = .30f + (tail.y - .72f) * .5f;
-                                Vector3 axis = snapshot.positions[last - 1] - tail; axis.y = 0f;
-                                Quaternion rotation = axis.sqrMagnitude > .0001f ? Quaternion.LookRotation(axis) : Quaternion.identity;
-                                float width = a.BodyWidth * a.TailRatio;
-                                bodies[8].Add(Matrix4x4.TRS(tail, rotation, new Vector3(width * 1.48f * remaining,
-                                    width * .55f * remaining, Mathf.Max(1.18f, width * 1.75f) * remaining)));
+                                if (snapshot.segmented)
+                                {
+                                    // Preserve overlap along the body path while narrowing its cross-section.
+                                    Matrix4x4 shrink = Matrix4x4.Scale(new Vector3(remaining, remaining, 1f));
+                                    foreach (var segment in snapshot.segments) bodies[8].Add(segment * shrink);
+                                }
+                                else if (referenceBodyVertices.Count + snapshot.positions.Count * JadeBodySides <= 65535)
+                                {
+                                    var a = snapshot.appearance;
+                                    var shrinking = new StrengthAppearanceValues(a.BodyWidth * remaining, a.HeadScale, a.TailRatio, a.Glow);
+                                    AddBodySurface(snapshot.positions, shrinking, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
+                                    int last = snapshot.positions.Count - 1;
+                                    Vector3 tail = snapshot.positions[last]; tail.y = .30f + (tail.y - .72f) * .5f;
+                                    Vector3 axis = snapshot.positions[last - 1] - tail; axis.y = 0f;
+                                    Quaternion rotation = axis.sqrMagnitude > .0001f ? Quaternion.LookRotation(axis) : Quaternion.identity;
+                                    float width = a.BodyWidth * a.TailRatio;
+                                    bodies[8].Add(Matrix4x4.TRS(tail, rotation, new Vector3(width * 1.48f * remaining,
+                                        width * .55f * remaining, Mathf.Max(1.18f, width * 1.75f) * remaining)));
+                                }
                             }
                         }
                         else { referenceExitPoses.Remove(snake.id); referenceBodySnapshots.Remove(snake.id); }
@@ -763,9 +773,9 @@ namespace SnakeClub
                 // continue to use the existing instanced segment fallback.
                 bool continuousJade = StrengthBodyVisual && characterSprite != null && visualSkin == SkinCatalog.JadeSerpentIndex &&
                     positions.Count >= 2 && jadeVertices.Count + positions.Count * JadeBodySides <= 65535;
-                bool referenceBodyCandidate = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&
-                    visualSkin == SkinCatalog.FirstReferenceIndex && positions.Count >= 2 &&
-                    referenceBodyVertices.Count + positions.Count * JadeBodySides <= 65535;
+                bool referenceBodyEligible = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&
+                    visualSkin == SkinCatalog.FirstReferenceIndex && positions.Count >= 2;
+                bool referenceBodyCandidate = referenceBodyEligible && referenceBodyVertices.Count + positions.Count * JadeBodySides <= 65535;
                 bool continuousReference = referenceBodyCandidate && CanSweepBody(positions, referenceBodyFallback.Contains(snake.id));
                 if (!referenceBodyCandidate || continuousReference) referenceBodyFallback.Remove(snake.id);
                 else referenceBodyFallback.Add(snake.id);
@@ -775,9 +785,11 @@ namespace SnakeClub
                     AddBodySurface(positions, appearance, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
                     if (!referenceBodySnapshots.TryGetValue(snake.id, out var snapshot))
                         referenceBodySnapshots[snake.id] = snapshot = new ReferenceBodySnapshot();
+                    snapshot.segmented = false; snapshot.segments.Clear();
                     snapshot.positions.Clear(); snapshot.positions.AddRange(positions); snapshot.appearance = appearance;
                 }
-                else referenceBodySnapshots.Remove(snake.id);
+                else if (!referenceBodyEligible) referenceBodySnapshots.Remove(snake.id);
+                int referenceBodyFirst = list.Count;
                 // Segment rotation must use the current positions of both
                 // neighbours, even when rendering from tail to head.
                 for (int i = snake.segments.Count - 1; i >= 0; i--)
@@ -902,6 +914,13 @@ namespace SnakeClub
                         float bridgeHeight = visualSkin == SkinCatalog.JadeSerpentIndex ? Mathf.Lerp(.55f, .52f, neckBlend) : .53f;
                         list.Add(Matrix4x4.TRS(midpoint, along, new Vector3(width * bridgeWidth * neckWidth, width * bridgeHeight, delta.magnitude + width * .55f)));
                     }
+                }
+                if (referenceBodyEligible && !continuousReference)
+                {
+                    if (!referenceBodySnapshots.TryGetValue(snake.id, out var snapshot))
+                        referenceBodySnapshots[snake.id] = snapshot = new ReferenceBodySnapshot();
+                    snapshot.segmented = true; snapshot.positions.Clear(); snapshot.segments.Clear();
+                    for (int i = referenceBodyFirst; i < list.Count; i++) snapshot.segments.Add(list[i]);
                 }
                 Vector3 forward = new Vector3(Mathf.Cos(snake.angle), 0, Mathf.Sin(snake.angle));
                 Vector3 side = new Vector3(-forward.z, 0, forward.x);
