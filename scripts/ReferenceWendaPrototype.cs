@@ -8,7 +8,8 @@ namespace SnakeClub
   {
     static readonly Dictionary<string, SnakeWendaPrototype> instances = new Dictionary<string, SnakeWendaPrototype>();
     readonly List<Object> owned = new List<Object>();
-    Material white, face;
+    Renderer[] parts;
+    Material white, outline, face;
     static Material Mat(Color c) { var m = new Material(Shader.Find("Standard")); m.color = c; m.SetFloat("_Glossiness", .22f); return m; }
     static Transform Part(Transform parent, string name, Mesh mesh, Material mat, Vector3 p, Vector3 scale)
     {
@@ -19,7 +20,11 @@ namespace SnakeClub
     static Mesh Prism(Vector2 a, Vector2 b, Vector2 c, float depth)
     {
       var m = new Mesh(); m.vertices = new[] { new Vector3(a.x, a.y, -depth), new Vector3(b.x, b.y, -depth), new Vector3(c.x, c.y, -depth), new Vector3(a.x, a.y, depth), new Vector3(b.x, b.y, depth), new Vector3(c.x, c.y, depth) };
-      m.triangles = new[] { 0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5 }; m.RecalculateNormals(); return m;
+      bool clockwise = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0f;
+      m.triangles = clockwise
+        ? new[] { 0, 1, 2, 3, 5, 4, 0, 4, 1, 0, 3, 4, 1, 5, 2, 1, 4, 5, 2, 3, 0, 2, 5, 3 }
+        : new[] { 0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5 };
+      m.RecalculateNormals(); return m;
     }
     static Mesh Frustum()
     {
@@ -52,6 +57,7 @@ namespace SnakeClub
     void Build()
     {
       white = Mat(new Color(.95f, .97f, 1f)); owned.Add(white);
+      outline = Mat(new Color(.48f, .51f, .54f)); owned.Add(outline);
       face = new Material(Shader.Find("Sprites/Default")); face.mainTexture = SkinVisual.Texture(SnakeClub.Core.SkinCatalog.FirstReferenceIndex); owned.Add(face);
       var sphereObj = GameObject.CreatePrimitive(PrimitiveType.Sphere); var sphere = sphereObj.GetComponent<MeshFilter>().sharedMesh; Destroy(sphereObj);
       var frustum = Own(Frustum());
@@ -59,11 +65,22 @@ namespace SnakeClub
       Part(transform, "head", sphere, white, new Vector3(0, 1.85f, 0), new Vector3(1.75f, 1.66f, 1.20f));
       var leftEar = Own(Prism(new Vector2(-.80f, 2.05f), new Vector2(-.88f, 3.55f), new Vector2(-.18f, 2.50f), .13f));
       var rightEar = Own(Prism(new Vector2(.80f, 2.05f), new Vector2(.18f, 2.50f), new Vector2(.88f, 3.55f), .13f));
-      Part(transform, "left ear", leftEar, white, Vector3.zero, Vector3.one); Part(transform, "right ear", rightEar, white, Vector3.zero, Vector3.one);
+      Part(transform, "left ear outline", leftEar, outline, Vector3.zero, Vector3.one);
+      Part(transform, "right ear outline", rightEar, outline, Vector3.zero, Vector3.one);
+      var leftEarInset = Own(Prism(new Vector2(-.76f, 2.19f), new Vector2(-.83f, 3.35f), new Vector2(-.29f, 2.51f), .145f));
+      var rightEarInset = Own(Prism(new Vector2(.76f, 2.19f), new Vector2(.29f, 2.51f), new Vector2(.83f, 3.35f), .145f));
+      Part(transform, "left ear inset", leftEarInset, white, Vector3.zero, Vector3.one);
+      Part(transform, "right ear inset", rightEarInset, white, Vector3.zero, Vector3.one);
       var leftSpike = Own(Prism(new Vector2(-.55f, 1.60f), new Vector2(-1.25f, 1.85f), new Vector2(-.63f, 2.00f), .10f));
       var rightSpike = Own(Prism(new Vector2(.55f, 1.60f), new Vector2(.63f, 2.00f), new Vector2(1.25f, 1.85f), .10f));
-      Part(transform, "left cheek", leftSpike, white, Vector3.zero, Vector3.one); Part(transform, "right cheek", rightSpike, white, Vector3.zero, Vector3.one);
+      Part(transform, "left cheek outline", leftSpike, outline, Vector3.zero, Vector3.one);
+      Part(transform, "right cheek outline", rightSpike, outline, Vector3.zero, Vector3.one);
+      var leftCheekInset = Own(Prism(new Vector2(-.61f, 1.68f), new Vector2(-1.08f, 1.85f), new Vector2(-.67f, 1.93f), .115f));
+      var rightCheekInset = Own(Prism(new Vector2(.61f, 1.68f), new Vector2(.67f, 1.93f), new Vector2(1.08f, 1.85f), .115f));
+      Part(transform, "left cheek inset", leftCheekInset, white, Vector3.zero, Vector3.one);
+      Part(transform, "right cheek inset", rightCheekInset, white, Vector3.zero, Vector3.one);
       Part(transform, "curved face", Own(FaceSurface()), face, Vector3.zero, Vector3.one);
+      parts = GetComponentsInChildren<Renderer>();
     }
     public static void Show(string id, Vector3 position, float scale, float heading, float visualTime, bool reducedEffects)
     {
@@ -75,6 +92,28 @@ namespace SnakeClub
     public static void HideAll()
     {
       foreach (var model in instances.Values) if (model != null) model.gameObject.SetActive(false);
+    }
+    public static bool TryScreenBounds(string id, Camera camera, out Rect result)
+    {
+      result = default;
+      if (camera == null || string.IsNullOrEmpty(id) || !instances.TryGetValue(id, out var model) || model == null || !model.gameObject.activeInHierarchy || model.parts == null) return false;
+      float left = float.PositiveInfinity, right = float.NegativeInfinity, bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+      foreach (var part in model.parts)
+      {
+        if (part == null || !part.enabled) continue;
+        Bounds bounds = part.bounds;
+        for (int i = 0; i < 8; i++)
+        {
+          Vector3 point = camera.WorldToScreenPoint(new Vector3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
+            (i & 2) == 0 ? bounds.min.y : bounds.max.y, (i & 4) == 0 ? bounds.min.z : bounds.max.z));
+          if (point.z <= 0f) continue;
+          left = Mathf.Min(left, point.x); right = Mathf.Max(right, point.x);
+          bottom = Mathf.Min(bottom, point.y); top = Mathf.Max(top, point.y);
+        }
+      }
+      if (float.IsInfinity(left) || right <= left || top <= bottom) return false;
+      result = Rect.MinMaxRect(left, bottom, right, top);
+      return true;
     }
     void OnDestroy() { foreach (var item in owned) if (item != null) Destroy(item); }
   }

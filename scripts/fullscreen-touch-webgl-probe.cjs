@@ -208,7 +208,9 @@ async function main() {
   }
   if (process.env.SNAKE_TOUCH_REFERENCE_3D === '1') {
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_3D_READY you'), '3D reference prototype created');
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_3D_BOUNDS'), '3D reference projected bounds');
     console.log('PASS experimental 3D reference prototype created (inspect screenshot for appearance)');
+    console.log('PASS 3D reference reports projected bounds for character UI');
   }
   if (process.env.SNAKE_TOUCH_STRENGTH_GLOW_DIR) {
     const directory = process.env.SNAKE_TOUCH_STRENGTH_GLOW_DIR;
@@ -418,9 +420,17 @@ async function main() {
     fs.writeFileSync(path.join(directory, 'shrunk.png'), Buffer.from(result.data, 'base64'));
     console.log('PASS actual renderer zooms out and back after injected growth and shrink: ' + [zoomAt(1), zoomAt(100), zoomAt(280)].join(' -> '));
   }
+  async function captureReferenceTurn(name) {
+    if (process.env.SNAKE_TOUCH_REFERENCE_3D !== '1' || !process.env.SNAKE_GROWTH_CAPTURE_DIR) return;
+    await delay(150);
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(process.env.SNAKE_GROWTH_CAPTURE_DIR, name + '.png'), Buffer.from(screenshot.data, 'base64'));
+  }
   await drag('top-left', 10, 20, 10, 100, 192);
+  await captureReferenceTurn('drag-down');
   await drag('top status text', 120, 80, 180, 80, 0);
   await drag('top-right', 530, 20, 450, 20, 128);
+  await captureReferenceTurn('drag-left');
   await drag('bottom-left', 10, 940, 10, 860, 64);
   await drag('bottom-right', 530, 940, 450, 940, 128);
   if (viewportWidth !== 540 || viewportHeight !== 960) {
