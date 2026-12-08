@@ -3264,6 +3264,13 @@ namespace SnakeClub.Tests.Editor
             Require(!config.Reference3DPreview, "3D reference preview enabled without reference preview");
             config.allowReferenceSkinPreview = true;
             Require(config.Reference3DPreview, "3D reference preview did not honor explicit opt-in");
+            var canSweep = typeof(ArenaRenderer).GetMethod("CanSweepBody", BindingFlags.Static | BindingFlags.NonPublic);
+            var path = new System.Collections.Generic.List<Vector3> { Vector3.zero, Vector3.right, Vector3.right + Vector3.forward };
+            Require((bool)canSweep.Invoke(null, new object[] { path }), "ordinary body curve should remain continuous");
+            path[2] = Vector3.zero;
+            Require(!(bool)canSweep.Invoke(null, new object[] { path }), "body reversal should not sweep a twisted mesh");
+            path[2] = Vector3.right;
+            Require(!(bool)canSweep.Invoke(null, new object[] { path }), "coincident body rings should not sweep a mesh");
             var body = (Mesh)typeof(ReferenceWenda3D).GetMethod("BodySurface", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
             try
             {
@@ -3304,6 +3311,15 @@ namespace SnakeClub.Tests.Editor
                     Mathf.Abs(neck.z - state.snakes[0].segments[0].y) < .001f, "3D body did not begin at the head");
                 renderer.Draw(state, "you");
                 Require(ReferenceEquals(model, models["you"]), "3D reference was recreated between frames");
+                var parts = state.snakes[0].segments;
+                Point previousSegment = parts[1]; parts[1] = parts[0];
+                var smoothed = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Vector3>>)typeof(ArenaRenderer).GetField("smoothed", flags).GetValue(renderer);
+                smoothed.Clear(); renderer.Draw(state, "you");
+                var bodies = (System.Collections.Generic.List<Matrix4x4>[])typeof(ArenaRenderer).GetField("bodies", flags).GetValue(renderer);
+                Require(referenceVertices.Count == 0 && bodies[8].Count > 0 && model.gameObject.activeSelf,
+                    "overlapping rings did not fall back to visible body segments");
+                parts[1] = previousSegment; smoothed.Clear(); renderer.Draw(state, "you");
+                Require(referenceVertices.Count == parts.Count * 12, "continuous body did not recover after overlap");
                 renderer.SelectedSkin = 0; renderer.Draw(state, "you");
                 Require(!model.gameObject.activeSelf && sprites["you"].enabled && referenceVertices.Count == 0, "switching skin retained the 3D model or body");
                 renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
