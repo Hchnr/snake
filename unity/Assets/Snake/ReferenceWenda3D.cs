@@ -8,6 +8,9 @@ namespace SnakeClub
   public sealed class ReferenceWenda3D : MonoBehaviour
   {
     readonly List<Object> owned = new List<Object>();
+    static readonly Dictionary<string, Mesh> sharedMeshes = new Dictionary<string, Mesh>();
+    static int meshUsers;
+    bool initialized;
     Renderer[] parts;
     Transform headPivot;
     Material white, outline, face;
@@ -17,7 +20,14 @@ namespace SnakeClub
       var obj = new GameObject(name); obj.transform.SetParent(parent, false); obj.transform.localPosition = p; obj.transform.localScale = scale;
       obj.AddComponent<MeshFilter>().sharedMesh = mesh; obj.AddComponent<MeshRenderer>().sharedMaterial = mat; return obj.transform;
     }
-    Mesh Own(Mesh m) { owned.Add(m); return m; }
+    static Mesh SharedMesh(string key, System.Func<Mesh> create)
+    {
+      if (!sharedMeshes.TryGetValue(key, out var mesh) || mesh == null)
+      {
+        mesh = create(); sharedMeshes[key] = mesh;
+      }
+      return mesh;
+    }
     static Mesh Prism(Vector2 a, Vector2 b, Vector2 c, float depth)
     {
       var m = new Mesh(); m.vertices = new[] { new Vector3(a.x, a.y, -depth), new Vector3(b.x, b.y, -depth), new Vector3(c.x, c.y, -depth), new Vector3(a.x, a.y, depth), new Vector3(b.x, b.y, depth), new Vector3(c.x, c.y, depth) };
@@ -95,34 +105,37 @@ namespace SnakeClub
     }
     public void Initialize()
     {
+      if (initialized) return;
+      initialized = true; meshUsers++;
       white = Mat(new Color(.95f, .97f, 1f)); owned.Add(white);
       outline = Mat(new Color(.48f, .51f, .54f)); owned.Add(outline);
       face = new Material(Shader.Find("Sprites/Default")); face.mainTexture = SkinVisual.Texture(SnakeClub.Core.SkinCatalog.FirstReferenceIndex); owned.Add(face);
-      var sphereObj = GameObject.CreatePrimitive(PrimitiveType.Sphere); var sphere = sphereObj.GetComponent<MeshFilter>().sharedMesh; Destroy(sphereObj);
-      var body = Own(BodySurface());
+      var sphereObj = GameObject.CreatePrimitive(PrimitiveType.Sphere); var sphere = sphereObj.GetComponent<MeshFilter>().sharedMesh;
+      if (Application.isPlaying) Destroy(sphereObj); else DestroyImmediate(sphereObj);
+      var body = SharedMesh("body", BodySurface);
       Part(transform, "body", body, white, Vector3.zero, Vector3.one);
       headPivot = new GameObject("head pivot").transform;
       headPivot.SetParent(transform, false); headPivot.localPosition = new Vector3(0, 1.25f, 0);
       Transform headParts = new GameObject("head parts").transform;
       headParts.SetParent(headPivot, false); headParts.localPosition = new Vector3(0, -1.25f, 0);
       Part(headParts, "head", sphere, white, new Vector3(0, 1.85f, 0), new Vector3(1.75f, 1.66f, 1.20f));
-      var leftEar = Own(Prism(new Vector2(-.80f, 2.05f), new Vector2(-.88f, 3.55f), new Vector2(-.18f, 2.50f), .13f));
-      var rightEar = Own(Prism(new Vector2(.80f, 2.05f), new Vector2(.18f, 2.50f), new Vector2(.88f, 3.55f), .13f));
+      var leftEar = SharedMesh("left-ear", () => Prism(new Vector2(-.80f, 2.05f), new Vector2(-.88f, 3.55f), new Vector2(-.18f, 2.50f), .13f));
+      var rightEar = SharedMesh("right-ear", () => Prism(new Vector2(.80f, 2.05f), new Vector2(.18f, 2.50f), new Vector2(.88f, 3.55f), .13f));
       Part(headParts, "left ear outline", leftEar, outline, Vector3.zero, Vector3.one);
       Part(headParts, "right ear outline", rightEar, outline, Vector3.zero, Vector3.one);
-      var leftEarInset = Own(Prism(new Vector2(-.76f, 2.19f), new Vector2(-.83f, 3.35f), new Vector2(-.29f, 2.51f), .145f));
-      var rightEarInset = Own(Prism(new Vector2(.76f, 2.19f), new Vector2(.29f, 2.51f), new Vector2(.83f, 3.35f), .145f));
+      var leftEarInset = SharedMesh("left-ear-inset", () => Prism(new Vector2(-.76f, 2.19f), new Vector2(-.83f, 3.35f), new Vector2(-.29f, 2.51f), .145f));
+      var rightEarInset = SharedMesh("right-ear-inset", () => Prism(new Vector2(.76f, 2.19f), new Vector2(.29f, 2.51f), new Vector2(.83f, 3.35f), .145f));
       Part(headParts, "left ear inset", leftEarInset, white, Vector3.zero, Vector3.one);
       Part(headParts, "right ear inset", rightEarInset, white, Vector3.zero, Vector3.one);
-      var leftSpike = Own(Prism(new Vector2(-.55f, 1.60f), new Vector2(-1.25f, 1.85f), new Vector2(-.63f, 2.00f), .10f));
-      var rightSpike = Own(Prism(new Vector2(.55f, 1.60f), new Vector2(.63f, 2.00f), new Vector2(1.25f, 1.85f), .10f));
+      var leftSpike = SharedMesh("left-cheek", () => Prism(new Vector2(-.55f, 1.60f), new Vector2(-1.25f, 1.85f), new Vector2(-.63f, 2.00f), .10f));
+      var rightSpike = SharedMesh("right-cheek", () => Prism(new Vector2(.55f, 1.60f), new Vector2(.63f, 2.00f), new Vector2(1.25f, 1.85f), .10f));
       Part(headParts, "left cheek outline", leftSpike, outline, Vector3.zero, Vector3.one);
       Part(headParts, "right cheek outline", rightSpike, outline, Vector3.zero, Vector3.one);
-      var leftCheekInset = Own(Prism(new Vector2(-.61f, 1.68f), new Vector2(-1.08f, 1.85f), new Vector2(-.67f, 1.93f), .115f));
-      var rightCheekInset = Own(Prism(new Vector2(.61f, 1.68f), new Vector2(.67f, 1.93f), new Vector2(1.08f, 1.85f), .115f));
+      var leftCheekInset = SharedMesh("left-cheek-inset", () => Prism(new Vector2(-.61f, 1.68f), new Vector2(-1.08f, 1.85f), new Vector2(-.67f, 1.93f), .115f));
+      var rightCheekInset = SharedMesh("right-cheek-inset", () => Prism(new Vector2(.61f, 1.68f), new Vector2(.67f, 1.93f), new Vector2(1.08f, 1.85f), .115f));
       Part(headParts, "left cheek inset", leftCheekInset, white, Vector3.zero, Vector3.one);
       Part(headParts, "right cheek inset", rightCheekInset, white, Vector3.zero, Vector3.one);
-      Part(headParts, "curved face", Own(FaceSurface()), face, Vector3.zero, Vector3.one);
+      Part(headParts, "curved face", SharedMesh("face", FaceSurface), face, Vector3.zero, Vector3.one);
       parts = GetComponentsInChildren<Renderer>();
     }
     public void Show(Vector3 position, float scale, float heading, float visualTime, bool reducedEffects)
@@ -171,6 +184,15 @@ namespace SnakeClub
         if (Application.isPlaying) Destroy(item); else DestroyImmediate(item);
       }
       owned.Clear();
+      if (!initialized) return;
+      initialized = false;
+      if (--meshUsers != 0) return;
+      foreach (var mesh in sharedMeshes.Values)
+      {
+        if (mesh == null) continue;
+        if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh);
+      }
+      sharedMeshes.Clear();
     }
   }
 }

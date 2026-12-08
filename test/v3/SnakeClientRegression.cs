@@ -3310,6 +3310,17 @@ namespace SnakeClub.Tests.Editor
                 Require(models.TryGetValue("you", out var model) && model != null && model.gameObject.activeSelf && !sprites["you"].enabled &&
                     renderer.TryCharacterScreenBounds("you", out var bounds) && bounds.width > 0 && bounds.height > 0,
                     "3D reference was not displayed with usable bounds");
+                var sibling = new GameObject("second 3D reference"); sibling.transform.SetParent(root.transform, false);
+                var otherModel = sibling.AddComponent<ReferenceWenda3D>(); otherModel.Initialize();
+                var firstMesh = model.transform.Find("body").GetComponent<MeshFilter>().sharedMesh;
+                var secondMesh = otherModel.transform.Find("body").GetComponent<MeshFilter>().sharedMesh;
+                Require(ReferenceEquals(firstMesh, secondMesh), "reference characters did not share immutable geometry");
+                int childCount = sibling.transform.childCount; otherModel.Initialize();
+                Require(sibling.transform.childCount == childCount, "reinitializing a reference character duplicated its parts");
+                typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(otherModel, null);
+                UnityEngine.Object.DestroyImmediate(sibling);
+                Require(firstMesh != null && model.transform.Find("body").GetComponent<MeshFilter>().sharedMesh == firstMesh,
+                    "destroying one character destroyed another character's shared mesh");
                 Require(referenceVertices.Count == state.snakes[0].segments.Count * 12, "3D reference body was not continuous");
                 Vector3 neck = (referenceVertices[0] + referenceVertices[6]) * .5f;
                 Require(Mathf.Abs(neck.x - state.snakes[0].segments[0].x) < .001f &&
@@ -3336,7 +3347,7 @@ namespace SnakeClub.Tests.Editor
                 Require(!model.gameObject.activeSelf && !sprites["you"].enabled && referenceVertices.Count == 0, "eliminated 3D reference remained visible");
                 var owned = (System.Collections.Generic.List<UnityEngine.Object>)typeof(ReferenceWenda3D).GetField("owned", flags).GetValue(model);
                 var resource = owned[0]; typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(model, null);
-                Require(resource == null && owned.Count == 0, "3D reference resources were not released");
+                Require(resource == null && owned.Count == 0 && firstMesh == null, "3D reference resources were not released");
                 Debug.Log("PASS Unity 3D reference preview respects opt-in, switching, elimination and cleanup");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
