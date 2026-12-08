@@ -98,6 +98,7 @@ namespace SnakeClub.Tests.Editor
                 TestStrengthViewSimulationIsolation(true);
                 TestStrengthViewVisibility();
                 TestGrowthAndShrinkCamera();
+                TestScreenAlignedSteering();
                 TestOfflineCosmeticTrial();
                 TestConnectedStrengthCosmeticTrial();
                 TestDefaultStrengthMain();
@@ -2441,7 +2442,7 @@ namespace SnakeClub.Tests.Editor
                 var next = new PveFixedWorld(59, false, null, true, localAdvantage: true).RenderState();
                 renderer.Draw(next, "you");
                 Point head = next.snakes.Find(s => s.id == "you").segments[0];
-                Require(Vector3.Distance(camera.transform.position, new Vector3(head.x, 29, head.y - 29f / Mathf.Tan(45f * Mathf.Deg2Rad))) < .001f &&
+                Require(Vector3.Distance(camera.transform.position, new Vector3(head.x, 29, head.y - 29f / Mathf.Tan(camera.transform.eulerAngles.x * Mathf.Deg2Rad))) < .001f &&
                     Mathf.Abs(camera.orthographicSize - GrowthView.CameraSize(next.snakes.Find(s => s.id == "you").segments.Count, false, 1)) < .01f,
                     "new strength match did not reset camera");
                 renderer.StrengthBodyVisual = false;
@@ -2995,6 +2996,37 @@ namespace SnakeClub.Tests.Editor
                 Call("RetryMatch"); var retry = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(retry.LocalGrowthLevel == 11 && retry.LocalBoostReserve, "retry did not preserve boost comparison");
                 Debug.Log("PASS Unity boost comparison preserves setup and excludes progression");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestScreenAlignedSteering()
+        {
+            var root = new GameObject("Screen-aligned steering regression");
+            try
+            {
+                var renderer = root.AddComponent<ArenaRenderer>();
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var input = new Point(1, 1).Normalized;
+                Require(Point.Distance(renderer.ScreenDirectionToArena(input), input) < .001f, "missing camera did not preserve input");
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                var camera = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
+                foreach (float pitch in new[] { 35f, 45f, 60f }) foreach (float yaw in new[] { 0f, 30f })
+                foreach (var screen in new[] { new Point(1, 1), new Point(-1, 1), new Point(1, -1), new Point(-1, -1), new Point(0, 1), new Point(1, 0) })
+                {
+                    camera.transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
+                    var world = renderer.ScreenDirectionToArena(screen);
+                    Vector3 origin = camera.transform.position + camera.transform.forward * 40f;
+                    Vector3 a = camera.WorldToScreenPoint(origin), b = camera.WorldToScreenPoint(origin + new Vector3(world.x, 0, world.y));
+                    Vector2 projected = new Vector2(b.x - a.x, b.y - a.y).normalized;
+                    Vector2 expected = new Vector2(screen.x, screen.y).normalized;
+                    Require(Vector2.Distance(projected, expected) < .002f, "diagonal screen drag did not match camera projection");
+                }
+                camera.transform.rotation = Quaternion.identity;
+                Require(Point.Distance(renderer.ScreenDirectionToArena(input), input) < .001f, "edge-on camera did not fall back safely");
+                camera.orthographic = false;
+                Require(Point.Distance(renderer.ScreenDirectionToArena(input), input) < .001f, "unsupported camera did not fall back safely");
+                Debug.Log("PASS Unity steering aligns with the projected screen direction");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

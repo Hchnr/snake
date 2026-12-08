@@ -118,7 +118,7 @@ namespace SnakeClub
       {
         float px = 2f * x / n - 1f, py = 2f * y / n - 1f; float r = Mathf.Min(.999f, px * px + py * py);
         float depth = Mathf.Sqrt(1f - r) + .025f;
-        float tilt = 45f * Mathf.Deg2Rad, sn = Mathf.Sin(tilt), cs = Mathf.Cos(tilt);
+        float tilt = 35f * Mathf.Deg2Rad, sn = Mathf.Sin(tilt), cs = Mathf.Cos(tilt);
         vertices.Add(new Vector3(px * .875f, 1.85f + .83f * (py * cs + depth * sn), .60f * (py * sn - depth * cs)));
         uv.Add(skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 1 ? new Vector2(.5f + px * .255f, .663f + py * .208f) :
           skinIndex == SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2 ? new Vector2(.47f + px * .29f, .58f + py * .185f) :

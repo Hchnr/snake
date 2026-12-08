@@ -587,6 +587,9 @@ namespace SnakeClub
             return player != null && player.alive;
         }
 
+        private Point ScreenDirectionToArena(Point direction)
+            => arenaRenderer != null ? arenaRenderer.ScreenDirectionToArena(direction) : direction.Normalized;
+
         private void ReadControls()
         {
             float x = 0, y = 0;
@@ -596,7 +599,7 @@ namespace SnakeClub
             if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) y--;
             pointerBoost = Input.GetKey(KeyCode.Space);
             bool acted = x != 0 || y != 0 || pointerBoost;
-            if (x != 0 || y != 0) { direction = new Point(x, y).Normalized; hasSteered = true; }
+            if (x != 0 || y != 0) { direction = ScreenDirectionToArena(new Point(x, y)); hasSteered = true; }
 
             activeTouchIds.Clear();
             for (int i = 0; i < Input.touchCount; i++)
@@ -607,7 +610,7 @@ namespace SnakeClub
                     if (touch.phase == TouchPhase.Ended)
                     {
                         Vector2 last = ToVirtual(touch.position);
-                        if (dragSteering.Move(touch.fingerId, new Point(last.x, last.y), out Point next)) { direction = next; acted = true; hasSteered = true; }
+                        if (dragSteering.Move(touch.fingerId, new Point(last.x, last.y), out Point next)) { direction = ScreenDirectionToArena(next); acted = true; hasSteered = true; }
                     }
                     if (dragSteering.End(touch.fingerId)) { suppressPointerUpFrame = Time.frameCount; suppressPendingDragUp = true; }
                 }
@@ -622,7 +625,7 @@ namespace SnakeClub
                 Vector2 position = ToVirtual(touch.position);
                 Point point = new Point(position.x, position.y);
                 if (!dragSteering.Active) dragSteering.Begin(touch.fingerId, point);
-                else if (dragSteering.Move(touch.fingerId, point, out Point next)) { direction = next; acted = true; hasSteered = true; }
+                else if (dragSteering.Move(touch.fingerId, point, out Point next)) { direction = ScreenDirectionToArena(next); acted = true; hasSteered = true; }
             }
             // Holding a second finger adds an optional boost without reserving a screen area.
             if (activeTouchIds.Count > 1) { pointerBoost = true; acted = true; }
@@ -632,10 +635,10 @@ namespace SnakeClub
                 Point point = new Point(position.x, position.y);
                 if (!Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0) && dragSteering.IsTracking(-1)) dragSteering.Reset();
                 if (Input.GetMouseButtonDown(0)) dragSteering.Begin(-1, point);
-                if (Input.GetMouseButton(0) && dragSteering.Move(-1, point, out Point next)) { direction = next; acted = true; hasSteered = true; }
+                if (Input.GetMouseButton(0) && dragSteering.Move(-1, point, out Point next)) { direction = ScreenDirectionToArena(next); acted = true; hasSteered = true; }
                 if (Input.GetMouseButtonUp(0))
                 {
-                    if (dragSteering.Move(-1, point, out Point last)) { direction = last; acted = true; hasSteered = true; }
+                    if (dragSteering.Move(-1, point, out Point last)) { direction = ScreenDirectionToArena(last); acted = true; hasSteered = true; }
                     if (dragSteering.End(-1)) { suppressPointerUpFrame = Time.frameCount; suppressPendingDragUp = true; }
                 }
             }
