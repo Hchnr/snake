@@ -10,6 +10,7 @@ Set SNAKE_STRENGTH_NORMAL_BEST=1 to check the local record on a normal run.
 Set SNAKE_STRENGTH_NORMAL_WAIT=1 to check first-input waiting on a normal run.
 Set SNAKE_STRENGTH_REQUIRE_PROTECTED_BITE=1 to require a real protected first bite.
 Set SNAKE_STRENGTH_CHECK_BODY_SMOOTHING=1 to measure actual body and head positions during play.
+Set SNAKE_STRENGTH_CAPTURE_TURNS=1 with SNAKE_STRENGTH_CAPTURE_DIR to inspect simulated turns.
 Set SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION=1 with capture dir to inspect the two birth-shield cues.
 Set SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT=1 and SNAKE_STRENGTH_CAPTURE_DIR to
 capture an actual same-step multi-fruit effect without freezing the match.
@@ -97,6 +98,8 @@ if require_protection_cue not in ('0', '1'):
     sys.exit('SNAKE_STRENGTH_REQUIRE_PROTECTION_CUE must be 0 or 1.')
 weak_edge_capture = os.environ.get('SNAKE_WEAK_EDGE_CAPTURE_DIR', '')
 body_edge_capture = os.environ.get('SNAKE_BODY_THREAT_CAPTURE_DIR', '')
+if os.environ.get('SNAKE_STRENGTH_CAPTURE_TURNS') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
+    sys.exit('Turn capture requires SNAKE_STRENGTH_CAPTURE_DIR.')
 if os.environ.get('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
     sys.exit('SNAKE_STRENGTH_CAPTURE_MULTI_FRUIT requires SNAKE_STRENGTH_CAPTURE_DIR.')
 if os.environ.get('SNAKE_STRENGTH_CAPTURE_FIRST_BITE') == '1' and not os.environ.get('SNAKE_STRENGTH_CAPTURE_DIR'):
@@ -515,6 +518,10 @@ with tempfile.TemporaryDirectory(prefix='snake-strength-input-') as directory:
                 evidence = next((line for line in result.stdout.splitlines() if line.startswith(prefix)), '')
                 if not evidence: sys.exit('Missing local best evidence: ' + prefix)
                 print(evidence, flush=True)
+        if os.environ.get('SNAKE_STRENGTH_CAPTURE_TURNS') == '1':
+            if 'PASS turn capture completed' not in result.stdout:
+                sys.exit('Missing turn capture evidence.')
+            print('PASS turn capture completed', flush=True)
         if os.environ.get('SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION') == '1':
             evidence = next((line for line in result.stdout.splitlines() if line.startswith('PASS actual opponent protection transition: ')), '')
             if not evidence: sys.exit('Missing opponent protection transition evidence.')

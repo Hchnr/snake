@@ -195,6 +195,13 @@ async function main() {
   console.log('PASS actual second-finger boost used the free allowance and displayed the notice');
   await touch('touchEnd', [point(350, 500, 2)]); await delay(150); await touch('touchEnd', []);
   await capture('protection'); await capture('battle');
+  if (process.env.SNAKE_STRENGTH_CAPTURE_TURNS === '1') {
+    await drag('turn left', 270, 700, 180, 700, 128);
+    await delay(700); await capture('turn-left');
+    await drag('turn down', 270, 700, 270, 790, 192);
+    await delay(700); await capture('turn-down');
+    console.log('PASS turn capture completed');
+  }
   if (process.env.SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION === '1') {
     const initial = events.find(e => /SNAKE_TOUCH_CUE \d+ .*对手也有保护/.test(e));
     if (!initial) throw Error('Did not show protected-opponent guidance');
