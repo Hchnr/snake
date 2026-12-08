@@ -274,7 +274,8 @@ namespace SnakeClub
                 localStrengthRun ? run.localStrengthStartConfig.firstRun : strengthRun ? run.strengthStartConfig.firstRun : run.startConfig.firstRun;
             if (run == null && (api.Config.OpportunitySpawnPreview || api.Config.MultiOpeningPreview)) firstRun = !strengthPracticeTutorialComplete && !opportunityPracticeCompleted;
             if (run == null && api.Config.LocalGrowthPreview) { LoadLocalGrowthOnce(); firstRun = !localGrowthTutorialComplete || (api.Config.ProtectedBitePreview && protectedFirstReplayArmed); }
-            bool guardComparison = run == null && defaultStrength && api.Config.GuardComparisonPreview && guardComparisonVariant >= 0;
+            bool guardComparison = run == null && defaultStrength && StrengthComparisonEnabled && guardComparisonVariant >= 0;
+            bool boostComparison = guardComparison && api.Config.BoostComparisonPreview;
             if (guardComparison) firstRun = guardComparisonFirstRun;
             var profile = run != null && !strengthRun && !localStrengthRun ? run.startConfig.MatchProfile() : practiceProfile;
             bool localStrength = localStrengthRun || (run == null && (defaultStrength || api.Config.StrengthRulesPreview));
@@ -286,12 +287,12 @@ namespace SnakeClub
                 localSqueezeEscape: localStrength, localMultiBite: localStrength, localHeadTieAfterBite: localStrength, localOpeningBoost: localStrength,
                 localFreeBoost: localStrength && (!localStrengthRun || localStrengthV16Run), localOpeningDefense: localStrength && (!localStrengthRun || localStrengthV16Run),
                 localOpeningFruit: localStrength && (!localStrengthRun || localStrengthV16Run),
-                localBiteGuard: localStrengthV17Run || (run == null && (api.Config.BiteGuardPreview || api.Config.LocalStrengthPveV17ServerPreview || (guardComparison && guardComparisonVariant == 1))),
+                localBiteGuard: localStrengthV17Run || (run == null && (api.Config.BiteGuardPreview || api.Config.LocalStrengthPveV17ServerPreview || (guardComparison && !boostComparison && guardComparisonVariant == 1))),
                 localOpportunitySpawn: run == null && api.Config.OpportunitySpawnPreview,
-                localGrowthLevel: growthStrengthRun ? run.localStrengthStartConfig.level : run == null && api.Config.LocalGrowthPreview ? StrengthLocalGrowth.Level(localGrowthXp) : 0,
+                localGrowthLevel: growthStrengthRun ? run.localStrengthStartConfig.level : boostComparison ? boostComparisonLevel : run == null && api.Config.LocalGrowthPreview ? StrengthLocalGrowth.Level(localGrowthXp) : 0,
                 localMultiOpening: growthStrengthRun || (run == null && api.Config.MultiOpeningPreview),
                 localProtectedBite: growthStrengthRun || (run == null && api.Config.ProtectedBitePreview),
-                localBoostReserve: run == null && defaultStrength && api.Config.BoostReservePreview);
+                localBoostReserve: run == null && defaultStrength && api.Config.BoostReservePreview && (!boostComparison || guardComparisonVariant == 1));
             protectedFirstReplayWorld = run == null && api.Config.ProtectedBitePreview && protectedFirstReplayArmed ? fixedPve : null;
             protectedFirstReplayArmed = false;
             state = fixedPve.RenderState();
@@ -385,7 +386,7 @@ namespace SnakeClub
             fixedPve = null;
             defaultStrengthPractice = false;
             activeRun = null;
-            frontPage = api.Config.GuardComparisonPreview && guardComparisonVariant >= 0 ? "guard-comparison" : api.Config.ComparisonPreview && comparisonVariant >= 0 ? "comparison" : "home";
+            frontPage = StrengthComparisonEnabled && guardComparisonVariant >= 0 ? "guard-comparison" : api.Config.ComparisonPreview && comparisonVariant >= 0 ? "comparison" : "home";
             guardComparisonVariant = -1;
             comparisonVariant = -1;
             arenaRenderer.SelectedSkin = EffectiveSkin;
@@ -430,7 +431,7 @@ namespace SnakeClub
                     if (resultVisible)
                     {
                         SnakeState own = state.snakes.Find(s => s.id == playerId);
-                        string title = guardComparisonVariant >= 0 && api.Config.GuardComparisonPreview ? "方案 " + (char)('A' + guardComparisonVariant) + " · 结束" : comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照 " + (char)('A' + comparisonVariant) + " · 结束" : daily != null ? "挑战结束" : fixedPve != null && fixedPve.StrengthPreview ? (StrengthMatchOutcome.IsSharedFirst(state, playerId) ? "并列第一" : resultWon ? "吞食胜利" : "吞食结束") : state.winner == playerId ? "围猎胜利" : "围猎结束";
+                        string title = guardComparisonVariant >= 0 && StrengthComparisonEnabled ? "方案 " + (char)('A' + guardComparisonVariant) + " · 结束" : comparisonVariant >= 0 && api.Config.ComparisonPreview ? "对照 " + (char)('A' + comparisonVariant) + " · 结束" : daily != null ? "挑战结束" : fixedPve != null && fixedPve.StrengthPreview ? (StrengthMatchOutcome.IsSharedFirst(state, playerId) ? "并列第一" : resultWon ? "吞食胜利" : "吞食结束") : state.winner == playerId ? "围猎胜利" : "围猎结束";
                         string stats = comparisonVariant >= 0 && api.Config.ComparisonPreview ?
                             "最长 " + daily.PeakLength + "   ·   淘汰 " + (own != null ? own.kills : 0) :
                             daily != null ? "挑战得分 " + daily.Score + "   ·   淘汰 " + (own != null ? own.kills : 0) + "\n最长 " + daily.PeakLength :

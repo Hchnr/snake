@@ -54,7 +54,8 @@ Set SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT for a controlled two-attacker hit.
 Set SNAKE_TOUCH_MUSIC_DUCK=1 alongside it to inspect real damage ducking.
 Set SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT to inspect offline account messaging.
 Set SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT to inspect offline practice and ranking.
-Set SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT to exercise both comparison choices.
+Set SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT or SNAKE_TOUCH_BOOST_COMPARISON_SCREENSHOT
+to exercise both corresponding comparison choices.
 Set SNAKE_TOUCH_STYLE_AUDIT=1 to check label style reuse during IMGUI drawing.
 """
 from functools import partial
@@ -68,6 +69,7 @@ import sys
 import tempfile
 import threading
 
+comparison_capture = os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOOST_COMPARISON_SCREENSHOT')
 root = Path(__file__).resolve().parent.parent
 editor = Path(os.environ.get('UNITY_EDITOR', '/Applications/Unity/Hub/Editor/6000.0.85f2/Unity.app/Contents/MacOS/Unity'))
 chrome = Path(os.environ.get('SNAKE_CHROME', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'))
@@ -171,6 +173,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False)
     if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalGuardComparison=True)
+    if os.environ.get('SNAKE_TOUCH_BOOST_COMPARISON_SCREENSHOT'):
+        config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalBoostReserve=True, experimentalBoostComparison=True)
     if os.environ.get('SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT'):
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalBoostReserve=True)
     if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
@@ -230,7 +234,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); return; }'
         after = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); Debug.Log("SNAKE_TOUCH_OFFLINE_DAILY practice=" + (daily != null && activeRun == null) + " | " + resultNote); return; }'
         front_path.write_text(inject_once(front, before, after))
-    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+    if comparison_capture:
         front_path = project / 'Assets/Snake/SnakeGameFront.cs'
         front = front_path.read_text()
         before = '            guardComparisonVariant = variant;\n            BeginDefaultStrengthPractice();'
@@ -507,7 +511,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = '                    if (homeVisible && frontPage == "home" && !touchDiagnosticHome) { touchDiagnosticHome = true; Debug.Log("SNAKE_TOUCH_HOME"); }\n' + before
     code = inject_once(code, before, after)
     before = '            state = fixedPve.RenderState();\n            strengthProtectionNotice.Reset(); strengthProtectionNotice.Observe(fixedPve, state, playerId);'
-    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT') else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
+    shield_override = '' if os.environ.get('SNAKE_TOUCH_STREAK_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_GUARD_CONSUME_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT') or comparison_capture else '            foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;\n'
     if os.environ.get('SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT'):
         shield_override += '''            var reserveFighters = (PveFixedFighter[])fixedPve.Fighters;
             reserveFighters[0] = new PveFixedFighter("you", new PveFixedMotion(-11700, 0, 0, 16)) { shieldTicks = 10 };
@@ -618,7 +622,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                 }
                 if (fixedPve.Tick == 1 || fixedPve.Tick == 100 || fixedPve.Tick == 280) Debug.Log("SNAKE_TOUCH_GROWTH_ZOOM " + fixedPve.Tick + " " + Camera.main.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
                 runInputs.Add(heading);''')
-    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+    if comparison_capture:
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 1)
                 {
                     fixedPve.Fighters[0].alive = false;
@@ -638,7 +642,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
         after = '                        Debug.Log("SNAKE_TOUCH_HEAD_LOSS " + outcome + " | " + details.Replace("\\n", " | "));\n' + before
         code = inject_once(code, before, after)
-    if os.environ.get('SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT'):
+    if comparison_capture:
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
         after = '                        Debug.Log("SNAKE_TOUCH_GUARD_RESULT " + title + " | " + details.Replace("\\n", " | "));\n' + before
         code = inject_once(code, before, after)

@@ -29,8 +29,9 @@ namespace SnakeClub
         private bool DefaultStrengthMain => !api.Config.ComparisonPreview && !api.Config.FixedPvePreview &&
             !api.Config.FixedPveServerPreview && !api.Config.StrengthPveServerPreview && !api.Config.LocalStrengthPveServerPreview;
         private int comparisonVariant = -1;
-        private int guardComparisonVariant = -1, guardComparisonSeed;
+        private int guardComparisonVariant = -1, guardComparisonSeed, boostComparisonLevel;
         private bool guardComparisonFirstRun;
+        private bool StrengthComparisonEnabled => api.Config.GuardComparisonPreview || api.Config.BoostComparisonPreview;
         private readonly string[] guardComparisonResults = { "", "" };
         private int friendScore, activeFriendScore = -1;
         private string friendRules = "", activeFriendDate = "", activeFriendRules = "", verifiedShareToken = "";
@@ -162,9 +163,12 @@ namespace SnakeClub
         private void StartMain()
         {
             if (busy) return;
-            if (api.Config.GuardComparisonPreview)
+            if (StrengthComparisonEnabled)
             {
-                guardComparisonSeed = PracticeSeed(); guardComparisonFirstRun = !strengthPracticeTutorialComplete;
+                if (api.Config.BoostComparisonPreview) LoadLocalGrowthOnce();
+                guardComparisonSeed = PracticeSeed();
+                guardComparisonFirstRun = api.Config.BoostComparisonPreview ? !localGrowthTutorialComplete : !strengthPracticeTutorialComplete;
+                boostComparisonLevel = api.Config.BoostComparisonPreview ? StrengthLocalGrowth.Level(localGrowthXp) : 0;
                 guardComparisonVariant = -1; Array.Clear(guardComparisonResults, 0, guardComparisonResults.Length);
                 frontPage = "guard-comparison"; return;
             }
@@ -462,7 +466,7 @@ namespace SnakeClub
 
         private void BeginGuardComparison(int variant)
         {
-            if (busy || !api.Config.GuardComparisonPreview || variant < 0 || variant > 1) return;
+            if (busy || !StrengthComparisonEnabled || variant < 0 || variant > 1) return;
             guardComparisonVariant = variant;
             BeginDefaultStrengthPractice();
         }
@@ -572,7 +576,7 @@ namespace SnakeClub
         {
             var world = fixedPve;
             var run = activeRun;
-            bool guardComparing = api.Config.GuardComparisonPreview && guardComparisonVariant >= 0;
+            bool guardComparing = StrengthComparisonEnabled && guardComparisonVariant >= 0;
             if (guardComparing && guardComparisonVariant < guardComparisonResults.Length && world != null && world.StrengthPreview &&
                 world.Finished && run == null && controlActions > 0)
                 guardComparisonResults[guardComparisonVariant] = "吃 " + world.PlayerSegmentsEaten + " 节 · 失 " + world.PlayerSegmentsLostToBites + " 节 · 存活 " + (world.Tick / PveFixedWorld.TickRate) + " 秒";
@@ -592,8 +596,8 @@ namespace SnakeClub
             bool fixedEval = world != null && !world.StrengthPreview && run != null && run.mode == "fixed-eval" && api.Config.FixedPveServerPreview;
             if ((!strength && !fixedEval) || !api.Connected || api.Profile.playerId != activePlayerId)
             {
-                resultNote = guardComparing ? "护尾对照 · 不计账号奖励或排行" : world != null && world.LocalGrowthLevel > 0 ? (world.LocalMultiOpening ? "四向成长试玩 · 不计账号奖励/排行" : "本机成长加攻防 · 不计账号奖励/排行") : world != null && (world.LocalOpportunitySpawn || world.LocalMultiOpening) ? "开局候选试玩 · 不计账号奖励或排行" : world != null && world.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
-                if (run == null && world != null && world.LocalGrowthLevel > 0)
+                resultNote = guardComparing ? (api.Config.BoostComparisonPreview ? "加速对照 · 不计账号奖励或排行" : "护尾对照 · 不计账号奖励或排行") : world != null && world.LocalGrowthLevel > 0 ? (world.LocalMultiOpening ? "四向成长试玩 · 不计账号奖励/排行" : "本机成长加攻防 · 不计账号奖励/排行") : world != null && (world.LocalOpportunitySpawn || world.LocalMultiOpening) ? "开局候选试玩 · 不计账号奖励或排行" : world != null && world.StrengthPreview ? "试玩 · 不计账号奖励或排行" : "整数规则试玩 · 不计账号奖励或排行";
+                if (!guardComparing && run == null && world != null && world.LocalGrowthLevel > 0)
                 {
                     string growth = RecordLocalGrowth(world, controlActions);
                     if (!string.IsNullOrEmpty(growth)) resultNote += "\n" + growth;
@@ -843,17 +847,18 @@ namespace SnakeClub
             else if (frontPage == "leaderboard") DrawLeaderboard();
             else if (frontPage == "more") DrawMore();
             else if (frontPage == "comparison" && api.Config.ComparisonPreview) DrawComparison();
-            else if (frontPage == "guard-comparison" && api.Config.GuardComparisonPreview) DrawGuardComparison();
+            else if (frontPage == "guard-comparison" && StrengthComparisonEnabled) DrawGuardComparison();
         }
 
         private void DrawGuardComparison()
         {
             Panel(new Rect(75, 360, 930, 1110), new Color(.035f, .065f, .12f, .96f));
-            Label(new Rect(120, 410, 840, 80), "护尾玩法对照", 45, Color.white, TextAnchor.MiddleCenter, true);
-            Label(new Rect(135, 510, 810, 170), "同一初始场景 · 不计奖励或排行\n吃到身体后，护尾方案可短暂减少受击损失\n对手和局势会随操作变化", 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
-            if (Button(new Rect(180, 700, 720, 110), "方案 A · 无护尾", new Color(.13f, .48f, .45f))) BeginGuardComparison(0);
+            bool boost = api.Config.BoostComparisonPreview;
+            Label(new Rect(120, 410, 840, 80), boost ? "加速储备对照" : "护尾玩法对照", 45, Color.white, TextAnchor.MiddleCenter, true);
+            Label(new Rect(135, 510, 810, 170), boost ? "同一场景和本机等级 · 不计成长或排行\n方案 B 吃到身体后可储存免耗加速\n双指使用 · 对手和局势随操作变化" : "同一初始场景 · 不计奖励或排行\n吃到身体后，护尾方案可短暂减少受击损失\n对手和局势会随操作变化", 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
+            if (Button(new Rect(180, 700, 720, 110), boost ? "方案 A · 原有加速" : "方案 A · 无护尾", new Color(.13f, .48f, .45f))) BeginGuardComparison(0);
             Label(new Rect(180, 815, 720, 55), string.IsNullOrEmpty(guardComparisonResults[0]) ? "尚未完成" : guardComparisonResults[0], 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
-            if (Button(new Rect(180, 900, 720, 110), "方案 B · 吞食后护尾", new Color(.21f, .36f, .58f))) BeginGuardComparison(1);
+            if (Button(new Rect(180, 900, 720, 110), boost ? "方案 B · 吞食存加速" : "方案 B · 吞食后护尾", new Color(.21f, .36f, .58f))) BeginGuardComparison(1);
             Label(new Rect(180, 1015, 720, 55), string.IsNullOrEmpty(guardComparisonResults[1]) ? "尚未完成" : guardComparisonResults[1], 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
             if (Button(new Rect(250, 1120, 580, 90), "返回大厅", new Color(.15f, .22f, .31f))) frontPage = "home";
         }
