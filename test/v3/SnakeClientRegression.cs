@@ -851,6 +851,21 @@ namespace SnakeClub.Tests.Editor
                 var opponentSprite = sprites["bot-1"];
                 Require(opponentSprite.transform.localScale.x > opponentSprite.transform.localScale.y && opponentSprite.color.g < 1,
                     "mutual bite did not show the opponent's actual damage reaction");
+                if (SkinVisual.Sprite(SkinCatalog.FirstReferenceIndex) != null)
+                {
+                    int priorSkin = renderer.SelectedSkin;
+                    renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex; renderer.Reference3DPreview = true;
+                    renderer.Draw(match.RenderState(), "you");
+                    var models = (System.Collections.Generic.Dictionary<string, ReferenceWenda3D>)typeof(ArenaRenderer).GetField("referenceModels", flags).GetValue(renderer);
+                    var model = models["you"];
+                    var mat = model.transform.Find("body").GetComponent<MeshRenderer>().sharedMaterial;
+                    Require(model.gameObject.activeSelf && model.transform.localScale.x > model.transform.localScale.y && mat.color.g < .97f,
+                        "actual body damage did not reach the 3D character");
+                    renderer.SelectedSkin = priorSkin; renderer.Reference3DPreview = false;
+                    renderer.Draw(match.RenderState(), "you");
+                    // Edit-mode fixtures invoke the lifecycle callback explicitly.
+                    typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(model, null);
+                }
                 renderer.MotionPaused = true; var pausedScale = playerSprite.transform.localScale;
                 clock.Advance(1f, true); renderer.Draw(match.RenderState(), "you");
                 Require(playerSprite.transform.localScale == pausedScale, "paused damage pose did not freeze");
@@ -3326,9 +3341,16 @@ namespace SnakeClub.Tests.Editor
                 otherModel.Show(Vector3.zero, 1f, .8f, 1.05f, false);
                 Require(otherModel.TryPose(out float pausedTilt, out _) && Mathf.Abs(pausedTilt - turnTilt) < .001f,
                     "3D head lean changed while visual time was paused");
+                otherModel.Show(Vector3.zero, 2f, .8f, 1.05f, false, 1.1f, .88f, .25f);
+                var bodyMaterial = otherModel.transform.Find("body").GetComponent<MeshRenderer>().sharedMaterial;
+                Require(Mathf.Abs(otherModel.transform.localScale.x - 2.2f) < .001f &&
+                    Mathf.Abs(otherModel.transform.localScale.y - 1.76f) < .001f && bodyMaterial.color.g < .97f,
+                    "3D character did not show actual reaction scale and damage tint");
                 otherModel.Show(Vector3.zero, 1f, .8f, 1.1f, true);
                 Require(otherModel.TryPose(out float reducedTilt, out _) && Mathf.Abs(reducedTilt) < .001f,
                     "reduced effects retained animated turn lean");
+                Require(otherModel.transform.localScale == Vector3.one && Mathf.Abs(bodyMaterial.color.g - .97f) < .001f,
+                    "3D character retained damage feedback after reset");
                 int childCount = sibling.transform.childCount; otherModel.Initialize();
                 Require(sibling.transform.childCount == childCount, "reinitializing a reference character duplicated its parts");
                 typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(otherModel, null);
