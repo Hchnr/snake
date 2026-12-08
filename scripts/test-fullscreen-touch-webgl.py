@@ -286,6 +286,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         sys.exit('Distant first-bite check requires SNAKE_TOUCH_FIRST_BITE_SCREENSHOT.')
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_DISTANT') == '1' and os.environ.get('SNAKE_TOUCH_TOPBAR_PRIORITY') == '1':
         sys.exit('Choose either the distant or top-bar first-bite fixture.')
+    if os.environ.get('SNAKE_TOUCH_TOPBAR_NEAR') == '1' and (not os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TOPBAR_PRIORITY') != '1'):
+        sys.exit('Nearby top-bar fixture requires the top-bar first-bite fixture.')
+    if os.environ.get('SNAKE_TOUCH_TOPBAR_NEAR') == '1':
+        before = 'arenaRenderer.FirstBiteTarget(world), world.strengthHeadThreat, playerId);'
+        code = inject_once(code, before, '"", "", playerId); // isolate nearby-character detection')
     if os.environ.get('SNAKE_TOUCH_FIRST_BITE_SCREENSHOT'):
         before = '            nameplateEntries.Add(new NameplateEntry { box = new Rect(placed.x, placed.y, NameplateLayout.Width, NameplateLayout.Height),'
         after = '            if (label.Contains("弱点") && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_FIRST_BITE_LABEL " + label);\n' + before
