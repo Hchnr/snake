@@ -187,6 +187,12 @@ async function main() {
     }
     index = events.length; await tap(88, 58);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home skin=' + skin), 'return with selected skin');
+    if (process.env.SNAKE_TOUCH_SKIN_PERSIST_CHECK === '1') {
+      index = events.length;
+      await call('Page.reload', { ignoreCache: true });
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home skin=' + skin), 'restore selected skin after reload');
+      console.log('PASS offline cosmetic survives page reload');
+    }
     console.log('PASS wardrobe selection, apply and return to home');
   }
   await delay(600); await tap(270, 910); await delay(300);
