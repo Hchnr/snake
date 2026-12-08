@@ -680,19 +680,23 @@ namespace SnakeClub
                     }
                     else if (StrengthBodyVisual && i > 0)
                     {
-                        // Mark actual body-segment centres; taper makes the
-                        // weaker tail distinguishable without adding collision.
+                        // Overlapping, lit body segments give the path volume while
+                        // retaining the actual simulation centres and tapered tail.
                         float progress = (float)i / Mathf.Max(1, snake.segments.Count - 1);
-                        float bead = Mathf.Lerp(.36f, .18f, progress) * (appearance.BodyWidth / .8f);
-                        Vector3 point = positions[i]; point.y = .38f;
-                        scales.Add(Matrix4x4.TRS(point, Quaternion.identity, Vector3.one * bead));
+                        float width = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                        Vector3 direction = positions[i - 1] - positions[i]; direction.y = 0;
+                        Quaternion rotation = direction.sqrMagnitude > .0001f ? Quaternion.LookRotation(direction) : Quaternion.identity;
+                        Vector3 point = positions[i]; point.y = .30f;
+                        list.Add(Matrix4x4.TRS(point, rotation, new Vector3(width * 1.65f, width * .55f, Mathf.Max(.98f, width * 1.45f))));
                     }
                     if (StrengthBodyVisual && i < snake.strengthWeakSegments.Count && snake.strengthWeakSegments[i])
                     {
                         Vector3 point = positions[i];
                         // Fallback spheres also grow and taper. Place the cue
                         // above the actual drawn sphere, not its unscaled size.
-                        point.y = characterSprite != null ? .45f : positions[i].y + taper * fallbackPart * .5f + .12f;
+                        float progress = (float)i / Mathf.Max(1, snake.segments.Count - 1);
+                        float bodyTop = .30f + .275f * appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                        point.y = characterSprite != null ? bodyTop + .20f : positions[i].y + taper * fallbackPart * .5f + .12f;
                         weakPoints.Add(Matrix4x4.TRS(point, Quaternion.identity, Vector3.one * .48f));
                         if (findFirstBite)
                         {
@@ -722,7 +726,9 @@ namespace SnakeClub
                         // A cross gives the warning a distinct shape from the
                         // round edible-body markers, including in reduced mode.
                         Vector3 point = positions[i];
-                        point.y = characterSprite != null ? .58f : positions[i].y + taper * fallbackPart * .5f + .20f;
+                        float progress = (float)i / Mathf.Max(1, snake.segments.Count - 1);
+                        float bodyTop = .30f + .275f * appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                        point.y = characterSprite != null ? bodyTop + .25f : positions[i].y + taper * fallbackPart * .5f + .20f;
                         Vector3 size = new Vector3(1.25f, .18f, .28f);
                         threatMarks.Add(Matrix4x4.TRS(point, Quaternion.Euler(0, 45, 0), size));
                         threatMarks.Add(Matrix4x4.TRS(point, Quaternion.Euler(0, -45, 0), size));
@@ -1373,7 +1379,8 @@ namespace SnakeClub
                 {
                     int i = Mathf.FloorToInt(sample);
                     Vector3 point = Vector3.Lerp(positions[i], positions[i + 1], sample - i);
-                    point.y = .34f;
+                    float progress = sample / Mathf.Max(1, positions.Count - 1);
+                    point.y = .30f + .275f * appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress) + .13f;
                     trailPulses.Add(Matrix4x4.TRS(point, Quaternion.identity, Vector3.one * .22f));
                 }
             }
