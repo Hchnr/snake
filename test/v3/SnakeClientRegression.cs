@@ -3433,6 +3433,16 @@ namespace SnakeClub.Tests.Editor
                 var referenceVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("referenceBodyVertices", flags).GetValue(renderer);
                 renderer.Draw(state, "you");
                 Require(models.Count == 0 && sprites["you"].enabled && referenceVertices.Count == 0, "3D reference appeared without opt-in");
+                var safeReference = typeof(ArenaRenderer).GetMethod("CanSweepReference", flags);
+                var straightPath = new System.Collections.Generic.List<Vector3> { Vector3.zero, Vector3.right, Vector3.right * 2f };
+                var narrow = new StrengthAppearanceValues(.3f, 1f, 1f, 0f);
+                var wide = new StrengthAppearanceValues(3f, 1f, 1f, 0f);
+                Require((bool)safeReference.Invoke(renderer, new object[] { straightPath, narrow, false }) &&
+                    (bool)safeReference.Invoke(renderer, new object[] { straightPath, wide, true }),
+                    "straight reference body should sweep at either width");
+                Require((bool)safeReference.Invoke(renderer, new object[] { curve, narrow, false }) &&
+                    !(bool)safeReference.Invoke(renderer, new object[] { curve, wide, false }),
+                    "reference body did not fall back when the inner edge folds");
                 renderer.Reference3DPreview = true; renderer.Draw(state, "you");
                 Require(models.TryGetValue("you", out var model) && model != null && model.gameObject.activeSelf && !sprites["you"].enabled &&
                     renderer.TryCharacterScreenBounds("you", out var bounds) && bounds.width > 0 && bounds.height > 0,
