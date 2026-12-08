@@ -4110,6 +4110,11 @@ namespace SnakeClub.Tests.Editor
             Require(!config.LocalStrengthPveServerPreview && !config.LocalStrengthPveV17ServerPreview && !config.LocalStrengthPveV16ServerPreview,
                 "conflicting local versions were accepted");
             config.experimentalLocalStrengthPveV16 = false; config.experimentalLocalStrengthPveV17 = false;
+            config.experimentalLocalStrengthPveGrowth = true;
+            Require(config.LocalStrengthPveGrowthServerPreview, "growth verifier rejected safe loopback");
+            config.experimentalLocalStrengthPveV17 = true;
+            Require(!config.LocalStrengthPveServerPreview && !config.LocalStrengthPveGrowthServerPreview, "conflicting growth and v17 accepted");
+            config.experimentalLocalStrengthPveV17 = false; config.experimentalLocalStrengthPveGrowth = false;
             var startCheck = typeof(SnakeGameApp).GetMethod("ValidLocalStrengthStart", BindingFlags.Static | BindingFlags.NonPublic);
             var receiptCheck = typeof(SnakeGameApp).GetMethod("LocalStrengthReceiptMatches", BindingFlags.Static | BindingFlags.NonPublic);
             Require(startCheck != null && receiptCheck != null, "missing local v13 validation helpers");
@@ -4217,6 +4222,32 @@ namespace SnakeClub.Tests.Editor
                 Require(!(bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }), "non-experimental v17 receipt accepted");
                 v17Receipt.experimental = true; v17Receipt.rewards = 1;
                 Require(!(bool)v17ReceiptCheck.Invoke(null, new object[] { v17Receipt, v17World }), "reward-bearing v17 receipt accepted");
+                Call("BackToMenu");
+                var growthStartCheck = type.GetMethod("ValidLocalStrengthGrowthStart", BindingFlags.Static | BindingFlags.NonPublic);
+                var growthReceiptCheck = type.GetMethod("LocalStrengthGrowthReceiptMatches", BindingFlags.Static | BindingFlags.NonPublic);
+                var growth = JsonUtility.FromJson<ApiReply>("{\"ok\":true,\"runId\":\"growth\",\"token\":\"token\",\"mode\":\"strength-growth-eval\",\"rules\":\"strength-local-multi-growth-protected-bite-1\",\"seed\":73,\"localStrengthStartConfig\":{\"version\":\"strength-growth-eval-setup-1\",\"firstRun\":true,\"firstRunCode\":1,\"level\":21}}");
+                Require((bool)growthStartCheck.Invoke(null, new object[] { growth }), "valid growth snapshot rejected");
+                growth.localStrengthStartConfig.level = 0;
+                Require(!(bool)growthStartCheck.Invoke(null, new object[] { growth }), "missing growth level accepted");
+                growth.localStrengthStartConfig.level = 21; growth.localStrengthStartConfig.firstRunCode = 2;
+                Require(!(bool)growthStartCheck.Invoke(null, new object[] { growth }), "inconsistent growth first-run code accepted");
+                growth.localStrengthStartConfig.firstRunCode = 1;
+                config.experimentalLocalStrengthPveV17 = false; config.experimentalLocalStrengthPveGrowth = true;
+                Call("BeginFixedPveWithRun", growth);
+                var growthWorld = (PveFixedWorld)Field("fixedPve").GetValue(app);
+                Require(growthWorld.LocalGrowthLevel == 21 && growthWorld.LocalMultiOpening && growthWorld.LocalProtectedBite &&
+                    growthWorld.RulesVersion == PveFixedRecording.LocalStrengthProtectedBiteRules, "growth world did not use signed snapshot");
+                while (!growthWorld.Finished) growthWorld.Step(0, false, false);
+                var growthReceipt = new ApiReply { ok = true, verified = true, experimental = true, rules = growthWorld.RulesVersion,
+                    ticks = growthWorld.Tick, winner = growthWorld.Winner, kills = growthWorld.Fighters[0].kills,
+                    length = growthWorld.Fighters[0].motion.Length, stateDigest = StrengthStateDigest.Compute(growthWorld), stateDigestV2 = StrengthStateDigest.ComputeV2(growthWorld) };
+                Require((bool)growthReceiptCheck.Invoke(null, new object[] { growthReceipt, growthWorld }), "valid growth receipt rejected");
+                growthReceipt.rewards = 1;
+                Require(!(bool)growthReceiptCheck.Invoke(null, new object[] { growthReceipt, growthWorld }), "reward-bearing growth receipt accepted");
+                growthReceipt.rewards = 0;
+                growthReceipt.stateDigestV2 = "bad";
+                Require(!(bool)growthReceiptCheck.Invoke(null, new object[] { growthReceipt, growthWorld }), "bad growth digest accepted");
+                config.experimentalLocalStrengthPveGrowth = false; config.experimentalLocalStrengthPveV17 = true;
                 Call("BackToMenu"); Call("RequestPve");
                 var guardFallback = (PveFixedWorld)Field("fixedPve").GetValue(app);
                 Require(guardFallback != null && guardFallback.LocalBiteGuard && Field("activeRun").GetValue(app) == null &&

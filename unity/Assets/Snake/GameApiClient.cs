@@ -33,6 +33,7 @@ namespace SnakeClub
         public bool experimentalLocalStrengthPveServer;
         public bool experimentalLocalStrengthPveV16;
         public bool experimentalLocalStrengthPveV17;
+        public bool experimentalLocalStrengthPveGrowth;
         public bool experimentalComparison;
         public bool experimentalGuardComparison;
         // Platform credentials and session tokens must only go to an explicit
@@ -97,7 +98,8 @@ namespace SnakeClub
 #if SNAKE_DOUYIN_TTSDK && !UNITY_EDITOR
                 return false;
 #else
-                return experimentalLocalStrengthPveServer && !(experimentalLocalStrengthPveV16 && experimentalLocalStrengthPveV17) && !experimentalStrengthPveServer && !experimentalFixedPveServer &&
+                return experimentalLocalStrengthPveServer && !(experimentalLocalStrengthPveV16 && experimentalLocalStrengthPveV17) &&
+                    !(experimentalLocalStrengthPveGrowth && (experimentalLocalStrengthPveV16 || experimentalLocalStrengthPveV17)) && !experimentalStrengthPveServer && !experimentalFixedPveServer &&
                     !experimentalFixedPve && !experimentalStrengthPve && !experimentalComparison && allowDevLogin &&
                     string.IsNullOrWhiteSpace(serverUrl) && Uri.TryCreate(apiUrl, UriKind.Absolute, out var url) &&
                     url.Scheme == Uri.UriSchemeHttp && url.Host == "127.0.0.1" && string.IsNullOrEmpty(url.UserInfo) &&
@@ -107,6 +109,7 @@ namespace SnakeClub
         }
         public bool LocalStrengthPveV16ServerPreview => LocalStrengthPveServerPreview && experimentalLocalStrengthPveV16;
         public bool LocalStrengthPveV17ServerPreview => LocalStrengthPveServerPreview && experimentalLocalStrengthPveV17;
+        public bool LocalStrengthPveGrowthServerPreview => LocalStrengthPveServerPreview && experimentalLocalStrengthPveGrowth;
         // Preview is allowed only in a deliberately isolated offline build.
         public bool FixedPvePreview => experimentalFixedPve && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer && !allowDevLogin &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
@@ -118,7 +121,7 @@ namespace SnakeClub
         public bool ProtectedBitePreview => experimentalProtectedBite && LocalGrowthPreview && MultiOpeningPreview;
         public bool GuardComparisonPreview => experimentalGuardComparison && !experimentalComparison && !experimentalFixedPve &&
             !experimentalStrengthPve && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalLocalGrowth && !experimentalMultiOpening && !experimentalFixedPveServer && !experimentalStrengthPveServer &&
-            !experimentalLocalStrengthPveServer && !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 &&
+            !experimentalLocalStrengthPveServer && !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 && !experimentalLocalStrengthPveGrowth &&
             !allowDevLogin && string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool StrengthRulesPreview => StrengthPvePreview || StrengthPveServerPreview || LocalStrengthPveServerPreview;
     }
@@ -134,10 +137,13 @@ namespace SnakeClub
     [Serializable] public sealed class LocalStrengthStartConfig
     {
         public const string CurrentVersion = "local-strength-eval-setup-1";
+        public const string GrowthVersion = "strength-growth-eval-setup-1";
         public string version = "";
         public bool firstRun;
-        public int firstRunCode;
+        public int firstRunCode, level;
         public bool Supported => version == CurrentVersion &&
+            ((firstRunCode == 1 && firstRun) || (firstRunCode == 2 && !firstRun));
+        public bool GrowthSupported => version == GrowthVersion && StrengthLocalGrowth.ValidLevel(level) &&
             ((firstRunCode == 1 && firstRun) || (firstRunCode == 2 && !firstRun));
     }
 
