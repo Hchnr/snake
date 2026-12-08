@@ -131,6 +131,7 @@ namespace SnakeClub.Tests.Editor
                 TestArenaOwnedResourceCleanup();
                 TestStrengthLevelVisual();
                 TestFirstBiteGuidanceVisual();
+                TestCharacterSegmentOrientation();
                 var client = owner.AddComponent<GameApiClient>();
                 var observe = typeof(GameApiClient).GetMethod("ObserveApiResponse", BindingFlags.Instance | BindingFlags.NonPublic);
                 var sessionField = typeof(GameApiClient).GetField("session", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -3188,6 +3189,42 @@ namespace SnakeClub.Tests.Editor
                 aiMatch.Step(0, false); renderer.Draw(aiMatch.RenderState(), "you");
                 Require(aiMatch.LastPlayerFruitTick == -1 && !fruitRing.enabled, "AI fruit pickup produced player feedback");
                 Debug.Log("PASS Unity level and fruit effects follow real events and suspension");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestCharacterSegmentOrientation()
+        {
+            var root = new GameObject("Character segment orientation regression");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true; renderer.ReducedEffects = true; renderer.SelectedSkin = 0;
+                var world = new PveFixedWorld(7, false, null, true);
+                var fighters = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(world);
+                for (int i = 1; i < fighters.Length; i++) fighters[i].alive = false;
+                var state = world.RenderState(); var parts = state.snakes[0].segments;
+                Require(parts.Count > 2 && SkinVisual.Sprite(0) != null, "orientation fixture requires a character and body");
+                for (int i = 2; i < parts.Count; i++) parts[i] = new Point(-100 - i, -100);
+                parts[0] = new Point(3, 5); parts[1] = new Point(3, 4); renderer.Draw(state, "you");
+                // Both neighbours change on the same frame; the prior head
+                // is deliberately on the opposite side of the new segment.
+                parts[0] = new Point(6, 6); parts[1] = new Point(5, 6); renderer.Draw(state, "you");
+                var bodies = (System.Collections.Generic.List<Matrix4x4>[])typeof(ArenaRenderer).GetField("bodies", flags).GetValue(renderer);
+                bool found = false;
+                foreach (var body in bodies[0])
+                {
+                    Vector3 p = body.GetColumn(3);
+                    if (Mathf.Abs(p.x - 5f) > .001f || Mathf.Abs(p.z - 6f) > .001f) continue;
+                    Vector3 direction = body.MultiplyVector(Vector3.forward).normalized;
+                    Require(direction.x > .999f && Mathf.Abs(direction.z) < .001f,
+                        "character segment faced a previous-frame neighbour after a turn");
+                    found = true;
+                }
+                Require(found, "turned character segment was not rendered");
+                Debug.Log("PASS Unity character body segments use current-frame neighbours");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
