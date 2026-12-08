@@ -662,6 +662,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
     renderer = renderer_path.read_text()
     if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1':
+        before = '        private readonly ArenaVisualClock visualClock = new ArenaVisualClock();'
+        renderer = inject_once(renderer, before, '        private bool diagnostic3DBoundsLogged;\n' + before)
+        before = '            screenBounds = default;\n            if (view == null || string.IsNullOrEmpty(id) || !characters.TryGetValue(id, out var sprite) ||'
+        after = '            screenBounds = default;\n            if (SnakeWendaPrototype.TryScreenBounds(id, view, out screenBounds)) return true;\n            if (view == null || string.IsNullOrEmpty(id) || !characters.TryGetValue(id, out var sprite) ||'
+        renderer = inject_once(renderer, before, after)
         before = '            foreach (var character in characters.Values) if (character != null) character.enabled = false;'
         renderer = inject_once(renderer, before, '            SnakeWendaPrototype.HideAll();\n' + before)
         before = '                    if (reaction.DamageTint > 0) character.color = Color.Lerp(Color.white, new Color(1f, .55f, .50f), reaction.DamageTint);'
@@ -670,6 +675,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                         character.enabled = false;
                         if (referenceHead != null) referenceHead.enabled = false;
                         SnakeWendaPrototype.Show(snake.id, center, characterScale, snake.angle, visualClock.Time, ReducedEffects);
+                        if (!diagnostic3DBoundsLogged && snake.id == playerId && TryCharacterScreenBounds(snake.id, out Rect diagnosticBounds) && diagnosticBounds.width > 0f && diagnosticBounds.height > 0f)
+                        { diagnostic3DBoundsLogged = true; Debug.Log("SNAKE_TOUCH_REFERENCE_3D_BOUNDS"); }
                     }
 ''' + before
         renderer = inject_once(renderer, before, after)
