@@ -336,12 +336,19 @@ namespace SnakeClub.Core
             {
                 if (world.BirthProtectedBiteActive)
                 {
-                    bool opponentUnprotected = false;
+                    bool opponentUnprotected = false, opponentProtected = false, hasWeakPoint = false;
                     if (state.snakes != null) foreach (var opponent in state.snakes)
-                        if (opponent != null && opponent.alive && opponent.id != playerId && opponent.shield <= 0)
-                        { opponentUnprotected = true; break; }
-                    return "保护 " + (int)Math.Ceiling(shield) + " 秒 · " +
-                        (opponentUnprotected ? "金点可尝试吞食\n全屏拖动转向 · 双指加速" : "对手也有保护\n先吃果实 · 全屏拖动转向 · 双指加速");
+                    {
+                        if (opponent == null || !opponent.alive || opponent.id == playerId) continue;
+                        if (opponent.shield > 0) { opponentProtected = true; continue; }
+                        opponentUnprotected = true;
+                        if (opponent.strengthWeakSegments != null && opponent.strengthWeakSegments.Contains(true))
+                        { hasWeakPoint = true; break; }
+                    }
+                    string guidance = hasWeakPoint ? "金点可尝试吞食\n全屏拖动转向 · 双指加速" :
+                        !opponentUnprotected && opponentProtected ? "对手也有保护\n先吃果实 · 全屏拖动转向 · 双指加速" :
+                        "暂无可吃弱点\n先吃果实 · 全屏拖动转向 · 双指加速";
+                    return "保护 " + (int)Math.Ceiling(shield) + " 秒 · " + guidance;
                 }
                 return "保护 " + (int)Math.Ceiling(shield) + " 秒 · 暂不能与对手互吃\n先吃果实 · 全屏拖动转向 · 双指加速";
             }

@@ -39,6 +39,15 @@ public static class ProtectedFirstBiteRegression
         Check(!state.snakes[0].strengthThreatSegments.Contains(true), "protected player's body incorrectly marked threatened");
         var notice = new StrengthProtectionNotice(); notice.Observe(world, state, "you");
         Check(notice.Text(world, state, "you", false).Contains("金点可尝试吞食"), "unprotected-opponent cue disagrees with candidate");
+        fighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(0, 0, 0, PveFixedMotion.MinimumLength));
+        state = world.RenderState();
+        Check(!state.snakes[1].strengthWeakSegments.Contains(true) && notice.Text(world, state, "you", false).Contains("暂无可吃弱点"),
+            "unprotected minimum-length opponent advertised a nonexistent weak point");
+        fighters[1].alive = false; state = world.RenderState();
+        Check(notice.Text(world, state, "you", false).Contains("暂无可吃弱点"), "no opponents incorrectly reported protected opponents");
+        fighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(0, 0, 0, 16));
+        state = world.RenderState();
+        Check(notice.Text(world, state, "you", false).Contains("金点可尝试吞食"), "eligible weak point did not restore guidance");
         fighters[1].shieldTicks = 1; state = world.RenderState();
         Check(!state.snakes[1].strengthWeakSegments.Contains(true), "protected defender marked edible");
         Check(notice.Text(world, state, "you", false).Contains("对手也有保护"), "protected-opponent cue incorrectly suggested a bite");
