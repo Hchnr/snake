@@ -549,6 +549,28 @@ namespace SnakeClub.Core
         { BodyWidth = bodyWidth; HeadScale = headScale; TailRatio = tailRatio; Glow = glow; }
     }
 
+    // Presentation only: never allow the drawn body to drift far from the
+    // actual collision position, and snap after suspension or discontinuity.
+    public static class BodyVisualMotion
+    {
+        public const float MaximumOffset = .12f;
+        public static Point Constrain(Point current, Point target)
+        {
+            Point offset = current - target;
+            float distance = offset.Length;
+            if (distance > 2f) return target;
+            return distance > MaximumOffset ? target + offset * (MaximumOffset / distance) : current;
+        }
+        public static Point Advance(Point current, Point target, float delta, bool active)
+        {
+            if (!active || float.IsNaN(delta) || float.IsInfinity(delta) || delta <= 0f || delta > .2f || Point.Distance(current, target) > 2f)
+                return target;
+            float alpha = 1f - (float)Math.Exp(-24f * delta);
+            Point next = current + (target - current) * alpha;
+            return Constrain(next, target);
+        }
+    }
+
     // Bounded visual cues, not hitboxes or a prediction of the next encounter.
     public static class StrengthAppearance
     {

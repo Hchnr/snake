@@ -241,6 +241,7 @@ var cases = new (string name, Action run)[]
     ("first-run hints respond to player actions and stop on time", FirstRunHintsCases),
     ("late-round timer follows live match state", RoundTimerCases),
     ("arena visual clock freezes across suspension", ArenaVisualClockCases),
+    ("body visual smoothing stays close and resets safely", BodyVisualMotionCases),
     ("minimap fades on overlap and returns without flicker", MinimapOcclusionCases),
     ("recent head-threat cue follows actual events and clears on suspension", RecentHeadThreatCases),
     ("drag steering works at any screen position and tracks one finger", FullScreenDrag),
@@ -859,6 +860,34 @@ static void ArenaVisualClockCases()
     Check(Math.Abs(clock.Time - .5f) < .001f, "invalid delta changed visual time");
     clock.Advance(.25f, false);
     Check(Math.Abs(clock.Time - .75f) < .001f, "visual clock did not resume");
+}
+
+static void BodyVisualMotionCases()
+{
+    Point actual = new Point(0, 0), visual = actual;
+    float maxJump = 0, maxOffset = 0;
+    // 20 Hz simulation rendered at 60 Hz: the head stays on actual state;
+    // this exercises only a trailing body segment.
+    for (int frame = 0; frame < 60; frame++)
+    {
+        if (frame % 3 == 0) actual = new Point(actual.x + .2f, actual.y);
+        Point previous = visual;
+        visual = BodyVisualMotion.Advance(visual, actual, 1f / 60f, true);
+        maxJump = Math.Max(maxJump, Point.Distance(previous, visual));
+        maxOffset = Math.Max(maxOffset, Point.Distance(visual, actual));
+    }
+    Check(maxOffset <= BodyVisualMotion.MaximumOffset + .0001f, "body visual drift exceeded its bound");
+    Check(maxJump < .2f, "body still jumped a full simulation step");
+    Point repeatedFrame = BodyVisualMotion.Constrain(visual, new Point(actual.x + .5f, actual.y));
+    Check(Point.Distance(repeatedFrame, new Point(actual.x + .5f, actual.y)) <= BodyVisualMotion.MaximumOffset + .0001f,
+        "a repeated draw allowed the body to drift away from the updated simulation");
+    Point stopped = BodyVisualMotion.Advance(visual, actual, 1f / 60f, false);
+    Check(Point.Distance(stopped, actual) < .0001f, "pause did not align the visual body");
+    Check(Point.Distance(BodyVisualMotion.Advance(visual, new Point(50, 50), .016f, true), new Point(50, 50)) < .0001f,
+        "teleport did not reset smoothing");
+    foreach (float invalid in new[] { 0f, -1f, .3f, float.NaN, float.PositiveInfinity })
+        Check(Point.Distance(BodyVisualMotion.Advance(visual, actual, invalid, true), actual) < .0001f,
+            "invalid or long frame retained stale visual positions");
 }
 
 static void EliminationFeedbackCases()

@@ -514,13 +514,17 @@ namespace SnakeClub
         {
             if (state == null) return;
             hiddenStrengthCamera = false;
-            if (visualFrame != Time.frameCount)
+            bool advancingVisualFrame = visualFrame != Time.frameCount;
+            if (advancingVisualFrame)
             {
                 visualFrame = Time.frameCount;
                 visualClock.Advance(Time.deltaTime, MotionPaused);
             }
             if (!ReferenceEquals(reactionSource, state) || state.tick < presentationTick)
-            { strengthReactions.Clear(); reactionSource = state; }
+            {
+                strengthReactions.Clear(); reactionSource = state;
+                if (StrengthBodyVisual) smoothed.Clear();
+            }
             if (state.tick < presentationTick) { eliminations.Reset(); exitPoses.Clear(); characterMotions.Clear(); }
             presentationTick = state.tick;
             foreach (var list in bodies) list.Clear();
@@ -668,8 +672,17 @@ namespace SnakeClub
                 {
                     Point p = snake.segments[i];
                     Vector3 target = new Vector3(p.x, .72f + (ReducedEffects ? 0f : .045f * Mathf.Sin(visualClock.Time * 7f - i * .55f)), p.y);
-                    positions[i] = characterMode || Vector3.Distance(positions[i], target) > 8f ? target :
-                        Vector3.Lerp(positions[i], target, 1f - Mathf.Exp(-16f * (MotionPaused ? 0f : Time.deltaTime)));
+                    if (StrengthBodyVisual && characterSprite != null && i > 0)
+                    {
+                        Vector3 current = positions[i];
+                        Point visual = !advancingVisualFrame && !MotionPaused && Time.deltaTime > 0f
+                            ? BodyVisualMotion.Constrain(new Point(current.x, current.z), p)
+                            : BodyVisualMotion.Advance(new Point(current.x, current.z), p, Time.deltaTime, !MotionPaused);
+                        positions[i] = new Vector3(visual.x, target.y, visual.y);
+                    }
+                    else
+                        positions[i] = characterMode || Vector3.Distance(positions[i], target) > 8f ? target :
+                            Vector3.Lerp(positions[i], target, 1f - Mathf.Exp(-16f * (MotionPaused ? 0f : Time.deltaTime)));
                 }
                 // Segment rotation must use the current positions of both
                 // neighbours, even when rendering from tail to head.
