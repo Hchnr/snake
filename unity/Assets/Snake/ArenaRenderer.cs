@@ -23,7 +23,7 @@ namespace SnakeClub
             new Color(.35f, .92f, .70f), new Color(.62f, .57f, 1f)
         };
         private const int LegacyPaletteCount = 10;
-        private const float CameraPitch = 55f, CameraHeight = 29f;
+        private const float CameraPitch = 45f, CameraHeight = 29f;
         private const int JadePaletteIndex = 10, LanlightPaletteIndex = 11;
         private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, 9, 3, 8, 3, 7, 2, 6, 3, 3, 7, 5, 3, 4, 7, 3, 3, 2, 2, 2, 5, JadePaletteIndex };
         private readonly List<Matrix4x4>[] bodies = new List<Matrix4x4>[Palette.Length];

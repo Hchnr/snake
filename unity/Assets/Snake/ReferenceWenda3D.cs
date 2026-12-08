@@ -92,7 +92,7 @@ namespace SnakeClub
       {
         float px = 2f * x / n - 1f, py = 2f * y / n - 1f; float r = Mathf.Min(.999f, px * px + py * py);
         float depth = Mathf.Sqrt(1f - r) + .025f;
-        float tilt = 55f * Mathf.Deg2Rad, sn = Mathf.Sin(tilt), cs = Mathf.Cos(tilt);
+        float tilt = 45f * Mathf.Deg2Rad, sn = Mathf.Sin(tilt), cs = Mathf.Cos(tilt);
         vertices.Add(new Vector3(px * .875f, 1.85f + .83f * (py * cs + depth * sn), .60f * (py * sn - depth * cs)));
         uv.Add(new Vector2(.5f + px * .315f, .592f + py * .192f));
       }

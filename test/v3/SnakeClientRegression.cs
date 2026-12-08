@@ -2419,7 +2419,7 @@ namespace SnakeClub.Tests.Editor
                 var next = new PveFixedWorld(59, false, null, true, localAdvantage: true).RenderState();
                 renderer.Draw(next, "you");
                 Point head = next.snakes.Find(s => s.id == "you").segments[0];
-                Require(Vector3.Distance(camera.transform.position, new Vector3(head.x, 29, head.y - 29f / Mathf.Tan(55f * Mathf.Deg2Rad))) < .001f &&
+                Require(Vector3.Distance(camera.transform.position, new Vector3(head.x, 29, head.y - 29f / Mathf.Tan(45f * Mathf.Deg2Rad))) < .001f &&
                     Mathf.Abs(camera.orthographicSize - GrowthView.CameraSize(next.snakes.Find(s => s.id == "you").segments.Count, false, 1)) < .01f,
                     "new strength match did not reset camera");
                 renderer.StrengthBodyVisual = false;
