@@ -81,6 +81,10 @@ namespace SnakeClub
         private Material outerBackdropMaterial;
         private Mesh sphere;
         private Mesh jadeBodyMesh;
+        private Mesh referenceBodyMesh;
+        private readonly List<Vector3> referenceBodyVertices = new List<Vector3>();
+        private readonly List<Vector3> referenceBodyNormals = new List<Vector3>();
+        private readonly List<int> referenceBodyTriangles = new List<int>();
         private readonly List<Vector3> jadeVertices = new List<Vector3>();
         private readonly List<Vector3> jadeNormals = new List<Vector3>();
         private readonly List<int> jadeTriangles = new List<int>();
@@ -557,6 +561,7 @@ namespace SnakeClub
             eyes.Clear(); pupils.Clear(); scales.Clear(); weakPoints.Clear(); threatMarks.Clear(); trail.Clear(); sparks.Clear(); trailPulses.Clear();
             jadeScales.Clear();
             jadeVertices.Clear(); jadeNormals.Clear(); jadeTriangles.Clear();
+            referenceBodyVertices.Clear(); referenceBodyNormals.Clear(); referenceBodyTriangles.Clear();
             visibleReferenceModels.Clear();
             if (fallbackOpeningBoostLine != null) fallbackOpeningBoostLine.enabled = false;
             biteGuardMarker.enabled = false;
@@ -719,7 +724,11 @@ namespace SnakeClub
                 // continue to use the existing instanced segment fallback.
                 bool continuousJade = StrengthBodyVisual && characterSprite != null && visualSkin == SkinCatalog.JadeSerpentIndex &&
                     positions.Count >= 2 && jadeVertices.Count + positions.Count * JadeBodySides <= 65535;
+                bool continuousReference = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&
+                    visualSkin == SkinCatalog.FirstReferenceIndex && positions.Count >= 2 &&
+                    referenceBodyVertices.Count + positions.Count * JadeBodySides <= 65535;
                 if (continuousJade) AddJadeBody(positions, appearance);
+                if (continuousReference) AddBodySurface(positions, appearance, referenceBodyVertices, referenceBodyNormals, referenceBodyTriangles, false);
                 // Segment rotation must use the current positions of both
                 // neighbours, even when rendering from tail to head.
                 for (int i = snake.segments.Count - 1; i >= 0; i--)
@@ -733,7 +742,7 @@ namespace SnakeClub
                             (float)i / Mathf.Max(1, snake.segments.Count - 1));
                         list.Add(Matrix4x4.TRS(positions[i], Quaternion.identity, Vector3.one * (taper * fallbackPart)));
                     }
-                    else if (StrengthBodyVisual && i > 0 && (!continuousJade || i == snake.segments.Count - 1))
+                    else if (StrengthBodyVisual && i > 0 && (!(continuousJade || continuousReference) || i == snake.segments.Count - 1))
                     {
                         // Overlapping, lit body segments give the path volume while
                         // retaining the actual simulation centres and tapered tail.
@@ -825,7 +834,7 @@ namespace SnakeClub
                             (float)i / Mathf.Max(1, positions.Count - 1));
                         links[color].Add(Matrix4x4.TRS((positions[i - 1] + positions[i]) * .5f, Quaternion.FromToRotation(Vector3.up, delta), new Vector3(diameter * part, delta.magnitude * .5f, diameter * part)));
                     }
-                    else if (StrengthBodyVisual && !continuousJade)
+                    else if (StrengthBodyVisual && !(continuousJade || continuousReference))
                     {
                         // A shallow lit bridge joins the actual segment centres,
                         // including the neck between the head and the first segment.
@@ -1211,6 +1220,7 @@ namespace SnakeClub
                 if (pair.Value != null && !visibleReferenceModels.Contains(pair.Key)) pair.Value.gameObject.SetActive(false);
             if (ambientVisible) Graphics.DrawMesh(ambientMesh, Matrix4x4.identity, ambientMaterial, 0, null, 0, null, false, false);
             DrawJadeBody();
+            DrawReferenceBody();
             for (int i = 0; i < bodies.Length; i++) { DrawBatch(links[i], bodyMaterials[i], cylinder); DrawBatch(bodies[i], bodyMaterials[i], sphere); DrawBatch(horns[i], bodyMaterials[i], cone); }
             for (int i = 0; i < fruits.Length; i++) DrawBatch(fruits[i], fruitMaterials[i]);
             scaleMaterial.color = Color.Lerp(Palette[SkinPalette[Mathf.Clamp(SelectedSkin, 0, SkinPalette.Length - 1)]], Color.white, .65f);
@@ -1337,6 +1347,11 @@ namespace SnakeClub
             {
                 if (Application.isPlaying) Destroy(jadeBodyMesh);
                 else DestroyImmediate(jadeBodyMesh);
+            }
+            if (referenceBodyMesh != null)
+            {
+                if (Application.isPlaying) Destroy(referenceBodyMesh);
+                else DestroyImmediate(referenceBodyMesh);
             }
             foreach (var resource in ownedResources)
             {
@@ -1585,7 +1600,13 @@ namespace SnakeClub
         // as the other body cues. Shared rings avoid the seams between spheres.
         private void AddJadeBody(List<Vector3> positions, StrengthAppearanceValues appearance)
         {
-            int first = jadeVertices.Count;
+            AddBodySurface(positions, appearance, jadeVertices, jadeNormals, jadeTriangles, true);
+        }
+
+        private void AddBodySurface(List<Vector3> positions, StrengthAppearanceValues appearance,
+            List<Vector3> vertices, List<Vector3> normals, List<int> triangles, bool jadeDetails)
+        {
+            int first = vertices.Count;
             Vector3 lastAxis = Vector3.forward;
             for (int i = 0; i < positions.Count; i++)
             {
@@ -1598,7 +1619,7 @@ namespace SnakeClub
                 float neck = Mathf.Lerp(1.28f, 1f, Mathf.Clamp01((i - 1f) / 3f));
                 float horizontal = width * .74f * neck, vertical = width * .275f;
                 Vector3 center = positions[i]; center.y = .30f + (center.y - .72f) * .5f;
-                if (i > 2 && i < positions.Count - 1 && i % 3 == 0)
+                if (jadeDetails && i > 2 && i < positions.Count - 1 && i % 3 == 0)
                 {
                     // Sparse raised ovals follow the surface without forming
                     // another transverse joint across the whole body.
@@ -1612,15 +1633,15 @@ namespace SnakeClub
                 {
                     float angle = j * Mathf.PI * 2f / JadeBodySides;
                     float c = Mathf.Cos(angle), s = Mathf.Sin(angle);
-                    jadeVertices.Add(center + side * (horizontal * c) + Vector3.up * (vertical * s));
-                    jadeNormals.Add((side * (c / horizontal) + Vector3.up * (s / vertical)).normalized);
+                    vertices.Add(center + side * (horizontal * c) + Vector3.up * (vertical * s));
+                    normals.Add((side * (c / horizontal) + Vector3.up * (s / vertical)).normalized);
                     if (i == 0) continue;
                     int a = first + (i - 1) * JadeBodySides + j;
                     int b = first + (i - 1) * JadeBodySides + (j + 1) % JadeBodySides;
                     int c0 = first + i * JadeBodySides + j;
                     int d = first + i * JadeBodySides + (j + 1) % JadeBodySides;
-                    jadeTriangles.Add(a); jadeTriangles.Add(b); jadeTriangles.Add(c0);
-                    jadeTriangles.Add(b); jadeTriangles.Add(d); jadeTriangles.Add(c0);
+                    triangles.Add(a); triangles.Add(b); triangles.Add(c0);
+                    triangles.Add(b); triangles.Add(d); triangles.Add(c0);
                 }
             }
         }
@@ -1639,6 +1660,22 @@ namespace SnakeClub
             jadeBodyMesh.SetTriangles(jadeTriangles, 0);
             jadeBodyMesh.RecalculateBounds();
             Graphics.DrawMesh(jadeBodyMesh, Matrix4x4.identity, bodyMaterials[JadePaletteIndex], 0, null, 0, null, false, false);
+        }
+
+        private void DrawReferenceBody()
+        {
+            if (referenceBodyVertices.Count == 0) return;
+            if (referenceBodyMesh == null)
+            {
+                referenceBodyMesh = new Mesh { name = "Continuous reference body" };
+                referenceBodyMesh.MarkDynamic();
+            }
+            referenceBodyMesh.Clear();
+            referenceBodyMesh.SetVertices(referenceBodyVertices);
+            referenceBodyMesh.SetNormals(referenceBodyNormals);
+            referenceBodyMesh.SetTriangles(referenceBodyTriangles, 0);
+            referenceBodyMesh.RecalculateBounds();
+            Graphics.DrawMesh(referenceBodyMesh, Matrix4x4.identity, bodyMaterials[8], 0, null, 0, null, false, false);
         }
 
         private void DrawBatch(List<Matrix4x4> matrices, Material material, Mesh mesh = null)
