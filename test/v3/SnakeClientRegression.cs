@@ -3291,23 +3291,28 @@ namespace SnakeClub.Tests.Editor
                 var state = world.RenderState();
                 var models = (System.Collections.Generic.Dictionary<string, ReferenceWenda3D>)typeof(ArenaRenderer).GetField("referenceModels", flags).GetValue(renderer);
                 var sprites = (System.Collections.Generic.Dictionary<string, SpriteRenderer>)typeof(ArenaRenderer).GetField("characters", flags).GetValue(renderer);
+                var referenceVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("referenceBodyVertices", flags).GetValue(renderer);
                 renderer.Draw(state, "you");
-                Require(models.Count == 0 && sprites["you"].enabled, "3D reference appeared without opt-in");
+                Require(models.Count == 0 && sprites["you"].enabled && referenceVertices.Count == 0, "3D reference appeared without opt-in");
                 renderer.Reference3DPreview = true; renderer.Draw(state, "you");
                 Require(models.TryGetValue("you", out var model) && model != null && model.gameObject.activeSelf && !sprites["you"].enabled &&
                     renderer.TryCharacterScreenBounds("you", out var bounds) && bounds.width > 0 && bounds.height > 0,
                     "3D reference was not displayed with usable bounds");
+                Require(referenceVertices.Count == state.snakes[0].segments.Count * 12, "3D reference body was not continuous");
+                Vector3 neck = (referenceVertices[0] + referenceVertices[6]) * .5f;
+                Require(Mathf.Abs(neck.x - state.snakes[0].segments[0].x) < .001f &&
+                    Mathf.Abs(neck.z - state.snakes[0].segments[0].y) < .001f, "3D body did not begin at the head");
                 renderer.Draw(state, "you");
                 Require(ReferenceEquals(model, models["you"]), "3D reference was recreated between frames");
                 renderer.SelectedSkin = 0; renderer.Draw(state, "you");
-                Require(!model.gameObject.activeSelf && sprites["you"].enabled, "switching skin retained the 3D model");
+                Require(!model.gameObject.activeSelf && sprites["you"].enabled && referenceVertices.Count == 0, "switching skin retained the 3D model or body");
                 renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
                 Require(sprites["you"].enabled, "inactive 3D model suppressed another skin's elimination visual");
                 state.snakes[0].alive = true; renderer.ReducedEffects = true;
                 renderer.SelectedSkin = SkinCatalog.FirstReferenceIndex; renderer.Draw(state, "you");
                 Require(model.gameObject.activeSelf, "3D reference did not return after switching back");
                 state.snakes[0].alive = false; renderer.ReducedEffects = false; renderer.Draw(state, "you"); renderer.Draw(state, "you");
-                Require(!model.gameObject.activeSelf && !sprites["you"].enabled, "eliminated 3D reference remained visible");
+                Require(!model.gameObject.activeSelf && !sprites["you"].enabled && referenceVertices.Count == 0, "eliminated 3D reference remained visible");
                 var owned = (System.Collections.Generic.List<UnityEngine.Object>)typeof(ReferenceWenda3D).GetField("owned", flags).GetValue(model);
                 var resource = owned[0]; typeof(ReferenceWenda3D).GetMethod("OnDestroy", flags).Invoke(model, null);
                 Require(resource == null && owned.Count == 0, "3D reference resources were not released");
