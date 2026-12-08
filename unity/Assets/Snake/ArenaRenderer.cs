@@ -21,7 +21,7 @@ namespace SnakeClub
             new Color(1f, .66f, .26f), new Color(.98f, .32f, .47f),
             new Color(.35f, .92f, .70f), new Color(.62f, .57f, 1f)
         };
-        private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, 9, 3, 8, 3, 7, 2, 6, 3, 3, 7, 5, 3, 4, 7, 3, 3, 2, 2, 2, 5 };
+        private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, 9, 3, 8, 3, 7, 2, 6, 3, 3, 7, 5, 3, 4, 7, 3, 3, 2, 2, 2, 5, 0 };
         private readonly List<Matrix4x4>[] bodies = new List<Matrix4x4>[Palette.Length];
         private readonly List<Matrix4x4>[] links = new List<Matrix4x4>[Palette.Length];
         private readonly List<Matrix4x4>[] horns = new List<Matrix4x4>[Palette.Length];
@@ -867,6 +867,16 @@ namespace SnakeClub
                     character.transform.position = center + view.transform.up * (2f * characterScale * reaction.ScaleY * idleY + bob);
                     character.transform.rotation = view.transform.rotation * Quaternion.Euler(0, 0, -forward.x * 4f + motion.LeanDegrees + (original ? idle.Tilt : 0));
                     character.transform.localScale = new Vector3(characterScale * reaction.ScaleX * idleX, characterScale * reaction.ScaleY * idleY, characterScale);
+                    if (visualSkin == SkinCatalog.JadeSerpentIndex)
+                    {
+                        // The top-down snake art is centred on the collision
+                        // head and turns with its actual direction of travel.
+                        float snakeScale = .75f * motion.Scale * appearance.HeadScale;
+                        character.transform.position = center + view.transform.up * bob;
+                        float heading = -Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+                        character.transform.rotation = view.transform.rotation * Quaternion.Euler(0f, 0f, heading);
+                        character.transform.localScale = new Vector3(snakeScale * reaction.ScaleX, snakeScale * reaction.ScaleY, snakeScale);
+                    }
                     if (reaction.DamageTint > 0) character.color = Color.Lerp(Color.white, new Color(1f, .55f, .50f), reaction.DamageTint);
                     if (layered && referenceHead != null)
                     {

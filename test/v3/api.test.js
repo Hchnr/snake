@@ -39,10 +39,10 @@ async function stopServer() {
   if (!server || server.exitCode !== null || server.signalCode !== null) return;
   await new Promise(resolve => { server.once('exit', resolve); server.kill('SIGTERM'); });
 }
-async function request(route, { token, body, catalog = false, method = body === undefined ? 'GET' : 'POST' } = {}) {
+async function request(route, { token, body, catalog = false, serpent = false, method = body === undefined ? 'GET' : 'POST' } = {}) {
   const response = await fetch(`${base}/api/v3/${route}`, {
     method,
-    headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(catalog ? { 'X-Snake-Catalog': '2' } : {}) },
+    headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(catalog ? { 'X-Snake-Catalog': '2' } : {}), ...(serpent ? { 'X-Snake-Serpent': '1' } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   });
   return { status: response.status, data: await response.json() };
@@ -213,6 +213,24 @@ test('catalog capability protects old clients without changing new skin ownershi
 test('catalog version 2 refuses unknown future skin IDs', async () => {
   const reply = await request('auth/dev', { body: { deviceId: 'v3-future-catalog' }, catalog: true });
   assert.equal(reply.status, 426); assert.match(reply.data.error, /更新/);
+});
+
+test('jade skin requires both capabilities and preserves old client inventory', async () => {
+  const user = await login('v3-jade');
+  const buy = { token: user.session, body: { index: 25 } };
+  assert.equal((await request('skin/buy', { ...buy, catalog: true })).status, 426);
+  assert.equal((await request('skin/buy', { ...buy, serpent: true })).status, 426);
+  const bought = await request('skin/buy', { ...buy, catalog: true, serpent: true });
+  assert.equal(bought.status, 200);
+  assert.equal(bought.data.profile.coins, 0);
+  assert.deepEqual(bought.data.profile.ownedSkins, [0, 25]);
+  assert.equal((await request('bootstrap', { token: user.session, catalog: true })).status, 426);
+  const equipped = await request('skin/equip', { ...buy, catalog: true, serpent: true });
+  assert.equal(equipped.status, 200);
+  assert.equal(equipped.data.profile.selectedSkin, 25);
+  const profile = await request('bootstrap', { token: user.session, catalog: true, serpent: true });
+  assert.equal(profile.data.profile.selectedSkin, 25);
+  assert.deepEqual(profile.data.profile.ownedSkins, [0, 25]);
 });
 
 test('expired new-catalog trial does not block an old client', async () => {

@@ -170,22 +170,23 @@ async function main() {
     return;
   }
   if (process.env.SNAKE_TOUCH_SKIN_CHECK === '1') {
+    const skin = process.env.SNAKE_TOUCH_SKIN_ID === '25' ? 25 : 1;
     await delay(600);
     let index = events.length;
     await tap(115, 755);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT skins'), 'open wardrobe');
     await delay(300);
-    index = events.length; await tap(385, 500);
-    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_SKIN_SELECTED 1'), 'select second skin');
+    index = events.length; await tap(385, skin === 25 ? 675 : 500);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_SKIN_SELECTED ' + skin), 'select skin');
     index = events.length; await tap(270, 790);
-    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_SKIN_EQUIPPED 1'), 'apply second skin');
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_SKIN_EQUIPPED ' + skin), 'apply skin');
     await delay(300);
     if (process.env.SNAKE_TOUCH_SKIN_SCREENSHOT) {
       const screenshot = await call('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(process.env.SNAKE_TOUCH_SKIN_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
     }
     index = events.length; await tap(88, 58);
-    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home skin=1'), 'return with selected skin');
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home skin=' + skin), 'return with selected skin');
     console.log('PASS wardrobe selection, apply and return to home');
   }
   await delay(600); await tap(270, 910); await delay(300);

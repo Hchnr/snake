@@ -20,7 +20,8 @@ namespace SnakeClub.Core
 
     public static class SkinCatalog
     {
-        public const int OwnedSkinCount = 5;
+        public const int OwnedSkinCount = 6;
+        public const int JadeSerpentIndex = 25;
         public const int FirstReferenceIndex = 4;
         public const int ReferenceCount = 20;
         public static readonly SkinDefinition[] All = {
@@ -48,7 +49,8 @@ namespace SnakeClub.Core
             new SkinDefinition("reference-mr-fun-computer", "Mr. Fun Computer", "角色造型预览", 0, true),
             new SkinDefinition("reference-jevin", "Jevin", "角色造型预览", 0, true),
             new SkinDefinition("reference-black", "Black", "角色造型预览", 0, true),
-            new SkinDefinition("tidal", "沧澜", "纯外观角色", 1800)
+            new SkinDefinition("tidal", "沧澜", "纯外观角色", 1800),
+            new SkinDefinition("jade-serpent", "青玉灵蛇", "纯外观角色", 0)
         };
 
         // Persistent IDs are array indexes. New owned skins are appended after
