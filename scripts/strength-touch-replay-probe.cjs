@@ -196,10 +196,21 @@ async function main() {
   await touch('touchEnd', [point(350, 500, 2)]); await delay(150); await touch('touchEnd', []);
   await capture('protection'); await capture('battle');
   if (process.env.SNAKE_STRENGTH_CAPTURE_TURNS === '1') {
+    async function captureTurn(heading, name) {
+      if (process.env.SNAKE_STRENGTH_FREEZE_TURNS === '1') {
+        const frozen = await waitFor(() => events.find(e => new RegExp('SNAKE_TOUCH_FROZEN_TURN (\\d+) ' + heading + '(?:\\s|$)').test(e)), name + ' frozen turn', 30000);
+        const tick = Number(frozen.match(/SNAKE_TOUCH_FROZEN_TURN (\d+)/)[1]);
+        const advanced = () => events.some(e => { const m = e.match(/SNAKE_TOUCH_TICK (\d+) /); return m && Number(m[1]) > tick; });
+        await delay(200); await capture(name);
+        if (advanced()) throw Error(name + ' screenshot missed the frozen simulation tick');
+        await waitFor(advanced, name + ' resume', 30000);
+        console.log('PASS ' + name + ' frozen at tick ' + tick + ' and resumed');
+      } else { await delay(700); await capture(name); }
+    }
     await drag('turn left', 270, 700, 180, 700, 128);
-    await delay(700); await capture('turn-left');
+    await captureTurn(128, 'turn-left');
     await drag('turn down', 270, 700, 270, 790, 192);
-    await delay(700); await capture('turn-down');
+    await captureTurn(192, 'turn-down');
     console.log('PASS turn capture completed');
   }
   if (process.env.SNAKE_STRENGTH_CAPTURE_PROTECTION_TRANSITION === '1') {
