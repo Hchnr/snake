@@ -32,6 +32,7 @@ namespace SnakeClub
         private readonly List<Matrix4x4> eyes = new List<Matrix4x4>();
         private readonly List<Matrix4x4> pupils = new List<Matrix4x4>();
         private readonly List<Matrix4x4> scales = new List<Matrix4x4>();
+        private readonly List<Matrix4x4> jadeScales = new List<Matrix4x4>();
         private readonly List<Matrix4x4> weakPoints = new List<Matrix4x4>();
         private readonly List<Matrix4x4> threatMarks = new List<Matrix4x4>();
         private readonly List<Matrix4x4> trail = new List<Matrix4x4>();
@@ -68,6 +69,7 @@ namespace SnakeClub
         private Material eyeMaterial;
         private Material pupilMaterial;
         private Material scaleMaterial;
+        private Material jadeScaleMaterial;
         private Material weakPointMaterial;
         private Material threatMaterial;
         private Material trailLineMaterial;
@@ -75,6 +77,11 @@ namespace SnakeClub
         private Material trailPulseMaterial;
         private Material outerBackdropMaterial;
         private Mesh sphere;
+        private Mesh jadeBodyMesh;
+        private readonly List<Vector3> jadeVertices = new List<Vector3>();
+        private readonly List<Vector3> jadeNormals = new List<Vector3>();
+        private readonly List<int> jadeTriangles = new List<int>();
+        private const int JadeBodySides = 12;
         private Mesh cylinder;
         private Mesh cone;
         private Mesh crystalInlayMesh;
@@ -280,6 +287,7 @@ namespace SnakeClub
             eyeMaterial = MakeMaterial(new Color(.96f, .99f, 1f), .15f);
             pupilMaterial = MakeMaterial(new Color(.025f, .035f, .075f), .1f);
             scaleMaterial = MakeMaterial(new Color(.70f, 1f, .9f), .2f);
+            jadeScaleMaterial = MakeMaterial(new Color(.08f, .70f, .50f), .1f);
             scaleMaterial.EnableKeyword("_EMISSION");
             weakPointMaterial = MakeMaterial(new Color(1f, .83f, .20f), .05f);
             weakPointMaterial.EnableKeyword("_EMISSION");
@@ -540,6 +548,8 @@ namespace SnakeClub
             foreach (var list in horns) list.Clear();
             foreach (var list in fruits) list.Clear();
             eyes.Clear(); pupils.Clear(); scales.Clear(); weakPoints.Clear(); threatMarks.Clear(); trail.Clear(); sparks.Clear(); trailPulses.Clear();
+            jadeScales.Clear();
+            jadeVertices.Clear(); jadeNormals.Clear(); jadeTriangles.Clear();
             if (fallbackOpeningBoostLine != null) fallbackOpeningBoostLine.enabled = false;
             biteGuardMarker.enabled = false;
             foreach (var character in characters.Values) if (character != null) character.enabled = false;
@@ -692,6 +702,11 @@ namespace SnakeClub
                         positions[i] = characterMode || Vector3.Distance(positions[i], target) > 8f ? target :
                             Vector3.Lerp(positions[i], target, 1f - Mathf.Exp(-16f * (MotionPaused ? 0f : Time.deltaTime)));
                 }
+                // Keep the 16-bit WebGL mesh limit; unusually large bodies
+                // continue to use the existing instanced segment fallback.
+                bool continuousJade = StrengthBodyVisual && characterSprite != null && visualSkin == SkinCatalog.JadeSerpentIndex &&
+                    positions.Count >= 2 && jadeVertices.Count + positions.Count * JadeBodySides <= 65535;
+                if (continuousJade) AddJadeBody(positions, appearance);
                 // Segment rotation must use the current positions of both
                 // neighbours, even when rendering from tail to head.
                 for (int i = snake.segments.Count - 1; i >= 0; i--)
@@ -705,7 +720,7 @@ namespace SnakeClub
                             (float)i / Mathf.Max(1, snake.segments.Count - 1));
                         list.Add(Matrix4x4.TRS(positions[i], Quaternion.identity, Vector3.one * (taper * fallbackPart)));
                     }
-                    else if (StrengthBodyVisual && i > 0)
+                    else if (StrengthBodyVisual && i > 0 && (!continuousJade || i == snake.segments.Count - 1))
                     {
                         // Overlapping, lit body segments give the path volume while
                         // retaining the actual simulation centres and tapered tail.
@@ -797,7 +812,7 @@ namespace SnakeClub
                             (float)i / Mathf.Max(1, positions.Count - 1));
                         links[color].Add(Matrix4x4.TRS((positions[i - 1] + positions[i]) * .5f, Quaternion.FromToRotation(Vector3.up, delta), new Vector3(diameter * part, delta.magnitude * .5f, diameter * part)));
                     }
-                    else if (StrengthBodyVisual)
+                    else if (StrengthBodyVisual && !continuousJade)
                     {
                         // A shallow lit bridge joins the actual segment centres,
                         // including the neck between the head and the first segment.
@@ -1166,11 +1181,12 @@ namespace SnakeClub
             for (int i = shownRecoveryFruit; i < recoverySupplyRings.Length; i++) recoverySupplyRings[i].enabled = false;
             for (int i = shownOpeningFruit; i < openingFruitRings.Length; i++) openingFruitRings[i].enabled = false;
             if (ambientVisible) Graphics.DrawMesh(ambientMesh, Matrix4x4.identity, ambientMaterial, 0, null, 0, null, false, false);
+            DrawJadeBody();
             for (int i = 0; i < bodies.Length; i++) { DrawBatch(links[i], bodyMaterials[i], cylinder); DrawBatch(bodies[i], bodyMaterials[i], sphere); DrawBatch(horns[i], bodyMaterials[i], cone); }
             for (int i = 0; i < fruits.Length; i++) DrawBatch(fruits[i], fruitMaterials[i]);
             scaleMaterial.color = Color.Lerp(Palette[SkinPalette[Mathf.Clamp(SelectedSkin, 0, SkinPalette.Length - 1)]], Color.white, .65f);
             scaleMaterial.SetColor("_EmissionColor", scaleMaterial.color * .18f);
-            DrawBatch(scales, scaleMaterial); DrawBatch(weakPoints, weakPointMaterial); DrawBatch(threatMarks, threatMaterial); DrawBatch(trail, scaleMaterial); DrawBatch(trailPulses, trailPulseMaterial); DrawBatch(sparks, fruitMaterials[0]); DrawBatch(eyes, eyeMaterial); DrawBatch(pupils, pupilMaterial);
+            DrawBatch(scales, scaleMaterial); DrawBatch(jadeScales, jadeScaleMaterial); DrawBatch(weakPoints, weakPointMaterial); DrawBatch(threatMarks, threatMaterial); DrawBatch(trail, scaleMaterial); DrawBatch(trailPulses, trailPulseMaterial); DrawBatch(sparks, fruitMaterials[0]); DrawBatch(eyes, eyeMaterial); DrawBatch(pupils, pupilMaterial);
         }
 
         private void DrawStrengthImpact(LineRenderer ring, Point point, float started, bool damage = false, bool streak = false)
@@ -1288,6 +1304,11 @@ namespace SnakeClub
             if (captureSweepMesh != null) Destroy(captureSweepMesh);
             if (crystalInlayMesh != null) Destroy(crystalInlayMesh);
             if (ambientMesh != null) Destroy(ambientMesh);
+            if (jadeBodyMesh != null)
+            {
+                if (Application.isPlaying) Destroy(jadeBodyMesh);
+                else DestroyImmediate(jadeBodyMesh);
+            }
             foreach (var resource in ownedResources)
             {
                 if (resource == null) continue;
@@ -1528,6 +1549,66 @@ namespace SnakeClub
                 Vector3 offset = new Vector3(Mathf.Cos(angle), .65f * progress, Mathf.Sin(angle)) * (.28f + .75f * progress);
                 sparks.Add(Matrix4x4.TRS(center + offset, Quaternion.identity, Vector3.one * (.18f * (1f - progress))));
             }
+        }
+
+        // Sweep one smooth, flattened tube along the same presentation centres
+        // as the other body cues. Shared rings avoid the seams between spheres.
+        private void AddJadeBody(List<Vector3> positions, StrengthAppearanceValues appearance)
+        {
+            int first = jadeVertices.Count;
+            Vector3 lastAxis = Vector3.forward;
+            for (int i = 0; i < positions.Count; i++)
+            {
+                Vector3 axis = positions[Mathf.Max(0, i - 1)] - positions[Mathf.Min(positions.Count - 1, i + 1)];
+                axis.y = 0f;
+                if (axis.sqrMagnitude > .0001f) lastAxis = axis.normalized;
+                Vector3 side = new Vector3(-lastAxis.z, 0f, lastAxis.x);
+                float progress = (float)i / Mathf.Max(1, positions.Count - 1);
+                float width = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
+                float neck = Mathf.Lerp(1.28f, 1f, Mathf.Clamp01((i - 1f) / 3f));
+                float horizontal = width * .74f * neck, vertical = width * .275f;
+                Vector3 center = positions[i]; center.y = .30f + (center.y - .72f) * .5f;
+                if (i > 2 && i < positions.Count - 1 && i % 3 == 0)
+                {
+                    // Sparse raised ovals follow the surface without forming
+                    // another transverse joint across the whole body.
+                    Quaternion rotation = Quaternion.LookRotation(lastAxis);
+                    Vector3 size = new Vector3(width * .22f, width * .045f, width * .38f);
+                    Vector3 top = center + Vector3.up * (vertical * .91f);
+                    jadeScales.Add(Matrix4x4.TRS(top + side * (horizontal * .42f), rotation, size));
+                    jadeScales.Add(Matrix4x4.TRS(top - side * (horizontal * .42f), rotation, size));
+                }
+                for (int j = 0; j < JadeBodySides; j++)
+                {
+                    float angle = j * Mathf.PI * 2f / JadeBodySides;
+                    float c = Mathf.Cos(angle), s = Mathf.Sin(angle);
+                    jadeVertices.Add(center + side * (horizontal * c) + Vector3.up * (vertical * s));
+                    jadeNormals.Add((side * (c / horizontal) + Vector3.up * (s / vertical)).normalized);
+                    if (i == 0) continue;
+                    int a = first + (i - 1) * JadeBodySides + j;
+                    int b = first + (i - 1) * JadeBodySides + (j + 1) % JadeBodySides;
+                    int c0 = first + i * JadeBodySides + j;
+                    int d = first + i * JadeBodySides + (j + 1) % JadeBodySides;
+                    jadeTriangles.Add(a); jadeTriangles.Add(b); jadeTriangles.Add(c0);
+                    jadeTriangles.Add(b); jadeTriangles.Add(d); jadeTriangles.Add(c0);
+                }
+            }
+        }
+
+        private void DrawJadeBody()
+        {
+            if (jadeVertices.Count == 0) return;
+            if (jadeBodyMesh == null)
+            {
+                jadeBodyMesh = new Mesh { name = "Continuous jade body" };
+                jadeBodyMesh.MarkDynamic();
+            }
+            jadeBodyMesh.Clear();
+            jadeBodyMesh.SetVertices(jadeVertices);
+            jadeBodyMesh.SetNormals(jadeNormals);
+            jadeBodyMesh.SetTriangles(jadeTriangles, 0);
+            jadeBodyMesh.RecalculateBounds();
+            Graphics.DrawMesh(jadeBodyMesh, Matrix4x4.identity, bodyMaterials[JadePaletteIndex], 0, null, 0, null, false, false);
         }
 
         private void DrawBatch(List<Matrix4x4> matrices, Material material, Mesh mesh = null)

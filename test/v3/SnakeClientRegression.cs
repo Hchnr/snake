@@ -133,6 +133,7 @@ namespace SnakeClub.Tests.Editor
                 TestStrengthLevelVisual();
                 TestFirstBiteGuidanceVisual();
                 TestCharacterSegmentOrientation();
+                TestJadeBodySurface();
                 var client = owner.AddComponent<GameApiClient>();
                 var observe = typeof(GameApiClient).GetMethod("ObserveApiResponse", BindingFlags.Instance | BindingFlags.NonPublic);
                 var sessionField = typeof(GameApiClient).GetField("session", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -3252,6 +3253,50 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity level and fruit effects follow real events and suspension");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestJadeBodySurface()
+        {
+            var root = new GameObject("Jade continuous body regression");
+            Mesh mesh = null;
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true; renderer.ReducedEffects = true;
+                renderer.SelectedSkin = SkinCatalog.JadeSerpentIndex;
+                var world = new PveFixedWorld(7, false, null, true);
+                var fighters = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(world);
+                for (int i = 1; i < fighters.Length; i++) fighters[i].alive = false;
+                var state = world.RenderState(); var parts = state.snakes[0].segments;
+                Require(SkinVisual.Sprite(SkinCatalog.JadeSerpentIndex) != null && parts.Count > 3, "jade surface fixture requires body art");
+                for (int i = 0; i < parts.Count; i++) parts[i] = new Point(0, -i);
+                renderer.Draw(state, "you");
+                var vertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("jadeVertices", flags).GetValue(renderer);
+                var triangles = (System.Collections.Generic.List<int>)typeof(ArenaRenderer).GetField("jadeTriangles", flags).GetValue(renderer);
+                var scales = (System.Collections.Generic.List<Matrix4x4>)typeof(ArenaRenderer).GetField("jadeScales", flags).GetValue(renderer);
+                Require(vertices.Count == parts.Count * 12 && triangles.Count == (parts.Count - 1) * 12 * 6,
+                    "jade surface did not connect each body ring");
+                Require(scales.Count > 0 && scales.Count < parts.Count, "jade body detail should remain sparse");
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    Vector3 center = (vertices[i * 12] + vertices[i * 12 + 6]) * .5f;
+                    Require(Mathf.Abs(center.x - parts[i].x) < .001f && Mathf.Abs(center.z - parts[i].y) < .001f,
+                        "jade ring departed from its body centre");
+                }
+                Vector3 a = vertices[triangles[0]], b = vertices[triangles[1]], c = vertices[triangles[2]];
+                Require(Vector3.Dot(Vector3.Cross(b - a, c - a), vertices[0] - new Vector3(0, .30f, 0)) > 0f,
+                    "jade surface faces inward");
+                mesh = (Mesh)typeof(ArenaRenderer).GetField("jadeBodyMesh", flags).GetValue(renderer);
+                Require(mesh != null && mesh.vertexCount == vertices.Count, "jade mesh was not drawn");
+                state.snakes[0].alive = false; renderer.Draw(state, "you");
+                Require(vertices.Count == 0 && triangles.Count == 0 && scales.Count == 0, "dead snake retained stale jade geometry");
+                typeof(ArenaRenderer).GetMethod("OnDestroy", flags).Invoke(renderer, null);
+                Debug.Log("PASS Unity jade body surface follows centres and clears after death");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            Require(mesh == null, "jade body mesh leaked after renderer destruction");
         }
 
         private static void TestCharacterSegmentOrientation()
