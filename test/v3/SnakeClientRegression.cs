@@ -3225,6 +3225,18 @@ namespace SnakeClub.Tests.Editor
                 }
                 Require(marked && Mathf.Abs(center.x * center.x + center.z * center.z - closest) < .01f,
                     "guidance did not follow the nearest currently eligible body segment");
+                var bodyBatches = (System.Collections.Generic.List<Matrix4x4>[])typeof(ArenaRenderer).GetField("bodies", flags).GetValue(renderer);
+                bool visibleBody = false;
+                foreach (var batch in bodyBatches)
+                    foreach (var body in batch)
+                    {
+                        Vector3 position = body.GetColumn(3);
+                        if (Mathf.Abs(position.x - center.x) > .01f || Mathf.Abs(position.z - center.z) > .01f || Mathf.Abs(position.y - .30f) > .01f) continue;
+                        float bodyTop = position.y + body.lossyScale.y * .5f;
+                        Require(center.y > bodyTop + .10f, "first-bite guide is buried inside the character body");
+                        visibleBody = true;
+                    }
+                Require(visibleBody, "eligible character body segment was not rendered at its real location");
                 Require(renderer.FirstBiteTarget(state) == "bot-1" && renderer.FirstBiteTarget(new ArenaState()) == "",
                     "guide ownership leaked to a different world");
                 var candidates = new System.Collections.Generic.List<int>();
