@@ -714,7 +714,7 @@ namespace SnakeClub
                         Quaternion rotation = direction.sqrMagnitude > .0001f ? Quaternion.LookRotation(direction) : Quaternion.identity;
                         float neckWidth = Mathf.Lerp(1.28f, 1f, Mathf.Clamp01((i - 1f) / 3f));
                         Vector3 point = positions[i]; point.y = .30f + (point.y - .72f) * .5f;
-                        float length = visualSkin == SkinCatalog.JadeSerpentIndex ? Mathf.Max(1.3f, width * 1.9f) : Mathf.Max(.98f, width * 1.35f);
+                        float length = visualSkin == SkinCatalog.JadeSerpentIndex ? Mathf.Max(1.3f, width * 1.9f) : Mathf.Max(1.18f, width * 1.75f);
                         list.Add(Matrix4x4.TRS(point, rotation, new Vector3(width * 1.48f * neckWidth, width * .55f, length)));
                     }
                     if (StrengthBodyVisual && i < snake.strengthWeakSegments.Count && snake.strengthWeakSegments[i])
@@ -871,8 +871,9 @@ namespace SnakeClub
                     bool original = OriginalIdleMotion.TrySample(visualSkin, visualClock.Time + snake.color * .31f, ReducedEffects, out var idle);
                     float bob = original ? idle.Lift : ReducedEffects ? 0 : .06f * Mathf.Sin(visualClock.Time * 4f + snake.color);
                     float idleX = original ? idle.ScaleX : 1f, idleY = original ? idle.ScaleY : 1f;
-                    // Preserve the collision anchor while the full sprite reacts.
-                    character.transform.position = center + view.transform.up * (2f * characterScale * reaction.ScaleY * idleY + bob);
+                    // Overlap the lower silhouette with the neck while keeping
+                    // the gameplay collision centre unchanged.
+                    character.transform.position = center + view.transform.up * (1.60f * characterScale * reaction.ScaleY * idleY + bob);
                     character.transform.rotation = view.transform.rotation * Quaternion.Euler(0, 0, -forward.x * 4f + motion.LeanDegrees + (original ? idle.Tilt : 0));
                     character.transform.localScale = new Vector3(characterScale * reaction.ScaleX * idleX, characterScale * reaction.ScaleY * idleY, characterScale);
                     if (visualSkin == SkinCatalog.JadeSerpentIndex)
