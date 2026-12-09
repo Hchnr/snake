@@ -3657,6 +3657,26 @@ namespace SnakeClub.Tests.Editor
                     Require(models["you"].SkinIndex == ReferenceWenda3D.PinkiIndex && models["you"].gameObject.activeSelf &&
                         (gray == null || !gray.gameObject.activeSelf), "Gray-to-Pinki switch retained the wrong model");
                 }
+                if (SkinVisual.Sprite(ReferenceWenda3D.ClukrIndex) != null)
+                {
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = ReferenceWenda3D.ClukrIndex; renderer.Draw(state, "you");
+                    var clukr = models["you"];
+                    Require(clukr != null && clukr.SkinIndex == ReferenceWenda3D.ClukrIndex && clukr.gameObject.activeSelf &&
+                        !sprites["you"].enabled && referenceVertices.Count == (parts.Count * 2 - 1) * 12,
+                        "Clukr 3D did not show its continuous body");
+                    Require(clukr.transform.Find("head pivot/head parts/cymbal top") != null &&
+                        clukr.transform.Find("head pivot/head parts/cymbal post") != null &&
+                        clukr.transform.Find("head pivot/head parts/post fork 1") != null,
+                        "Clukr lost its 3D cymbal and post");
+                    renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
+                    Require(clukr.gameObject.activeSelf && referenceVertices.Count == (parts.Count * 2 - 1) * 12,
+                        "Clukr elimination lost its continuous body");
+                    state.snakes[0].alive = true; renderer.ReducedEffects = true;
+                    renderer.SelectedSkin = ReferenceWenda3D.PinkiIndex; renderer.Draw(state, "you");
+                    Require(models["you"].SkinIndex == ReferenceWenda3D.PinkiIndex && (clukr == null || !clukr.gameObject.activeSelf),
+                        "Clukr-to-Pinki switch retained the wrong model");
+                }
                 if (SkinVisual.Sprite(ReferenceWenda3D.SimonIndex) != null)
                 {
                     state.snakes[0].alive = true; renderer.ReducedEffects = true;
