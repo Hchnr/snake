@@ -3443,6 +3443,24 @@ namespace SnakeClub.Tests.Editor
                 Require((bool)safeReference.Invoke(renderer, new object[] { curve, narrow, false }) &&
                     !(bool)safeReference.Invoke(renderer, new object[] { curve, wide, false }),
                     "reference body did not fall back when the inner edge folds");
+                var surface = typeof(ArenaRenderer).GetMethod("AddBodySurface", flags);
+                var checkVertices = new System.Collections.Generic.List<Vector3>();
+                var checkNormals = new System.Collections.Generic.List<Vector3>();
+                var checkTriangles = new System.Collections.Generic.List<int>();
+                // A different live snake may have populated the scratch buffer
+                // before an eliminated snake's stored path is drawn.
+                var shiftedPath = new System.Collections.Generic.List<Vector3> { Vector3.forward * 10f, Vector3.forward * 10f + Vector3.right, Vector3.forward * 10f + Vector3.right * 2f };
+                Require((bool)safeReference.Invoke(renderer, new object[] { shiftedPath, narrow, false }), "shifted path should sweep");
+                surface.Invoke(renderer, new object[] { straightPath, narrow, checkVertices, checkNormals, checkTriangles, false, false });
+                Vector3 exitStart = (checkVertices[0] + checkVertices[6]) * .5f;
+                Require(Mathf.Abs(exitStart.x) < .001f && Mathf.Abs(exitStart.z) < .001f,
+                    "exit body reused another snake's sampled path");
+                checkVertices.Clear(); checkNormals.Clear(); checkTriangles.Clear();
+                Require((bool)safeReference.Invoke(renderer, new object[] { shiftedPath, narrow, false }), "live path should sweep");
+                surface.Invoke(renderer, new object[] { shiftedPath, narrow, checkVertices, checkNormals, checkTriangles, false, true });
+                Vector3 liveStart = (checkVertices[0] + checkVertices[6]) * .5f;
+                Require(Mathf.Abs(liveStart.z - 10f) < .001f && checkVertices.Count == 60,
+                    "live body did not use its own checked path");
                 renderer.Reference3DPreview = true; renderer.Draw(state, "you");
                 Require(models.TryGetValue("you", out var model) && model != null && model.gameObject.activeSelf && !sprites["you"].enabled &&
                     renderer.TryCharacterScreenBounds("you", out var bounds) && bounds.width > 0 && bounds.height > 0,

@@ -116,6 +116,17 @@ namespace SnakeClub
         private readonly List<Vector3> jadeNormals = new List<Vector3>();
         private readonly List<int> jadeTriangles = new List<int>();
         private const int JadeBodySides = 12;
+        private static readonly Vector2[] BodyRing = CreateBodyRing();
+        private static Vector2[] CreateBodyRing()
+        {
+            var ring = new Vector2[JadeBodySides];
+            for (int i = 0; i < ring.Length; i++)
+            {
+                float angle = i * Mathf.PI * 2f / JadeBodySides;
+                ring[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            }
+            return ring;
+        }
         private const int MaxInstancesPerBatch = 1023;
         private readonly Matrix4x4[] instanceBatch = new Matrix4x4[MaxInstancesPerBatch];
         private Mesh cylinder;
@@ -815,7 +826,7 @@ namespace SnakeClub
                 if (continuousJade) AddJadeBody(positions, appearance);
                 if (continuousReference)
                 {
-                    AddBodySurface(positions, appearance, bodyVertices, bodyNormals, bodyTriangles, false);
+                    AddBodySurface(positions, appearance, bodyVertices, bodyNormals, bodyTriangles, false, true);
                     if (!referenceBodySnapshots.TryGetValue(snake.id, out var snapshot))
                         referenceBodySnapshots[snake.id] = snapshot = new ReferenceBodySnapshot();
                     snapshot.segmented = false; snapshot.palette = color; snapshot.segments.Clear();
@@ -1840,10 +1851,12 @@ namespace SnakeClub
         }
 
         private void AddBodySurface(List<Vector3> positions, StrengthAppearanceValues appearance,
-            List<Vector3> vertices, List<Vector3> normals, List<int> triangles, bool jadeDetails)
+            List<Vector3> vertices, List<Vector3> normals, List<int> triangles, bool jadeDetails, bool referenceSampled = false)
         {
             int first = vertices.Count;
-            if (!jadeDetails) SampleReferenceBody(positions, referenceSweepPoints);
+            // A live reference path was sampled immediately before its fold
+            // check. Exit snapshots need a fresh sample of their stored path.
+            if (!jadeDetails && !referenceSampled) SampleReferenceBody(positions, referenceSweepPoints);
             List<Vector3> rings = jadeDetails ? positions : referenceSweepPoints;
             Vector3 lastAxis = Vector3.forward;
             for (int i = 0; i < rings.Count; i++)
@@ -1878,8 +1891,7 @@ namespace SnakeClub
                 }
                 for (int j = 0; j < JadeBodySides; j++)
                 {
-                    float angle = j * Mathf.PI * 2f / JadeBodySides;
-                    float c = Mathf.Cos(angle), s = Mathf.Sin(angle);
+                    float c = BodyRing[j].x, s = BodyRing[j].y;
                     vertices.Add(center + side * (horizontal * c) + Vector3.up * (vertical * s));
                     normals.Add((side * (c / horizontal) + Vector3.up * (s / vertical)).normalized);
                     if (i == 0) continue;
