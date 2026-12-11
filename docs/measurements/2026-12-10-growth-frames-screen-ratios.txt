@@ -1,0 +1,27 @@
+fixture=SNAKE_GROWTH_CAPTURE_DIR growth-capture probe (scripts/fullscreen-touch-webgl.py -> scripts/fullscreen-touch-webgl-probe.cjs)
+Injected 32-segment growth at tick 40 and a 32-segment shrink at tick 200 in a disposable, muted, headless WebGL build; this is display-only dev evidence, not a device or human test.
+Camera orthographic half-height logged at tick 1 (small) / 100 (grown) / 280 (after shrink) on the actual renderer.
+
+540 x 960 reference viewport:
+  run A: PASS actual renderer zooms out and back after injected growth and shrink: 20 -> 24.526 -> 20.625
+  run B: PASS actual renderer zooms out and back after injected growth and shrink: 20 -> 24.373 -> 20.481
+
+393 x 852 (Android-like, second ratio):
+  run A: PASS actual renderer zooms out and back after injected growth and shrink: 20 -> 24.373 -> 20.375
+  run B: PASS actual renderer zooms out and back after injected growth and shrink: 20 -> 24.373 -> 20.736
+
+393 x 852 with the player-facing low-quality setting (ReducedEffects = true, SNAKE_TOUCH_REDUCED_EFFECTS=1, the "简单特效" toggle persisted at snake.v031.reducedEffects):
+  run A: PASS actual renderer zooms out and back after injected growth and shrink: 20 -> 24.373 -> 20.375
+  run B: PASS actual renderer zooms out and back after injected growth and shrink: 20 -> 24.594 -> 20.625
+
+393 x 852 crowded scene (SNAKE_TOUCH_CROWDED_GROWTH=1 packs five opponents around the player in a controlled layout, SNAKE_TOUCH_CROWD_FIXTURE logged):
+  run A: PASS actual renderer zooms out and back after injected growth and shrink: 20 -> 23.998 -> 20
+  run B: PASS actual renderer zooms out and back after injected growth and shrink: 20 -> 23.998 -> 20.25
+
+Frames captured at 393 x 852 (normal and low-quality): before.png (small body, camera 20), after.png (grown ~49-segment body, camera ~24.4, visibly thicker and pulled back), shrunk.png (narrowed body, camera back to ~20.4). In both quality modes all three read as one continuous tapering tube with the head art joined to the first body segment; no bead scallops and no head-body gap. The small -> grown -> shrunk transition is recognisable across the second ratio and under the low-quality setting without a jump or wobble; the low-quality run drops the idle bob / glow pulses but keeps the same growth geometry and camera mapping.
+The crowded-scene frames keep the player body a clean continuous tube with the head art joined, readable against several opposing purple/cyan bodies and their nameplates; the camera still zooms out and back on the same growth and shrink, and the player's body is not confused with or occluded by the surrounding opponents in these three poses.
+Reproduce:
+  SNAKE_GROWTH_CAPTURE_DIR=/tmp/snake-grow-393 SNAKE_TOUCH_VIEWPORT_WIDTH=393 SNAKE_TOUCH_VIEWPORT_HEIGHT=852 python3 scripts/test-fullscreen-touch-webgl.py
+  SNAKE_GROWTH_CAPTURE_DIR=/tmp/snake-grow-low SNAKE_TOUCH_REDUCED_EFFECTS=1 SNAKE_TOUCH_VIEWPORT_WIDTH=393 SNAKE_TOUCH_VIEWPORT_HEIGHT=852 python3 scripts/test-fullscreen-touch-webgl.py
+  SNAKE_GROWTH_CAPTURE_DIR=/tmp/snake-grow-crowd SNAKE_TOUCH_CROWDED_GROWTH=1 SNAKE_TOUCH_VIEWPORT_WIDTH=393 SNAKE_TOUCH_VIEWPORT_HEIGHT=852 python3 scripts/test-fullscreen-touch-webgl.py
+Limitation: injected growth/shrink, one default skin, muted headless browser; the crowded run is a fixed five-opponent layout, not a natural melee, and none of this is a Douyin device or human review.

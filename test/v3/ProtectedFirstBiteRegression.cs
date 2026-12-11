@@ -6,12 +6,13 @@ using SnakeClub.Core;
 public static class ProtectedFirstBiteRegression
 {
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
-    static PveFixedWorld World(int seed, bool first, int level = 1, bool candidate = true, bool reserve = false) => new(seed, first, null, true,
+    static PveFixedWorld World(int seed, bool first, int level = 1, bool candidate = true, bool reserve = false, bool aligned = false) => new(seed, first, null, true,
         localAdvantage: true, localOpeningFood: true, localOpeningEncounter: true, localRecoverySupply: true,
         localSafeRecovery: true, localAlignedStart: true, localCappedStart: true, localStableBlocked: true,
         localRecoveryPriority: true, localSqueezeEscape: true, localMultiBite: true, localHeadTieAfterBite: true,
         localOpeningBoost: true, localFreeBoost: true, localOpeningDefense: true, localOpeningFruit: true,
-        localGrowthLevel: level, localMultiOpening: true, localProtectedBite: candidate, localBoostReserve: reserve);
+        localGrowthLevel: level, localMultiOpening: true, localProtectedBite: candidate, localBoostReserve: reserve,
+        localAlignedOpeningProtection: aligned);
     public static void Run()
     {
         foreach (bool allow in new[] { false, true }) foreach (bool protectedTarget in new[] { false, true })
@@ -84,18 +85,103 @@ public static class ProtectedFirstBiteRegression
         bonusWorld.Step(0, true, true);
         Check(bonusWorld.FreeBoostTicksUsed == 1 && bonusWorld.BoostReserveBanked == 19 && bonusWorld.FreeBoostRemaining == 160,
             "boost use did not draw one tick from the bank");
-        var exhausted = World(52, false, reserve: true);
+        // The privilege notice must agree with the stored-allowance state: while a
+        // reserve is banked the top label announces it, and once the reserve is
+        // gone the wording must clear rather than linger. This is the "特权提示
+        // 一致" acceptance line and was previously only covered by an integration
+        // log probe, not by any core regression.
         var bankField = typeof(PveFixedWorld).GetField("boostReserve", BindingFlags.Instance | BindingFlags.NonPublic);
+        var noticeWorld = World(52, true, reserve: true);
+        var noticeBank = (StrengthBoostReserve)bankField.GetValue(noticeWorld);
+        Check(StrengthBoostNotice.Available(noticeWorld) == "免耗加速剩 8 秒", "empty reserve announced stored allowance");
+        noticeBank.Award(0, true, false, true);
+        Check(noticeBank.Banked == 20 && StrengthBoostNotice.Available(noticeWorld) == "免耗 8 秒 · 储备", "banked reserve was not announced");
+        var plain = World(52, true);
+        Check(StrengthBoostNotice.Available(plain) == "免耗加速剩 8 秒", "non-reserve variant announced a reserve");
+        noticeBank.Release(155);
+        Check(noticeBank.Banked == 15 && StrengthBoostNotice.Available(noticeWorld).EndsWith(" · 储备"), "partial reserve dropped its announcement");
+        noticeBank.Release(0);
+        Check(noticeBank.Banked == 0 && StrengthBoostNotice.Available(noticeWorld).EndsWith(" 秒") &&
+            !StrengthBoostNotice.Available(noticeWorld).Contains("储备"), "emptied reserve kept announcing stored allowance");
+        var exhausted = World(52, false, reserve: true);
         var exhaustedBank = (StrengthBoostReserve)bankField.GetValue(exhausted);
         exhaustedBank.Award(0, true, false, true);
         typeof(PveFixedWorld).GetProperty("FreeBoostTicksUsed").SetValue(exhausted, PveFixedWorld.FreeBoostDurationTicks);
         exhausted.Step(0, true, true);
         Check(exhausted.FreeBoostTicksUsed == PveFixedWorld.FreeBoostDurationTicks + 1 && exhausted.BoostReserveBanked == 0 &&
             exhausted.FreeBoostRemaining == 19, "depleted allowance charged the body before releasing saved boost");
+        Check(StrengthBoostNotice.Available(exhausted) == "免耗加速剩 1 秒", "drained reserve notice disagreed with real remaining allowance");
+        var fightersField = typeof(PveFixedWorld).GetField("fighters", BindingFlags.Instance | BindingFlags.NonPublic);
+        foreach (bool first in new[] { true, false })
+        {
+            var aligned = World(52, first, aligned: true);
+            var alignedFighters = (PveFixedFighter[])fightersField.GetValue(aligned);
+            Check(aligned.RulesVersion == PveFixedRecording.LocalStrengthAlignedOpeningProtectionRules, "aligned opening rules marker");
+            int alignedShield = (first ? 4 : 3) * PveFixedWorld.TickRate;
+            for (int i = 0; i < alignedFighters.Length; i++)
+                Check(alignedFighters[i].shieldTicks == alignedShield, "aligned opening did not equalize opening protection");
+            var unaligned = World(52, first);
+            var unalignedFighters = (PveFixedFighter[])fightersField.GetValue(unaligned);
+            Check(unalignedFighters[0].shieldTicks == (first ? 4 : 3) * PveFixedWorld.TickRate, "unaligned player opening shield changed");
+            if (first)
+                for (int i = 1; i < unalignedFighters.Length; i++)
+                    Check(unalignedFighters[i].shieldTicks == 3 * PveFixedWorld.TickRate, "unaligned opponent opening shield changed");
+        }
+        // During the player's birth protection, the aligned variant must never
+        // mark an opponent as edible: the regression that suppressed the guide.
+        var sweep = World(11, true, aligned: true);
+        var sweepFighters = (PveFixedFighter[])fightersField.GetValue(sweep);
+        for (int i = 2; i < sweepFighters.Length; i++) sweepFighters[i].alive = false;
+        int protectedTicks = 0;
+        while (!sweep.Finished && sweep.BirthProtectedBiteActive)
+        {
+            sweep.Step(0, false, true);
+            if (!sweep.BirthProtectedBiteActive) break;
+            protectedTicks++;
+            var sweepState = sweep.RenderState();
+            for (int i = 1; i < sweepState.snakes.Count; i++)
+                Check(!sweepState.snakes[i].strengthWeakSegments.Contains(true), "aligned opening exposed an edible opponent during birth protection");
+        }
+        Check(protectedTicks >= 4 * PveFixedWorld.TickRate - 1, "aligned protection window was shorter than the player's own");
+
         Check(!World(52, false).BirthProtectedBiteActive, "ordinary round gained first-run shield benefit");
+        // The default first-run combo (multi-opening + local growth + protected
+        // bite) must actually reach a frame where a real opponent body segment is
+        // edible while the player is still birth-protected: that is the only
+        // window in which the first-bite ring and its "金点可尝试吞食" notice can
+        // appear. Without it the guide would be unreachable, reproducing the
+        // reported missing-ring symptom.
+        bool guideReachable = false, guideNoticeSeen = false;
+        var guideNotice = new StrengthProtectionNotice();
+        for (int seed = 1; seed <= 20 && !guideReachable; seed++)
+        {
+            var run = World(seed, true);
+            var runFighters = (PveFixedFighter[])fightersField.GetValue(run);
+            var runState = run.RenderState();
+            guideNotice.Reset(); guideNotice.Observe(run, runState, "you");
+            while (!run.Finished && run.BirthProtectedBiteActive)
+            {
+                run.Step(0, false, true);
+                runState = run.RenderState();
+                guideNotice.Observe(run, runState, "you");
+                if (!run.BirthProtectedBiteActive) break;
+                for (int i = 1; i < runState.snakes.Count; i++)
+                    if (runState.snakes[i].alive && runState.snakes[i].strengthWeakSegments.Contains(true))
+                    {
+                        guideReachable = true;
+                        if (guideNotice.Text(run, runState, "you", false).Contains("金点可尝试吞食")) guideNoticeSeen = true;
+                        break;
+                    }
+            }
+        }
+        Check(guideReachable, "default first-run combo never marked an edible body during birth protection");
+        Check(guideNoticeSeen, "edible opponent during birth protection did not drive the first-bite notice");
         bool rejected = false;
         try { _ = new PveFixedWorld(1, true, null, true, localProtectedBite: true); } catch (ArgumentException) { rejected = true; }
         Check(rejected, "candidate accepted outside isolated combined preview");
+        rejected = false;
+        try { _ = new PveFixedWorld(1, true, null, true, localAlignedOpeningProtection: true); } catch (ArgumentException) { rejected = true; }
+        Check(rejected, "aligned opening accepted without protected growth baseline");
         foreach (bool first in new[] { true, false }) foreach (int level in new[] { 1, 41 }) for (int seed = 1; seed <= 4; seed++)
         {
             var bankWorld = World(seed, first, level, reserve: true); var bankTape = new List<byte>();
@@ -120,6 +206,19 @@ public static class ProtectedFirstBiteRegression
             Check(!PveFixedRecording.TryReplayLocalStrength(w.RulesVersion, seed, first, tape.ToArray(), out _), "candidate accepted without level");
             bool oldValid = PveFixedRecording.TryReplayLocalGrowth(PveFixedRecording.LocalStrengthMultiGrowthRules, seed, first, level, tape.ToArray(), out var old);
             Check(!oldValid || StrengthStateDigest.Compute(w) != StrengthStateDigest.Compute(old), "candidate replay not isolated from old rules");
+            var alignedWorld = World(seed, first, level, aligned: true); var alignedTape = new List<byte>();
+            Check(alignedWorld.RulesVersion == PveFixedRecording.LocalStrengthAlignedOpeningProtectionRules, "aligned rules marker");
+            while (!alignedWorld.Finished)
+            {
+                byte heading = (byte)(alignedWorld.Tick * 13 + seed); bool boost = alignedWorld.Tick % 120 >= 95;
+                alignedTape.Add(heading); alignedTape.Add((byte)(2 | (boost ? 1 : 0))); alignedWorld.Step(heading, boost, true);
+            }
+            Check(PveFixedRecording.TryReplayLocalGrowth(alignedWorld.RulesVersion, seed, first, level, alignedTape.ToArray(), out var alignedReplay) &&
+                StrengthStateDigest.Compute(alignedWorld) == StrengthStateDigest.Compute(alignedReplay) &&
+                StrengthStateDigest.ComputeV2(alignedWorld) == StrengthStateDigest.ComputeV2(alignedReplay), "aligned opening replay divergence");
+            Check(!PveFixedRecording.TryReplayLocalStrength(alignedWorld.RulesVersion, seed, first, alignedTape.ToArray(), out _), "aligned replay accepted without level");
+            Check(!PveFixedRecording.TryReplayLocalGrowth(PveFixedRecording.LocalStrengthProtectedBiteRules, seed, first, level, alignedTape.ToArray(), out var unalignedReplay) ||
+                StrengthStateDigest.Compute(alignedWorld) != StrengthStateDigest.Compute(unalignedReplay), "aligned variant replay not isolated from protected-bite rules");
         }
     }
 }

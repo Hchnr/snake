@@ -27,6 +27,9 @@ the AI's chosen heading differs by 45 degrees or more.
 22: actual opt-in protected-bite implementation at device growth level 1.
 23: diagnostic-only: ordinary-round player shield +0.5s and protected bites.
 24: diagnostic-only: ordinary-round player shield +1s and protected bites.
+25: as 22, with the aligned-opening candidate: opponents also keep the
+    first-run 4s shield, so no opponent is edible during the player's own
+    birth-protection window. Isolated offline rules version only.
 Use --current to compare the same candidates against default v16 rather than
 the original v13 baseline. Samples are fixed automated inputs, not estimates
 of player/device outcomes.
@@ -55,9 +58,9 @@ if not 1 <= args.seed_start <= 2147483647 - args.seeds: parser.error('seed-start
 try:
     variants = [int(v) for v in args.variants.split(',')]
 except ValueError:
-    parser.error('variants must be a comma-separated list of numbers 0..24')
-if not variants or any(v < 0 or v > 24 for v in variants): parser.error('variants must be 0..24')
-if any(v in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24) for v in variants) and not args.current: parser.error('variants 13 to 24 require --current')
+    parser.error('variants must be a comma-separated list of numbers 0..25')
+if not variants or any(v < 0 or v > 25 for v in variants): parser.error('variants must be 0..25')
+if any(v in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25) for v in variants) and not args.current: parser.error('variants 13 to 25 require --current')
 source = args.root.resolve() / 'unity/Assets/Snake/Core'
 if not (source / 'PveFixedWorld.cs').is_file(): parser.error('missing core sources')
 program = r'''using SnakeClub.Core;
@@ -79,7 +82,7 @@ foreach (int variant in args[1].Split(',').Select(int.Parse))
 foreach (bool first in new[]{false,true})
 for (int policy=directions?4:0; policy<(directions?8:4); policy++)
 {
-    PveFixedWorld.EvalEncounterVariant=variant; PveFixedWorld.EvalAllowShieldBite=variant==21 || variant>=23 || (variant==20 && first); PveFixedWorld.EvalAvoidChanges=0; PveFixedWorld.EvalHoldSteps=0;
+    PveFixedWorld.EvalEncounterVariant=variant; PveFixedWorld.EvalAllowShieldBite=variant==21 || variant==23 || variant==24 || (variant==20 && first); PveFixedWorld.EvalAvoidChanges=0; PveFixedWorld.EvalHoldSteps=0;
     PveFixedWorld.EvalLargeOverrides=0; PveFixedWorld.EvalBoostOverrides=0; PveFixedWorld.EvalHoldNearBody=0; PveFixedWorld.EvalHoldNearEdge=0;
     PveFixedWorld.EvalMultiPlaced=0; PveFixedWorld.EvalMultiRejected=0;
     PveFixedWorld.EvalSafeRetries=0; PveFixedWorld.EvalSafeFailures=0;
@@ -98,8 +101,8 @@ for (int policy=directions?4:0; policy<(directions?8:4); policy++)
             localOpeningEncounter:true,localRecoverySupply:true,localSafeRecovery:true,localAlignedStart:true,
             localCappedStart:true,localStableBlocked:true,localRecoveryPriority:true,localSqueezeEscape:true,
             localMultiBite:true,localHeadTieAfterBite:true,localOpeningBoost:true,
-            localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13,localGrowthLevel:variant>=22?1:0,localMultiOpening:variant>=17,localProtectedBite:variant>=22);
-        if (w.RulesVersion != (variant >= 22 ? PveFixedRecording.LocalStrengthProtectedBiteRules : variant >= 17 ? PveFixedRecording.LocalStrengthMultiOpeningRules : variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
+            localFreeBoost:current,localOpeningDefense:current,localOpeningFruit:current,localOpportunitySpawn:variant==13,localGrowthLevel:variant>=22?1:0,localMultiOpening:variant>=17,localProtectedBite:variant>=22,localAlignedOpeningProtection:variant>=25);
+        if (w.RulesVersion != (variant >= 25 ? PveFixedRecording.LocalStrengthAlignedOpeningProtectionRules : variant >= 22 ? PveFixedRecording.LocalStrengthProtectedBiteRules : variant >= 17 ? PveFixedRecording.LocalStrengthMultiOpeningRules : variant == 13 ? PveFixedRecording.LocalStrengthOpportunityRules : current ? PveFixedRecording.LocalStrengthOpeningFruitRules : PveFixedRecording.LocalStrengthOpeningBoostRules))
             throw new InvalidOperationException("Unexpected baseline configuration");
         bool headBody=false, headHead=false, bodyOverlap=false;
         foreach (var attacker in w.Fighters)
@@ -234,7 +237,7 @@ with tempfile.TemporaryDirectory(prefix='snake-opening-eval-') as temp:
         '                int direction = maxTicks == 60 * TickRate && (EvalEncounterVariant == 19 || (EvalEncounterVariant == 18 && index == 1)) ? unchecked((byte)(axis + 64)) : axis == 128 ? 64 : axis;')
     # Temporary candidates only: extend the ordinary player's initial shield.
     code=once(code, '                botDirection[i] = (byte)heading;',
-        '                if (i == 0 && !firstRun && EvalEncounterVariant >= 23) fighters[i].shieldTicks += EvalEncounterVariant == 23 ? 10 : 20;\n                botDirection[i] = (byte)heading;')
+        '                if (i == 0 && !firstRun && (EvalEncounterVariant == 23 || EvalEncounterVariant == 24)) fighters[i].shieldTicks += EvalEncounterVariant == 23 ? 10 : 20;\n                botDirection[i] = (byte)heading;')
     code=once(code,'botDirection[i] = (byte)heading;',
         'botDirection[i] = (byte)heading;\n                if (i == 1) evalEncounterHeading = (byte)heading;')
     code=once(code,'heading = LocalOpportunitySpawn && !firstRun ? 0 : HeadingAwayFromPlayer(head);',

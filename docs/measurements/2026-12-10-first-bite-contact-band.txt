@@ -1,0 +1,21 @@
+core_sha256=ce07270eb6faf1ef0aeb6f36dda03664919db4121cb1fa46bbaf8d0d1df6eb2c
+Fixed scripted inputs only; framesDeadZoneOnly>0 would mean the 2-unit floor hid guidance while edible body existed.
+first=True policy=0 games=200 gamesWithBite=114 framesEdible=49195 framesGlobalOff=46084 framesDeadZoneOnly=0 framesFarOnly=46084 gamesGlobalOffLast20BeforeBite=0
+first=True policy=1 games=200 gamesWithBite=121 framesEdible=53087 framesGlobalOff=38533 framesDeadZoneOnly=0 framesFarOnly=38533 gamesGlobalOffLast20BeforeBite=0
+first=True policy=2 games=200 gamesWithBite=200 framesEdible=1525 framesGlobalOff=86 framesDeadZoneOnly=0 framesFarOnly=86 gamesGlobalOffLast20BeforeBite=0
+first=True policy=3 games=200 gamesWithBite=18 framesEdible=103440 framesGlobalOff=101234 framesDeadZoneOnly=0 framesFarOnly=101234 gamesGlobalOffLast20BeforeBite=1
+first=False policy=0 games=200 gamesWithBite=112 framesEdible=50664 framesGlobalOff=47652 framesDeadZoneOnly=0 framesFarOnly=47652 gamesGlobalOffLast20BeforeBite=0
+first=False policy=1 games=200 gamesWithBite=118 framesEdible=54614 framesGlobalOff=39862 framesDeadZoneOnly=0 framesFarOnly=39862 gamesGlobalOffLast20BeforeBite=0
+first=False policy=2 games=200 gamesWithBite=200 framesEdible=1562 framesGlobalOff=91 framesDeadZoneOnly=0 framesFarOnly=91 gamesGlobalOffLast20BeforeBite=0
+first=False policy=3 games=200 gamesWithBite=15 framesEdible=105081 framesGlobalOff=102867 framesDeadZoneOnly=0 framesFarOnly=102867 gamesGlobalOffLast20BeforeBite=1
+--- hold-out ---
+core_sha256=ce07270eb6faf1ef0aeb6f36dda03664919db4121cb1fa46bbaf8d0d1df6eb2c
+Fixed scripted inputs only; framesDeadZoneOnly>0 would mean the 2-unit floor hid guidance while edible body existed.
+first=True policy=0 games=400 gamesWithBite=194 framesEdible=118333 framesGlobalOff=110756 framesDeadZoneOnly=0 framesFarOnly=110756 gamesGlobalOffLast20BeforeBite=0
+first=True policy=1 games=400 gamesWithBite=216 framesEdible=125912 framesGlobalOff=96096 framesDeadZoneOnly=0 framesFarOnly=96096 gamesGlobalOffLast20BeforeBite=4
+first=True policy=2 games=400 gamesWithBite=400 framesEdible=2826 framesGlobalOff=186 framesDeadZoneOnly=0 framesFarOnly=186 gamesGlobalOffLast20BeforeBite=0
+first=True policy=3 games=400 gamesWithBite=43 framesEdible=202594 framesGlobalOff=198349 framesDeadZoneOnly=0 framesFarOnly=198349 gamesGlobalOffLast20BeforeBite=3
+first=False policy=0 games=400 gamesWithBite=189 framesEdible=121371 framesGlobalOff=113760 framesDeadZoneOnly=0 framesFarOnly=113760 gamesGlobalOffLast20BeforeBite=0
+first=False policy=1 games=400 gamesWithBite=214 framesEdible=126061 framesGlobalOff=95976 framesDeadZoneOnly=0 framesFarOnly=95976 gamesGlobalOffLast20BeforeBite=3
+first=False policy=2 games=400 gamesWithBite=400 framesEdible=2975 framesGlobalOff=189 framesDeadZoneOnly=0 framesFarOnly=189 gamesGlobalOffLast20BeforeBite=0
+first=False policy=3 games=400 gamesWithBite=42 framesEdible=203504 framesGlobalOff=199316 framesDeadZoneOnly=0 framesFarOnly=199316 gamesGlobalOffLast20BeforeBite=3

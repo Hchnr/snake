@@ -292,7 +292,8 @@ namespace SnakeClub
                 localGrowthLevel: growthStrengthRun ? run.localStrengthStartConfig.level : boostComparison ? boostComparisonLevel : run == null && api.Config.LocalGrowthPreview ? StrengthLocalGrowth.Level(localGrowthXp) : 0,
                 localMultiOpening: growthStrengthRun || (run == null && api.Config.MultiOpeningPreview),
                 localProtectedBite: growthStrengthRun || (run == null && api.Config.ProtectedBitePreview),
-                localBoostReserve: run == null && defaultStrength && api.Config.BoostReservePreview && (!boostComparison || guardComparisonVariant == 1));
+                localBoostReserve: run == null && defaultStrength && api.Config.BoostReservePreview && (!boostComparison || guardComparisonVariant == 1),
+                localAlignedOpeningProtection: run == null && defaultStrength && api.Config.AlignedOpeningPreview);
             protectedFirstReplayWorld = run == null && api.Config.ProtectedBitePreview && protectedFirstReplayArmed ? fixedPve : null;
             protectedFirstReplayArmed = false;
             state = fixedPve.RenderState();

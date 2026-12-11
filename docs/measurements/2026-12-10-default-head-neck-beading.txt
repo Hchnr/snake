@@ -1,0 +1,20 @@
+probe=SnakeClientRegression.TestCharacterBodySilhouetteProbe rendererSkin=0 StrengthBodyVisual=true ReducedEffects=true MotionPaused=true
+Deterministic Unity no-graphics probe only; geometry matrices, not a rendered frame or real device.
+Probe builds a 24-segment straight body (PveFixedWorld seed 7, only snake alive), draws twice, reads bodies[11]/links[11]. The sprite path skips the head ellipsoid (i==0), so bodies[11] holds 23 ellipsoids then 23 inter-segment bridges (bodies=46 links=0). Metric = 1 - valley/peak of the horizontal half-width between two adjacent ellipsoid centres (mean/max over centres x in [4,16]); topMean/topMax = same shape on the vertical top silhouette (ellipsoid top vs mid-gap top). bodies=46 links=0 confirms skin 0 uses the instanced segment path (no continuous sweep).
+Old constants also throw InvalidOperationException "body silhouette shows bead scallops (mean=0.0456)" under the locked regression guard in SnakeClientRegression; the new constants pass, so the guard actively prevents the regression from returning.
+Command: python3 <repo>/scripts/test-unity.py filters to PASS lines; run the probe directly with an isolated Unity project (copy Assets/Packages/ProjectSettings + test/v3/SnakeClientRegression.cs, -executeMethod SnakeClub.Tests.Editor.ClientRegression.Run).
+
+old bridge (non-jade): bridgeWidth=1.43 bridgeHeight=.53
+PROBE body silhouette beading mean=0.0456 max=0.0475 topMean=0.0185 topMax=0.0195 bodies=46 links=0 b11=46 l11=0
+PROBE curved body silhouette beading mean=0.0534 max=0.1264 n=17
+
+new bridge (non-jade): bridgeWidth=Lerp(1.53,1.49), bridgeHeight=Lerp(.585,.565)
+PROBE body silhouette beading mean=0.0056 max=0.0076 topMean=-0.0057 topMax=0.0000 bodies=46 links=0 b11=46 l11=0
+PROBE curved body silhouette beading mean=0.0088 max=0.0118 n=12 worst=5
+PROBE body size sweep beading n12=-0.0068 n24=-0.0068 n48=-0.0068 worst=0.0000
+
+Horizontal beading mean 0.0456 -> 0.0056 (-88%), max 0.0475 -> 0.0076 (-84%). Vertical top ridge 0.0185 -> -0.0057 (mean) and 0.0195 -> 0.0000 (max): the bridge top now covers the adjacent ellipsoids, so the periodic ridge between beads is gone (negative mean only means the bridge crown sits slightly above the segment tops, which is the intended full overlap).
+Curved body (~172-degree arc, radius 8, mid-body window x excludes neck/tail): beading mean 0.0534 -> 0.0088 (-84%), max 0.1264 -> 0.0118 (-91%). The straight-only test missed this residual; the curve is where the outer-edge gap between beads actually opens, and the fix removes it too.
+Body-size sweep (12/24/48 segments, so GrowthView.BodyScale varies the width from smallest to largest): with a taper-canceled metric (each mid-gap width divided by the average of the two bead centres it sits between, so the intended tail narrowing cancels), the residual is 1 - valley/expected = -0.0068 at every size (worst of the mean values 0.0000). A naive peak/valley metric over-reports the smallest body (0.0231) purely because a short body tapers steeply near the tail; canceling the taper shows the beading itself is size-invariant, i.e. the bridge envelops the ellipsoid at every scale.
+Both runs return=0 stamp=True with all 84 Unity regressions passing, so the visual-only constant change does not touch collision or rules.
+Limitation: this is a straight-path/arc, reduced-effects, single-skin probe. Dynamic turning, other skins and real-device frames still need the WebGL / on-device checks in the plan.

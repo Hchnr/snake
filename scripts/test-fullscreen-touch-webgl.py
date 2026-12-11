@@ -573,6 +573,19 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         shield_override += '''            if (!fixedPve.LocalMultiOpening) throw new InvalidOperationException("Expected multi-opening candidate");
             Debug.Log("SNAKE_TOUCH_MULTI_OPENING_OK");
 '''
+    if os.environ.get('SNAKE_TOUCH_CROWDED_GROWTH') == '1':
+        # Disposable crowded fixture: pack several opponents around the player
+        # so the growth frames also exercise a busy scene. This is a controlled
+        # layout, not a natural melee.
+        shield_override += '''            var crowdFighters = (PveFixedFighter[])fixedPve.Fighters;
+            crowdFighters[0] = new PveFixedFighter("you", new PveFixedMotion(-3000, 0, 0, 16)) { shieldTicks = 100000 };
+            crowdFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(1200, 1800, 32768, 24)) { shieldTicks = 100000 };
+            crowdFighters[2] = new PveFixedFighter("bot-2", new PveFixedMotion(1800, -1200, 16384, 24)) { shieldTicks = 100000 };
+            crowdFighters[3] = new PveFixedFighter("bot-3", new PveFixedMotion(-2600, 2400, 49152, 20)) { shieldTicks = 100000 };
+            crowdFighters[4] = new PveFixedFighter("bot-4", new PveFixedMotion(-2400, -2600, 0, 20)) { shieldTicks = 100000 };
+            for (int i = 5; i < crowdFighters.Length; i++) crowdFighters[i].alive = false;
+            Debug.Log("SNAKE_TOUCH_CROWD_FIXTURE");
+'''
     after = shield_override + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1':
@@ -704,7 +717,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         front = inject_once(front, before, after)
     before = '            viewPreference = GrowthView.NextPreference(viewPreference);'
     after = before + '\n            Debug.Log("SNAKE_TOUCH_VIEW " + viewPreference);'
-    front_path.write_text(inject_once(front, before, after))
+    front = inject_once(front, before, after)
+    if os.environ.get('SNAKE_TOUCH_REDUCED_EFFECTS') == '1':
+        before = '            reducedEffects = PlayerPrefs.GetInt("snake.v031.reducedEffects", 0) != 0;'
+        front = inject_once(front, before, before + '\n            reducedEffects = true; // disposable low-quality fixture')
+    front_path.write_text(front)
     renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
     renderer = renderer_path.read_text()
     if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1':

@@ -121,6 +121,7 @@ namespace SnakeClub.Tests.Editor
                 TestOpeningFruitVisual();
                 TestOccludedRecoveryMarkers();
                 TestRecoveryContactOcclusion();
+                TestRecoveryFruitMarkerCameraProjection();
                 TestStrengthAppearanceVisual();
                 TestWeakBodyEdgeProjection();
                 TestBodyThreatEdgeProjection();
@@ -135,6 +136,7 @@ namespace SnakeClub.Tests.Editor
                 TestStrengthLevelVisual();
                 TestFirstBiteGuidanceVisual();
                 TestCharacterSegmentOrientation();
+                TestCharacterBodySilhouetteProbe();
                 TestReference3DPreviewLifecycle();
                 TestJadeBodySurface();
                 TestInstanceBatchBoundaries();
@@ -1572,6 +1574,57 @@ namespace SnakeClub.Tests.Editor
             Debug.Log("PASS Unity recovery guidance respects actual contact notice lifetime and layout");
         }
 
+        private static void TestRecoveryFruitMarkerCameraProjection()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var root = new GameObject("Recovery fruit marker camera projection regression");
+            try
+            {
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                var camera = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
+                Require(camera != null && camera.orthographic, "fruit marker projection needs the real camera");
+                renderer.StrengthBodyVisual = true;
+                var fruit = new FruitState { position = new Point(3.5f, -2.25f), color = 1 };
+                typeof(FruitState).GetField("recoverySupply", flags).SetValue(fruit, true);
+                // The recovery marker must point at the drawn fruit. The camera
+                // zooms with growth and the view preference, so the projected
+                // pixel must stay on the same world-space fruit at every size
+                // instead of drifting (P0#2 item 5). Each combination builds a
+                // fresh strength world (as a real match does) so the camera
+                // focuses and evaluates the real target size for that length.
+                var batches = (System.Collections.Generic.List<Matrix4x4>[])typeof(ArenaRenderer).GetField("fruits", flags).GetValue(renderer);
+                foreach (int preference in new[] { -1, 0, 1 })
+                foreach (int length in new[] { 16, 48, 80 })
+                {
+                    var world = new ArenaState { phase = "running" };
+                    var player = new SnakeState { id = "you", alive = true };
+                    for (int i = 0; i < length; i++) player.segments.Add(new Point(0, -i));
+                    world.snakes.Add(player);
+                    world.fruits.Add(fruit);
+                    renderer.ViewPreference = preference;
+                    renderer.Draw(world, "you");
+                    Require(Mathf.Abs(camera.orthographicSize - GrowthView.CameraSize(length, false, preference)) < .01f,
+                        "strength camera did not reach its target size at view " + preference + " length " + length);
+                    Matrix4x4? drawn = null;
+                    foreach (var batch in batches)
+                        foreach (var matrix in batch)
+                            if (Mathf.Abs(matrix.m03 - fruit.position.x) < .001f && Mathf.Abs(matrix.m23 - fruit.position.y) < .001f)
+                                drawn = matrix;
+                    Require(drawn.HasValue, "drawn fruit batch missed the fixture fruit at view " + preference + " length " + length);
+                    Vector3 drawnPosition = new Vector3(drawn.Value.m03, drawn.Value.m13, drawn.Value.m23);
+                    Require(Mathf.Abs(drawnPosition.y - ArenaRenderer.FruitHeight) < .001f,
+                        "drawn fruit height diverged from the shared marker height");
+                    Vector3 pixel = renderer.FruitToScreen(fruit.position);
+                    Vector3 drawnPixel = camera.WorldToScreenPoint(drawnPosition);
+                    Require(pixel.z > 0 && Mathf.Abs(pixel.x - drawnPixel.x) < .001f && Mathf.Abs(pixel.y - drawnPixel.y) < .001f,
+                        "recovery fruit marker drifted off the drawn fruit at view " + preference + " length " + length);
+                }
+                Debug.Log("PASS Unity recovery fruit marker tracks the drawn fruit at every camera size");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
         private static void TestBodyThreatEdgeProjection()
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -1617,6 +1670,24 @@ namespace SnakeClub.Tests.Editor
                 update.Invoke(app, new object[] { state });
                 Require(!(bool)Field("bodyThreatOffscreen").GetValue(app) && !(bool)Field("bodyThreatEdgeAvailable").GetValue(app),
                     "a protected attacker retained an edge warning");
+                // The camera zooms with growth and the view preference, so the
+                // offscreen body-danger arrow must keep pointing at a real marked
+                // player segment at every size instead of drifting to a stale or
+                // unmarked one (P0#2 item 5).
+                actors[1].shieldTicks = 0; state = world.RenderState();
+                var bodyCamera = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
+                float priorBodySize = bodyCamera.orthographicSize;
+                foreach (int bodyPreference in new[] { -1, 0, 1 })
+                {
+                    bodyCamera.orthographicSize = GrowthView.CameraSize(60, false, bodyPreference);
+                    update.Invoke(app, new object[] { state });
+                    var zoomTarget = (BodyThreatEdgeTarget)Field("bodyThreatEdgeTarget").GetValue(app);
+                    if ((bool)Field("bodyThreatOffscreen").GetValue(app))
+                        Require(zoomTarget.segment > 0 && threatMarks[zoomTarget.segment] &&
+                            zoomTarget.position.x == state.snakes[0].segments[zoomTarget.segment].x,
+                            "body danger pointer drifted off a marked segment at preference " + bodyPreference);
+                }
+                bodyCamera.orthographicSize = priorBodySize;
                 Debug.Log("PASS Unity offscreen body danger uses actual camera and player segment");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
@@ -1814,6 +1885,24 @@ namespace SnakeClub.Tests.Editor
                     var labelAnchor = renderer.NameplateAnchor("you", new Point(0, 0));
                     Require(Mathf.Abs(labelAnchor.x - labelBounds.center.x) < .01f && Mathf.Abs(labelAnchor.y - labelBounds.yMax) < .01f,
                         "nameplate anchor did not follow the actual sprite bounds");
+                    // The camera zoom changes with growth and the view preference,
+                    // so the nameplate must still track the drawn sprite bounds at
+                    // every size instead of drifting off the character (P0#2 item 5).
+                    var labelCamera = (Camera)typeof(ArenaRenderer).GetField("view", flags).GetValue(renderer);
+                    float priorLabelSize = labelCamera.orthographicSize;
+                    foreach (int labelPreference in new[] { -1, 0, 1 })
+                    foreach (int labelLength in new[] { 16, 48, 80 })
+                    {
+                        labelCamera.orthographicSize = GrowthView.CameraSize(labelLength, false, labelPreference);
+                        renderer.Draw(world.RenderState(), "you");
+                        Require(renderer.TryCharacterScreenBounds("you", out Rect zoomedBounds),
+                            "sprite bounds missing at view " + labelPreference + " length " + labelLength);
+                        Vector3 zoomedAnchor = renderer.NameplateAnchor("you", new Point(0, 0));
+                        Require(Mathf.Abs(zoomedAnchor.x - zoomedBounds.center.x) < .01f && Mathf.Abs(zoomedAnchor.y - zoomedBounds.yMax) < .01f,
+                            "nameplate drifted off the sprite at view " + labelPreference + " length " + labelLength);
+                    }
+                    labelCamera.orthographicSize = priorLabelSize;
+                    renderer.Draw(world.RenderState(), "you");
                     Require(renderer.NameplateAnchor("absent", new Point(0, 0)) == renderer.WorldToScreen(new Point(0, 0)),
                         "missing sprite did not fall back to the procedural head anchor");
                     var reservePlayer = typeof(SnakeGameApp).GetMethod("ReservePlayerNameplateBounds", BindingFlags.Static | BindingFlags.NonPublic);
@@ -2490,6 +2579,30 @@ namespace SnakeClub.Tests.Editor
                     Require(view.orthographicSize < expanded && Mathf.Abs(view.orthographicSize - reducedTarget) < .1f, "shrunk camera did not zoom back in");
                 }
                 Debug.Log("PASS Unity camera adapts to controlled growth and loss at all view preferences");
+                // Acceptance item 1 also names the boost overlay and the camera
+                // bounds. Confirm boosting zooms out relative to the same body,
+                // the size grows monotonically with length, and every value
+                // stays inside the documented 16..34 orthographic range.
+                foreach (int preference in new[] { -1, 0, 1 })
+                {
+                    var shortBody = new PveFixedWorld(58, false, null, true, localAdvantage: true);
+                    shortBody.Fighters[0].motion.Grow(-64);
+                    int minLen = shortBody.Fighters[0].motion.Length;
+                    Require(GrowthView.CameraSize(minLen, false, preference) >= 16f,
+                        "camera size below floor for short body at preference " + preference);
+                    Require(GrowthView.CameraSize(80, false, preference) < GrowthView.CameraSize(80, true, preference),
+                        "boost did not zoom out at maximum length for preference " + preference);
+                    Require(GrowthView.CameraSize(80, true, preference) <= 34f,
+                        "boosted maximum exceeded the camera ceiling for preference " + preference);
+                    float prev = 0f;
+                    for (int length = 5; length <= 80; length += 5)
+                    {
+                        float size = GrowthView.CameraSize(length, false, preference);
+                        Require(size >= prev && size >= 16f && size <= 34f, "camera size not monotonic/bounded at length " + length);
+                        prev = size;
+                    }
+                }
+                Debug.Log("PASS Unity camera boost overlay and bounds hold at every view preference");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
@@ -2786,6 +2899,16 @@ namespace SnakeClub.Tests.Editor
                 reserveConfig.allowDevLogin = true; Require(!reserveConfig.BoostReservePreview, "boost candidate allowed dev login");
                 reserveConfig.allowDevLogin = false; reserveConfig.experimentalFixedPve = true;
                 Require(!reserveConfig.BoostReservePreview, "boost candidate combined with a different experiment");
+                api.Config.experimentalAlignedOpening = true;
+                Require(!api.Config.AlignedOpeningPreview, "configured account service enabled isolated aligned-opening candidate");
+                api.Config.experimentalAlignedOpening = false;
+                var alignedConfig = new GameConfiguration { experimentalAlignedOpening = true };
+                Require(alignedConfig.AlignedOpeningPreview, "offline aligned-opening candidate did not honor opt-in");
+                alignedConfig.allowDevLogin = true; Require(!alignedConfig.AlignedOpeningPreview, "aligned-opening candidate allowed dev login");
+                alignedConfig.allowDevLogin = false; alignedConfig.experimentalFixedPve = true;
+                Require(!alignedConfig.AlignedOpeningPreview, "aligned-opening candidate combined with a different experiment");
+                var bothConfig = new GameConfiguration { experimentalAlignedOpening = true, experimentalBoostReserve = true };
+                Require(!bothConfig.AlignedOpeningPreview && !bothConfig.BoostReservePreview, "two offline candidates were allowed at once");
                 var renderer = root.AddComponent<ArenaRenderer>(); var connection = root.AddComponent<RoomConnection>();
                 var flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var type = typeof(SnakeGameApp);
@@ -3024,6 +3147,18 @@ namespace SnakeClub.Tests.Editor
                 }
                 camera.transform.rotation = Quaternion.identity;
                 Require(Point.Distance(renderer.ScreenDirectionToArena(input), input) < .001f, "edge-on camera did not fall back safely");
+                // View preference only changes orthographicSize, so zooming
+                // must not rotate the touch-to-direction mapping; a drift here
+                // would make short and long bodies steer differently.
+                foreach (int preference in new[] { -1, 0, 1 })
+                foreach (float length in new[] { 16f, 48f, 80f })
+                {
+                    camera.orthographicSize = GrowthView.CameraSize((int)length, false, preference);
+                    foreach (var screen in new[] { new Point(1, 1), new Point(-1, 1), new Point(1, 0), new Point(0, -1) })
+                        Require(Point.Distance(renderer.ScreenDirectionToArena(screen), screen.Normalized) < .001f,
+                            "view preference or growth rotated screen steering at preference " + preference + " length " + length);
+                }
+                camera.orthographicSize = 20f;
                 camera.orthographic = false;
                 Require(Point.Distance(renderer.ScreenDirectionToArena(input), input) < .001f, "unsupported camera did not fall back safely");
                 Debug.Log("PASS Unity steering aligns with the projected screen direction");
@@ -3586,6 +3721,8 @@ namespace SnakeClub.Tests.Editor
                     Require(raddy.transform.Find("head pivot/head parts/spike 0") != null &&
                         raddy.transform.Find("body").GetComponent<MeshRenderer>().sharedMaterial.color.r > .8f,
                         "Raddy lost its red silhouette or spikes");
+                    Require(renderer.TrailColor(state.snakes[0], "you") == ArenaRenderer.Palette[15],
+                        "Raddy body color does not match its 3D head");
                     renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
                     Require(raddy.gameObject.activeSelf && redVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Raddy elimination lost its red continuous body");
@@ -3607,6 +3744,8 @@ namespace SnakeClub.Tests.Editor
                         oren.transform.Find("head pivot/head parts/earcup -1") != null &&
                         oren.transform.Find("head pivot/head parts/antenna tip 1") != null,
                         "Oren lost its headphones or antennae");
+                    Require(renderer.TrailColor(state.snakes[0], "you") == ArenaRenderer.Palette[16],
+                        "Oren body color does not match its 3D head");
                     renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
                     Require(oren.gameObject.activeSelf && orangeVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Oren elimination lost its orange continuous body");
@@ -3627,6 +3766,8 @@ namespace SnakeClub.Tests.Editor
                     Require(pinki.transform.Find("head pivot/head parts/rabbit ear -1") != null &&
                         pinki.transform.Find("head pivot/head parts/bow knot") != null,
                         "Pinki lost its ears or bow");
+                    Require(renderer.TrailColor(state.snakes[0], "you") == ArenaRenderer.Palette[17],
+                        "Pinki body color does not match its 3D head");
                     renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
                     Require(pinki.gameObject.activeSelf && pinkVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
                         "Pinki elimination lost its pink body");
@@ -3662,15 +3803,17 @@ namespace SnakeClub.Tests.Editor
                     state.snakes[0].alive = true; renderer.ReducedEffects = true;
                     renderer.SelectedSkin = ReferenceWenda3D.ClukrIndex; renderer.Draw(state, "you");
                     var clukr = models["you"];
+                    var clukrVertices = (System.Collections.Generic.List<Vector3>)typeof(ArenaRenderer).GetField("clukrBodyVertices", flags).GetValue(renderer);
                     Require(clukr != null && clukr.SkinIndex == ReferenceWenda3D.ClukrIndex && clukr.gameObject.activeSelf &&
-                        !sprites["you"].enabled && referenceVertices.Count == (parts.Count * 2 - 1) * 12,
-                        "Clukr 3D did not show its continuous body");
+                        !sprites["you"].enabled && clukrVertices.Count == (parts.Count * 2 - 1) * 12 && referenceVertices.Count == 0,
+                        "Clukr 3D did not show its own model and continuous body");
                     Require(clukr.transform.Find("head pivot/head parts/cymbal top") != null &&
                         clukr.transform.Find("head pivot/head parts/cymbal post") != null &&
-                        clukr.transform.Find("head pivot/head parts/post fork 1") != null,
-                        "Clukr lost its 3D cymbal and post");
+                        clukr.transform.Find("head pivot/head parts/post fork 1") != null &&
+                        renderer.TrailColor(state.snakes[0], "you") == ArenaRenderer.Palette[14],
+                        "Clukr lost its 3D cymbal and post or silver-gray body color");
                     renderer.ReducedEffects = false; state.snakes[0].alive = false; renderer.Draw(state, "you");
-                    Require(clukr.gameObject.activeSelf && referenceVertices.Count == (parts.Count * 2 - 1) * 12,
+                    Require(clukr.gameObject.activeSelf && clukrVertices.Count == (parts.Count * 2 - 1) * 12,
                         "Clukr elimination lost its continuous body");
                     state.snakes[0].alive = true; renderer.ReducedEffects = true;
                     renderer.SelectedSkin = ReferenceWenda3D.PinkiIndex; renderer.Draw(state, "you");
@@ -3766,12 +3909,51 @@ namespace SnakeClub.Tests.Editor
                 Require(vertices.Count == parts.Count * 12 && triangles.Count == (parts.Count - 1) * 12 * 6,
                     "jade surface did not connect each body ring");
                 Require(scales.Count > 0 && scales.Count < parts.Count, "jade body detail should remain sparse");
+                // The raised ovals are the only surface detail on the jade tube,
+                // so they must actually read against the body colour (plan's
+                // repeated "身体仍偏光滑、鳞片细节较简单"). Every other skin
+                // tints its scales toward white; mirror that contrast here.
+                var jadeScaleMat = (Material)typeof(ArenaRenderer).GetField("jadeScaleMaterial", flags).GetValue(renderer);
+                var jadeBodyMat = ((Material[])typeof(ArenaRenderer).GetField("bodyMaterials", flags).GetValue(renderer))[10];
+                Vector3 scaleRgb = new Vector3(jadeScaleMat.color.r, jadeScaleMat.color.g, jadeScaleMat.color.b);
+                Vector3 bodyRgb = new Vector3(jadeBodyMat.color.r, jadeBodyMat.color.g, jadeBodyMat.color.b);
+                Require((scaleRgb - bodyRgb).magnitude >= .35f && jadeScaleMat.IsKeywordEnabled("_EMISSION"),
+                    "jade raised scales blend into the body tube and read as a smooth surface");
                 for (int i = 0; i < parts.Count; i++)
                 {
                     Vector3 center = (vertices[i * 12] + vertices[i * 12 + 6]) * .5f;
                     Require(Mathf.Abs(center.x - parts[i].x) < .001f && Mathf.Abs(center.z - parts[i].y) < .001f,
                         "jade ring departed from its body centre");
                 }
+                // The continuous tube must nest under the head art: its leading
+                // ring has to be narrower than the neck behind it, otherwise the
+                // widest ring sits at the head and shows a flat transverse cut
+                // beside the character on sharp turns. Half-extent is the
+                // distance from the ring centre to its first surface vertex
+                // (the ring is built with cos(0)==1 on the side axis).
+                float RingHalf(int i) => (vertices[i * 12] - (vertices[i * 12] + vertices[i * 12 + 6]) * .5f).magnitude;
+                Require(RingHalf(0) < RingHalf(1) && RingHalf(1) < RingHalf(2) && RingHalf(2) <= RingHalf(3) + .001f,
+                    "jade head junction did not taper the leading ring into the neck");
+                // Edible/danger markers must follow the tapered surface too, not
+                // float above it at the full-width height (plan P0#2 item 5). A
+                // weak segment on the shrunken neck ring must place its marker
+                // just above that ring's own top vertex.
+                var weakSegments = (System.Collections.Generic.List<bool>)typeof(SnakeState).GetField("strengthWeakSegments", flags).GetValue(state.snakes[0]);
+                Require(weakSegments.Count > 5, "jade marker fixture needs enough segments");
+                weakSegments[1] = true; weakSegments[5] = true;
+                renderer.Draw(state, "you");
+                var weakPoints = (System.Collections.Generic.List<Matrix4x4>)typeof(ArenaRenderer).GetField("weakPoints", flags).GetValue(renderer);
+                float RingTop(int i)
+                {
+                    float top = float.NegativeInfinity;
+                    for (int j = 0; j < 12; j++) top = Mathf.Max(top, vertices[i * 12 + j].y);
+                    return top;
+                }
+                int neckMarker = weakPoints.FindIndex(m => Mathf.Abs(m.m03 - parts[1].x) < .001f && Mathf.Abs(m.m23 - parts[1].y) < .001f);
+                Require(neckMarker >= 0, "neck weak marker was not rendered");
+                Require(Mathf.Abs(weakPoints[neckMarker].m13 - (RingTop(1) + .20f)) < .01f,
+                    "neck weak marker floated above the tapered jade surface");
+                weakSegments[1] = false; weakSegments[5] = false;
                 Vector3 a = vertices[triangles[0]], b = vertices[triangles[1]], c = vertices[triangles[2]];
                 Require(Vector3.Dot(Vector3.Cross(b - a, c - a), vertices[0] - new Vector3(0, .30f, 0)) > 0f,
                     "jade surface faces inward");
@@ -3832,6 +4014,210 @@ namespace SnakeClub.Tests.Editor
                 }
                 Require(found, "turned character segment was not rendered");
                 Debug.Log("PASS Unity character body segments use current-frame neighbours");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        // Diagnostic probe: quantify how strongly the default character body
+        // silhouette scallops between separately lit body primitives.
+        private static void TestCharacterBodySilhouetteProbe()
+        {
+            var root = new GameObject("Character body silhouette probe");
+            try
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var renderer = root.AddComponent<ArenaRenderer>();
+                typeof(ArenaRenderer).GetMethod("Initialize", flags).Invoke(renderer, null);
+                renderer.StrengthBodyVisual = true; renderer.ReducedEffects = true; renderer.SelectedSkin = 0; renderer.MotionPaused = true;
+                var world = new PveFixedWorld(7, false, null, true);
+                var fighters = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(world);
+                for (int i = 1; i < fighters.Length; i++) fighters[i].alive = false;
+                var state = world.RenderState();
+                var parts = state.snakes[0].segments;
+                parts.Clear();
+                for (int i = 0; i < 24; i++) parts.Add(new Point(i, 0));
+                renderer.Draw(state, "you"); renderer.Draw(state, "you");
+                var bodyBatches = (System.Collections.Generic.List<Matrix4x4>[])typeof(ArenaRenderer).GetField("bodies", flags).GetValue(renderer);
+                var linkBatches = (System.Collections.Generic.List<Matrix4x4>[])typeof(ArenaRenderer).GetField("links", flags).GetValue(renderer);
+                // The sprite path skips the head ellipsoid (i == 0), so there
+                // are segmentCount-1 ellipsoids; the rest of bodies[color] are
+                // the inter-segment bridges. Split exactly so the scallop metric
+                // reads bead centres against bead midpoints, not bridge centres.
+                int segmentCount = parts.Count;
+                int ellipsoidCount = segmentCount - 1;
+                var prims = new System.Collections.Generic.List<Matrix4x4>();
+                for (int i = 0; i < ellipsoidCount && i < bodyBatches[11].Count; i++) prims.Add(bodyBatches[11][i]);
+                for (int i = ellipsoidCount; i < bodyBatches[11].Count; i++) prims.Add(bodyBatches[11][i]);
+                foreach (var batch in linkBatches) prims.AddRange(batch);
+                float Width(float x)
+                {
+                    float best = 0f;
+                    foreach (var m in prims)
+                    {
+                        Vector3 c = m.GetColumn(3);
+                        float halfA = m.MultiplyVector(Vector3.forward).magnitude * .5f;
+                        float halfL = m.MultiplyVector(Vector3.right).magnitude * .5f;
+                        if (halfA < 1e-4f) continue;
+                        float dx = x - c.x;
+                        if (Mathf.Abs(dx) >= halfA) continue;
+                        best = Mathf.Max(best, halfL * Mathf.Sqrt(1f - (dx / halfA) * (dx / halfA)));
+                    }
+                    return best;
+                }
+                // Vertical top silhouette: at a query x, the highest point any
+                // body primitive rises to. Beading shows as a periodic ridge.
+                float Top(float x)
+                {
+                    float best = float.NegativeInfinity;
+                    foreach (var m in prims)
+                    {
+                        Vector3 c = m.GetColumn(3);
+                        float halfA = m.MultiplyVector(Vector3.forward).magnitude * .5f;
+                        float halfV = m.MultiplyVector(Vector3.up).magnitude * .5f;
+                        if (halfA < 1e-4f) continue;
+                        float dx = x - c.x;
+                        if (Mathf.Abs(dx) >= halfA) continue;
+                        best = Mathf.Max(best, c.y + halfV * Mathf.Sqrt(1f - (dx / halfA) * (dx / halfA)));
+                    }
+                    return best;
+                }
+                var centers = new System.Collections.Generic.List<float>();
+                for (int i = 0; i < ellipsoidCount; i++) centers.Add(bodyBatches[11][i].GetColumn(3).x);
+                centers.Sort();
+                float mean = 0f, max = 0f; int n = 0;
+                float vMean = 0f, vMax = 0f; int vn = 0;
+                for (int i = 0; i + 1 < centers.Count; i++)
+                {
+                    if (centers[i] < 4f || centers[i] > 16f) continue;
+                    float peak = Width(centers[i]);
+                    float valley = Width((centers[i] + centers[i + 1]) * .5f);
+                    if (peak < 1e-4f) continue;
+                    float s = 1f - valley / peak;
+                    mean += s; max = Mathf.Max(max, s); n++;
+                    float tp = Top(centers[i]);
+                    float tv = Top((centers[i] + centers[i + 1]) * .5f);
+                    if (tp > -1e8f && tv > -1e8f && tp > 1e-4f)
+                    {
+                        float vs = (tp - tv) / tp;
+                        vMean += vs; vMax = Mathf.Max(vMax, vs); vn++;
+                    }
+                }
+                if (n > 0) mean /= n;
+                if (vn > 0) vMean /= vn;
+                int linkTotal = 0, bodyTotal = 0;
+                foreach (var batch in bodyBatches) bodyTotal += batch.Count;
+                foreach (var batch in linkBatches) linkTotal += batch.Count;
+                Debug.Log("PROBE body silhouette beading mean=" + mean.ToString("F4") + " max=" + max.ToString("F4") +
+                    " topMean=" + vMean.ToString("F4") + " topMax=" + vMax.ToString("F4") +
+                    " bodies=" + bodyTotal + " links=" + linkTotal + " b11=" + bodyBatches[11].Count + " l11=" + linkBatches[11].Count);
+                Require(n > 0 && mean < .01f, "body silhouette shows bead scallops (mean=" + mean.ToString("F4") + ")");
+                Require(max < .02f, "body silhouette bead valley too deep (max=" + max.ToString("F4") + ")");
+                Require(vn > 0 && vMax < .01f, "body silhouette shows a periodic top ridge (topMax=" + vMax.ToString("F4") + ")");
+                Debug.Log("PASS Unity default body silhouette is a smooth tube with bridged segments");
+
+                // Turning check: the plan requires validating the join on a
+                // curved body, where a bead/bridge mismatch can open an outer
+                // gap the straight test never sees. Rebuild the same 24-centre
+                // body along a ~172-degree arc and measure the necking with a
+                // direction-independent perpendicular half-extent.
+                parts.Clear();
+                const float radius = 8f;
+                for (int i = 0; i < 24; i++)
+                {
+                    float a = i / radius;
+                    parts.Add(new Point(radius * Mathf.Sin(a), radius * (1f - Mathf.Cos(a))));
+                }
+                renderer.Draw(state, "you"); renderer.Draw(state, "you");
+                prims.Clear();
+                for (int i = 0; i < ellipsoidCount && i < bodyBatches[11].Count; i++) prims.Add(bodyBatches[11][i]);
+                for (int i = ellipsoidCount; i < bodyBatches[11].Count; i++) prims.Add(bodyBatches[11][i]);
+                foreach (var batch in linkBatches) prims.AddRange(batch);
+                // Half-extent of the union from p along in-plane unit direction u,
+                // solved against each rotated ellipsoid's quadratic.
+                float Extent(Vector3 p, Vector3 u)
+                {
+                    float best = 0f;
+                    foreach (var m in prims)
+                    {
+                        Vector3 c = m.GetColumn(3);
+                        Vector3 ax = m.MultiplyVector(Vector3.right), ay = m.MultiplyVector(Vector3.up), az = m.MultiplyVector(Vector3.forward);
+                        float sa = ax.magnitude * .5f, sb = ay.magnitude * .5f, sd = az.magnitude * .5f;
+                        if (sa < 1e-4f || sd < 1e-4f) continue;
+                        Vector3 e1 = ax / (sa * 2f), e2 = ay / (sb * 2f), e3 = az / (sd * 2f);
+                        Vector3 dp = p - c;
+                        float A = Mathf.Pow(Vector3.Dot(u, e1) / sa, 2f) + Mathf.Pow(Vector3.Dot(u, e2) / sb, 2f) + Mathf.Pow(Vector3.Dot(u, e3) / sd, 2f);
+                        float B = 2f * (Vector3.Dot(dp, e1) * Vector3.Dot(u, e1) / (sa * sa) + Vector3.Dot(dp, e2) * Vector3.Dot(u, e2) / (sb * sb) + Vector3.Dot(dp, e3) * Vector3.Dot(u, e3) / (sd * sd));
+                        float C = Mathf.Pow(Vector3.Dot(dp, e1) / sa, 2f) + Mathf.Pow(Vector3.Dot(dp, e2) / sb, 2f) + Mathf.Pow(Vector3.Dot(dp, e3) / sd, 2f) - 1f;
+                        if (A < 1e-8f) continue;
+                        float disc = B * B - 4f * A * C;
+                        if (disc < 0f) continue;
+                        float t = (-B + Mathf.Sqrt(disc)) / (2f * A);
+                        if (t > 0f) best = Mathf.Max(best, t);
+                    }
+                    return best;
+                }
+                float cMean = 0f, cMax = 0f; int cn = 0; int cWorst = -1;
+                // Skip the head-adjacent neck (intentional widening) and the
+                // tapered tail, matching the straight test's mid-body window.
+                for (int i = 5; i + 1 < ellipsoidCount - 5; i++)
+                {
+                    Vector3 a0 = bodyBatches[11][i].GetColumn(3), a1 = bodyBatches[11][i + 1].GetColumn(3);
+                    Vector3 chord = a1 - a0; chord.y = 0f;
+                    if (chord.sqrMagnitude < 1e-4f) continue;
+                    chord.Normalize();
+                    Vector3 perp = new Vector3(-chord.z, 0f, chord.x);
+                    float peak = Mathf.Max(Extent(a0, perp), Extent(a1, perp));
+                    float valley = Extent((a0 + a1) * .5f, perp);
+                    if (peak < 1e-4f) continue;
+                    float s = 1f - valley / peak;
+                    if (s > cMax) cWorst = i;
+                    cMean += s; cMax = Mathf.Max(cMax, s); cn++;
+                }
+                if (cn > 0) cMean /= cn;
+                Debug.Log("PROBE curved body silhouette beading mean=" + cMean.ToString("F4") + " max=" + cMax.ToString("F4") + " n=" + cn + " worst=" + cWorst);
+                Require(cn > 0 && cMean < .01f, "curved body silhouette shows bead scallops (mean=" + cMean.ToString("F4") + ")");
+                Require(cMax < .02f, "curved body silhouette bead valley too deep (max=" + cMax.ToString("F4") + ")");
+                Debug.Log("PASS Unity curved body silhouette stays a smooth tube");
+
+                // Body-size sweep: the plan requires the join to hold across
+                // different body sizes. GrowthView.BodyScale raises the body
+                // width with segment count, so rebuilding straight bodies of
+                // several lengths exercises the small/medium/large silhouettes.
+                float sizeWorst = 0f; string sizeLog = "";
+                foreach (int count in new[] { 12, 24, 48 })
+                {
+                    parts.Clear();
+                    for (int i = 0; i < count; i++) parts.Add(new Point(i, 0));
+                    renderer.Draw(state, "you"); renderer.Draw(state, "you");
+                    prims.Clear();
+                    int ell = count - 1;
+                    for (int i = 0; i < ell && i < bodyBatches[11].Count; i++) prims.Add(bodyBatches[11][i]);
+                    for (int i = ell; i < bodyBatches[11].Count; i++) prims.Add(bodyBatches[11][i]);
+                    foreach (var batch in linkBatches) prims.AddRange(batch);
+                    var cs = new System.Collections.Generic.List<float>();
+                    for (int i = 0; i < ell; i++) cs.Add(bodyBatches[11][i].GetColumn(3).x);
+                    cs.Sort();
+                    // Taper-canceled beading: compare each mid-gap width to the
+                    // average of the two bead centres it sits between. A smooth
+                    // body taper leaves that ratio ~1, so any dip reported here
+                    // is real scalloping, not the intended tail narrowing.
+                    float m = 0f; int mn = 0;
+                    for (int i = 0; i + 1 < cs.Count; i++)
+                    {
+                        if (cs[i] < 6f || cs[i] > count - 3f) continue;
+                        float w0 = Width(cs[i]), w1 = Width(cs[i + 1]);
+                        float valley = Width((cs[i] + cs[i + 1]) * .5f);
+                        float expected = (w0 + w1) * .5f;
+                        if (expected < 1e-4f) continue;
+                        m += 1f - valley / expected; mn++;
+                    }
+                    if (mn > 0) m /= mn;
+                    sizeWorst = Mathf.Max(sizeWorst, m);
+                    sizeLog += " n" + count + "=" + m.ToString("F4");
+                }
+                Debug.Log("PROBE body size sweep beading" + sizeLog + " worst=" + sizeWorst.ToString("F4"));
+                Require(sizeWorst < .01f, "body silhouette beading grows with body size (worst=" + sizeWorst.ToString("F4") + ")");
+                Debug.Log("PASS Unity body silhouette stays smooth across body sizes");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
@@ -3922,6 +4308,21 @@ namespace SnakeClub.Tests.Editor
                 Require((int)selected.GetValue(renderer) == a, "guide did not initially select closest segment");
                 target.segments[a] = new Point(4.1f, 0); target.segments[b] = new Point(4f, 0); renderer.Draw(state, "you");
                 Require((int)selected.GetValue(renderer) == a, "guide flickered when similar targets exchanged distance order");
+                // The deliberate 2-unit close-range floor must never black out
+                // guidance: when the nearest edible segment is inside that
+                // excluded band, a farther in-band segment keeps the ring lit.
+                // (Measurement over 3200 scripted rounds found the floor never
+                // makes the guide globally absent while edible body exists,
+                // because eligible body segments are contiguous-spaced.)
+                target.segments[a] = new Point(1.5f, 0); target.segments[b] = new Point(3f, 0);
+                renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                renderer.GuideFirstBite = true; renderer.Draw(state, "you");
+                Require(ring.enabled && (int)selected.GetValue(renderer) == b,
+                    "close-range floor blacked out guidance while an in-band weak segment existed");
+                target.segments[a] = new Point(4f, 0); target.segments[b] = new Point(4.1f, 0);
+                renderer.GuideFirstBite = false; renderer.Draw(state, "you");
+                renderer.GuideFirstBite = true; renderer.Draw(state, "you");
+                Require(ring.enabled && (int)selected.GetValue(renderer) == a, "guide did not resume after the close-range floor");
                 target.segments[a] = new Point(16f, 0); renderer.Draw(state, "you");
                 Require((int)selected.GetValue(renderer) == b, "guide retained an out-of-range segment");
                 var hudProperty = typeof(ArenaRenderer).GetProperty("FirstBiteHudBounds", flags);
@@ -4024,6 +4425,28 @@ namespace SnakeClub.Tests.Editor
                 Require(ring.enabled && renderer.FirstBiteTarget(state) == "bot-1", "guidance failed to return when a valid target reappeared");
                 fighters[1].shieldTicks = 0; fighters[0].shieldTicks = 100; renderer.Draw(world.RenderState(), "you");
                 Require(!ring.enabled, "guidance appeared while the player was protected");
+                // Default first-run combo (multi-opening + local growth + protected
+                // bite): while the player is birth-protected, an unprotected
+                // opponent's real body must light the actual ring. This contrasts
+                // with the legacy world above and is the per-frame ring evidence the
+                // 2026-12-08 missing-guide finding asked for.
+                var combo = new PveFixedWorld(52, true, null, true, localAdvantage: true, localOpeningFood: true,
+                    localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true, localAlignedStart: true,
+                    localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true, localSqueezeEscape: true,
+                    localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true, localFreeBoost: true,
+                    localOpeningDefense: true, localOpeningFruit: true, localGrowthLevel: 1, localMultiOpening: true, localProtectedBite: true);
+                var comboFighters = (PveFixedFighter[])typeof(PveFixedWorld).GetField("fighters", flags).GetValue(combo);
+                comboFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16)) { shieldTicks = 10 };
+                comboFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(5000, 0, 0, 16));
+                for (int i = 2; i < comboFighters.Length; i++) comboFighters[i].alive = false;
+                var comboState = combo.RenderState();
+                var comboMarks = (System.Collections.Generic.List<bool>)typeof(SnakeState).GetField("strengthWeakSegments", flags).GetValue(comboState.snakes[1]);
+                Require(combo.BirthProtectedBiteActive && comboMarks.Contains(true),
+                    "default combo did not mark an edible opponent during birth protection");
+                renderer.Draw(comboState, "you");
+                Require(ring.enabled && renderer.FirstBiteTarget(comboState) == "bot-1",
+                    "default combo did not light the first-bite ring during birth protection");
+                Debug.Log("PASS default combo lights the first-bite ring during birth protection");
                 fighters[0].shieldTicks = 0; state = world.RenderState();
                 renderer.LegacyDangerWarning = false;
                 typeof(ArenaState).GetField("strengthHeadThreat", flags).SetValue(state, "bot-1"); renderer.Draw(state, "you");
