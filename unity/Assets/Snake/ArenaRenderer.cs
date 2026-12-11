@@ -15,7 +15,9 @@ namespace SnakeClub
             new Color(1f, .72f, .23f), new Color(.75f, .43f, 1f), new Color(.20f, .77f, 1f),
             new Color(1f, .45f, .79f), new Color(.70f, .91f, .30f),
             new Color(.93f, .96f, 1f), new Color(.91f, .20f, .24f),
-            new Color(.06f, .62f, .43f), new Color(.24f, .65f, .32f), new Color(.49f, .50f, .53f), new Color(1f, .90f, .03f)
+            new Color(.06f, .62f, .43f), new Color(.24f, .65f, .32f), new Color(.49f, .50f, .53f), new Color(1f, .90f, .03f),
+            new Color(.84f, .85f, .86f),
+            new Color(.91f, .08f, .10f), new Color(1f, .32f, .025f), new Color(.95f, .20f, .72f)
         };
         private static readonly Color[] FruitColors =
         {
@@ -23,9 +25,13 @@ namespace SnakeClub
             new Color(.35f, .92f, .70f), new Color(.62f, .57f, 1f)
         };
         private const int LegacyPaletteCount = 10;
+        // Single source of truth for the collectible fruit height. The drawn
+        // fruit batch and the recovery-marker projection both read this, so a
+        // marker can never drift off the fruit it points at (P0#2 item 5).
+        public const float FruitHeight = .52f;
         private const float CameraPitch = 35f, CameraHeight = 29f;
-        private const int JadePaletteIndex = 10, LanlightPaletteIndex = 11, GrayPaletteIndex = 12, SimonPaletteIndex = 13;
-        private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, 9, 3, 8, 3, 7, GrayPaletteIndex, 6, 3, 3, 7, 5, 3, 4, 7, SimonPaletteIndex, 3, 2, 2, 2, 5, JadePaletteIndex };
+        private const int JadePaletteIndex = 10, LanlightPaletteIndex = 11, GrayPaletteIndex = 12, SimonPaletteIndex = 13, ClukrPaletteIndex = 14, RaddyPaletteIndex = 15, OrenPaletteIndex = 16, PinkiPaletteIndex = 17;
+        private static readonly int[] SkinPalette = { 0, 3, 4, 5, 8, RaddyPaletteIndex, OrenPaletteIndex, ClukrPaletteIndex, 3, 7, GrayPaletteIndex, PinkiPaletteIndex, 3, 3, 7, 5, 3, 4, 7, SimonPaletteIndex, 3, 2, 2, 2, 5, JadePaletteIndex };
         private readonly List<Matrix4x4>[] bodies = new List<Matrix4x4>[Palette.Length];
         private readonly List<Matrix4x4>[] links = new List<Matrix4x4>[Palette.Length];
         private readonly List<Matrix4x4>[] horns = new List<Matrix4x4>[Palette.Length];
@@ -92,7 +98,7 @@ namespace SnakeClub
         private Material outerBackdropMaterial;
         private Mesh sphere;
         private Mesh jadeBodyMesh;
-        private Mesh referenceBodyMesh, raddyBodyMesh, orenBodyMesh, pinkiBodyMesh, grayBodyMesh, simonBodyMesh;
+        private Mesh referenceBodyMesh, raddyBodyMesh, orenBodyMesh, pinkiBodyMesh, grayBodyMesh, simonBodyMesh, clukrBodyMesh;
         private readonly List<Vector3> simonBodyVertices = new List<Vector3>();
         private readonly List<Vector3> simonBodyNormals = new List<Vector3>();
         private readonly List<int> simonBodyTriangles = new List<int>();
@@ -109,6 +115,9 @@ namespace SnakeClub
         private readonly List<Vector3> raddyBodyNormals = new List<Vector3>();
         private readonly List<int> raddyBodyTriangles = new List<int>();
         private readonly List<Vector3> referenceSweepPoints = new List<Vector3>();
+        private readonly List<Vector3> clukrBodyVertices = new List<Vector3>();
+        private readonly List<Vector3> clukrBodyNormals = new List<Vector3>();
+        private readonly List<int> clukrBodyTriangles = new List<int>();
         private readonly List<Vector3> referenceBodyVertices = new List<Vector3>();
         private readonly List<Vector3> referenceBodyNormals = new List<Vector3>();
         private readonly List<int> referenceBodyTriangles = new List<int>();
@@ -336,8 +345,14 @@ namespace SnakeClub
             eyeMaterial = MakeMaterial(new Color(.96f, .99f, 1f), .15f);
             pupilMaterial = MakeMaterial(new Color(.025f, .035f, .075f), .1f);
             scaleMaterial = MakeMaterial(new Color(.70f, 1f, .9f), .2f);
-            jadeScaleMaterial = MakeMaterial(new Color(.08f, .70f, .50f), .1f);
+            // Raised detail must read against its own body. Every other skin
+            // tints its scales toward white (see Draw); the jade tube used a
+            // near-identical green, so its ovals dissolved and the body read as
+            // a plain smooth tube. Use the same light-tint-plus-glow convention.
+            jadeScaleMaterial = MakeMaterial(Color.Lerp(Palette[JadePaletteIndex], Color.white, .55f), .12f);
             scaleMaterial.EnableKeyword("_EMISSION");
+            jadeScaleMaterial.EnableKeyword("_EMISSION");
+            jadeScaleMaterial.SetColor("_EmissionColor", jadeScaleMaterial.color * .16f);
             weakPointMaterial = MakeMaterial(new Color(1f, .83f, .20f), .05f);
             weakPointMaterial.EnableKeyword("_EMISSION");
             weakPointMaterial.SetColor("_EmissionColor", new Color(.25f, .16f, .02f));
@@ -606,6 +621,7 @@ namespace SnakeClub
             pinkiBodyVertices.Clear(); pinkiBodyNormals.Clear(); pinkiBodyTriangles.Clear();
             grayBodyVertices.Clear(); grayBodyNormals.Clear(); grayBodyTriangles.Clear();
             simonBodyVertices.Clear(); simonBodyNormals.Clear(); simonBodyTriangles.Clear();
+            clukrBodyVertices.Clear(); clukrBodyNormals.Clear(); clukrBodyTriangles.Clear();
             visibleReferenceModels.Clear();
             if (fallbackOpeningBoostLine != null) fallbackOpeningBoostLine.enabled = false;
             biteGuardMarker.enabled = false;
@@ -743,9 +759,9 @@ namespace SnakeClub
                                 }
                                 else
                                 {
-                                    var exitVertices = snapshot.palette == 9 ? raddyBodyVertices : snapshot.palette == 3 ? orenBodyVertices : snapshot.palette == 6 ? pinkiBodyVertices : snapshot.palette == GrayPaletteIndex ? grayBodyVertices : snapshot.palette == SimonPaletteIndex ? simonBodyVertices : referenceBodyVertices;
-                                    var exitNormals = snapshot.palette == 9 ? raddyBodyNormals : snapshot.palette == 3 ? orenBodyNormals : snapshot.palette == 6 ? pinkiBodyNormals : snapshot.palette == GrayPaletteIndex ? grayBodyNormals : snapshot.palette == SimonPaletteIndex ? simonBodyNormals : referenceBodyNormals;
-                                    var exitTriangles = snapshot.palette == 9 ? raddyBodyTriangles : snapshot.palette == 3 ? orenBodyTriangles : snapshot.palette == 6 ? pinkiBodyTriangles : snapshot.palette == GrayPaletteIndex ? grayBodyTriangles : snapshot.palette == SimonPaletteIndex ? simonBodyTriangles : referenceBodyTriangles;
+                                    var exitVertices = snapshot.palette == RaddyPaletteIndex ? raddyBodyVertices : snapshot.palette == OrenPaletteIndex ? orenBodyVertices : snapshot.palette == PinkiPaletteIndex ? pinkiBodyVertices : snapshot.palette == GrayPaletteIndex ? grayBodyVertices : snapshot.palette == SimonPaletteIndex ? simonBodyVertices : snapshot.palette == ClukrPaletteIndex ? clukrBodyVertices : referenceBodyVertices;
+                                    var exitNormals = snapshot.palette == RaddyPaletteIndex ? raddyBodyNormals : snapshot.palette == OrenPaletteIndex ? orenBodyNormals : snapshot.palette == PinkiPaletteIndex ? pinkiBodyNormals : snapshot.palette == GrayPaletteIndex ? grayBodyNormals : snapshot.palette == SimonPaletteIndex ? simonBodyNormals : snapshot.palette == ClukrPaletteIndex ? clukrBodyNormals : referenceBodyNormals;
+                                    var exitTriangles = snapshot.palette == RaddyPaletteIndex ? raddyBodyTriangles : snapshot.palette == OrenPaletteIndex ? orenBodyTriangles : snapshot.palette == PinkiPaletteIndex ? pinkiBodyTriangles : snapshot.palette == GrayPaletteIndex ? grayBodyTriangles : snapshot.palette == SimonPaletteIndex ? simonBodyTriangles : snapshot.palette == ClukrPaletteIndex ? clukrBodyTriangles : referenceBodyTriangles;
                                     if (exitVertices.Count + (snapshot.positions.Count * 2 - 1) * JadeBodySides <= 65535)
                                     {
                                         var a = snapshot.appearance;
@@ -814,9 +830,9 @@ namespace SnakeClub
                     positions.Count >= 2 && jadeVertices.Count + positions.Count * JadeBodySides <= 65535;
                 bool referenceBodyEligible = StrengthBodyVisual && characterSprite != null && Reference3DPreview &&
                     ReferenceWenda3D.Supports(visualSkin) && positions.Count >= 2;
-                var bodyVertices = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyVertices : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyVertices : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyVertices : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyVertices : visualSkin == ReferenceWenda3D.SimonIndex ? simonBodyVertices : referenceBodyVertices;
-                var bodyNormals = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyNormals : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyNormals : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyNormals : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyNormals : visualSkin == ReferenceWenda3D.SimonIndex ? simonBodyNormals : referenceBodyNormals;
-                var bodyTriangles = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyTriangles : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyTriangles : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyTriangles : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyTriangles : visualSkin == ReferenceWenda3D.SimonIndex ? simonBodyTriangles : referenceBodyTriangles;
+                var bodyVertices = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyVertices : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyVertices : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyVertices : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyVertices : visualSkin == ReferenceWenda3D.SimonIndex ? simonBodyVertices : visualSkin == ReferenceWenda3D.ClukrIndex ? clukrBodyVertices : referenceBodyVertices;
+                var bodyNormals = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyNormals : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyNormals : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyNormals : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyNormals : visualSkin == ReferenceWenda3D.SimonIndex ? simonBodyNormals : visualSkin == ReferenceWenda3D.ClukrIndex ? clukrBodyNormals : referenceBodyNormals;
+                var bodyTriangles = visualSkin == SkinCatalog.FirstReferenceIndex + 1 ? raddyBodyTriangles : visualSkin == SkinCatalog.FirstReferenceIndex + 2 ? orenBodyTriangles : visualSkin == ReferenceWenda3D.PinkiIndex ? pinkiBodyTriangles : visualSkin == ReferenceWenda3D.GrayIndex ? grayBodyTriangles : visualSkin == ReferenceWenda3D.SimonIndex ? simonBodyTriangles : visualSkin == ReferenceWenda3D.ClukrIndex ? clukrBodyTriangles : referenceBodyTriangles;
                 bool referenceBodyCandidate = referenceBodyEligible && bodyVertices.Count + (positions.Count * 2 - 1) * JadeBodySides <= 65535;
                 bool recoveringReference = referenceBodyFallback.Contains(snake.id);
                 bool continuousReference = referenceBodyCandidate && CanSweepBody(positions, recoveringReference) &&
@@ -867,7 +883,12 @@ namespace SnakeClub
                         // above the actual drawn sphere, not its unscaled size.
                         float progress = (float)i / Mathf.Max(1, snake.segments.Count - 1);
                         float bodyWidth = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
-                        float bodyTop = .30f + bodyWidth * (.275f + (continuousReference ? .60f * ReferenceNeckBlend(i) : 0f));
+                        // The jade continuous tube tapers its leading rings into
+                        // the head, so its surface top there is correspondingly
+                        // lower; keep the marker on the drawn surface rather than
+                        // floating above the shrunken neck.
+                        float jadeEntry = continuousJade ? Mathf.Lerp(.5f, 1f, Mathf.Clamp01(i / 3f)) : 1f;
+                        float bodyTop = .30f + bodyWidth * (.275f * jadeEntry + (continuousReference ? .60f * ReferenceNeckBlend(i) : 0f));
                         point.y = characterSprite != null ? bodyTop + .20f : positions[i].y + taper * fallbackPart * .5f + .12f;
                         weakPoints.Add(Matrix4x4.TRS(point, Quaternion.identity, Vector3.one * .48f));
                         if (findFirstBite)
@@ -900,7 +921,12 @@ namespace SnakeClub
                         Vector3 point = positions[i];
                         float progress = (float)i / Mathf.Max(1, snake.segments.Count - 1);
                         float bodyWidth = appearance.BodyWidth * Mathf.Lerp(1f, appearance.TailRatio, progress);
-                        float bodyTop = .30f + bodyWidth * (.275f + (continuousReference ? .60f * ReferenceNeckBlend(i) : 0f));
+                        // The jade continuous tube tapers its leading rings into
+                        // the head, so its surface top there is correspondingly
+                        // lower; keep the marker on the drawn surface rather than
+                        // floating above the shrunken neck.
+                        float jadeEntry = continuousJade ? Mathf.Lerp(.5f, 1f, Mathf.Clamp01(i / 3f)) : 1f;
+                        float bodyTop = .30f + bodyWidth * (.275f * jadeEntry + (continuousReference ? .60f * ReferenceNeckBlend(i) : 0f));
                         point.y = characterSprite != null ? bodyTop + .25f : positions[i].y + taper * fallbackPart * .5f + .20f;
                         Vector3 size = new Vector3(1.25f, .18f, .28f);
                         threatMarks.Add(Matrix4x4.TRS(point, Quaternion.Euler(0, 45, 0), size));
@@ -956,8 +982,12 @@ namespace SnakeClub
                         // Give the head-to-neck join more overlap, then taper it
                         // into the existing body without changing collision geometry.
                         float neckBlend = Mathf.Clamp01((i - 1f) / 4f);
-                        float bridgeWidth = visualSkin == SkinCatalog.JadeSerpentIndex ? Mathf.Lerp(1.47f, 1.40f, neckBlend) : 1.43f;
-                        float bridgeHeight = visualSkin == SkinCatalog.JadeSerpentIndex ? Mathf.Lerp(.55f, .52f, neckBlend) : .53f;
+                        // The body ellipsoids use 1.48 lateral and .55 height, so
+                        // the bridge must envelope both to keep the union reading
+                        // as one tube instead of separately lit beads. Constants
+                        // stay visual-only; collision and centres are unchanged.
+                        float bridgeWidth = Mathf.Lerp(1.53f, 1.49f, neckBlend);
+                        float bridgeHeight = Mathf.Lerp(.585f, .565f, neckBlend);
                         list.Add(Matrix4x4.TRS(midpoint, along, new Vector3(width * bridgeWidth * neckWidth, width * bridgeHeight, delta.magnitude + width * .55f)));
                     }
                 }
@@ -1320,7 +1350,7 @@ namespace SnakeClub
             {
                 Point p = fruit.position;
                 float pulse = ReducedEffects ? .65f : .65f + .08f * Mathf.Sin(visualClock.Time * 2.4f + p.x + p.y);
-                fruits[Mathf.Abs(fruit.color % fruits.Length)].Add(Matrix4x4.TRS(new Vector3(p.x, .52f, p.y), Quaternion.identity, Vector3.one * pulse));
+                fruits[Mathf.Abs(fruit.color % fruits.Length)].Add(Matrix4x4.TRS(new Vector3(p.x, FruitHeight, p.y), Quaternion.identity, Vector3.one * pulse));
                 if (StrengthBodyVisual && fruit.openingAttracted && !fruit.recoverySupply && shownOpeningFruit < openingFruitRings.Length)
                 {
                     var ring = openingFruitRings[shownOpeningFruit++];
@@ -1347,6 +1377,7 @@ namespace SnakeClub
             DrawPinkiBody();
             DrawGrayBody();
             DrawSimonBody();
+            DrawClukrBody();
             for (int i = 0; i < bodies.Length; i++) { DrawBatch(links[i], bodyMaterials[i], cylinder); DrawBatch(bodies[i], bodyMaterials[i], sphere); DrawBatch(horns[i], bodyMaterials[i], cone); }
             for (int i = 0; i < fruits.Length; i++) DrawBatch(fruits[i], fruitMaterials[i]);
             scaleMaterial.color = Color.Lerp(Palette[SkinPalette[Mathf.Clamp(SelectedSkin, 0, SkinPalette.Length - 1)]], Color.white, .65f);
@@ -1734,7 +1765,7 @@ namespace SnakeClub
         }
         // Use the same world height as the real fruit batch. This is a visual
         // projection only; it does not change pickup or collision geometry.
-        public Vector3 FruitToScreen(Point point) => view.WorldToScreenPoint(new Vector3(point.x, .52f, point.y));
+        public Vector3 FruitToScreen(Point point) => view.WorldToScreenPoint(new Vector3(point.x, FruitHeight, point.y));
 
         private void AddFruitSparks(Vector3 center, float progress)
         {
@@ -1879,6 +1910,19 @@ namespace SnakeClub
                     center.y += width * .35f * blend;
                     vertical += width * .25f * blend;
                 }
+                else
+                {
+                    // The continuous tube's leading ring would otherwise stay the
+                    // widest after the neck flare, so on a sharp turn its open cut
+                    // cross-section shows beside the head as a flat transverse
+                    // seam. Round the first rings toward the head anchor so the
+                    // tube nests under the art. Visual-only: the simulation and
+                    // collision centres are unchanged.
+                    float entry = Mathf.Clamp01(segmentIndex / 3f);
+                    float close = Mathf.Lerp(.5f, 1f, entry);
+                    horizontal *= close;
+                    vertical *= close;
+                }
                 if (jadeDetails && i > 2 && i < positions.Count - 1 && i % 3 == 0)
                 {
                     // Sparse raised ovals follow the surface without forming
@@ -1945,7 +1989,7 @@ namespace SnakeClub
             if (pinkiBodyMesh == null) { pinkiBodyMesh = new Mesh { name = "Continuous Pinki body" }; pinkiBodyMesh.MarkDynamic(); }
             pinkiBodyMesh.Clear(); pinkiBodyMesh.SetVertices(pinkiBodyVertices); pinkiBodyMesh.SetNormals(pinkiBodyNormals);
             pinkiBodyMesh.SetTriangles(pinkiBodyTriangles, 0); pinkiBodyMesh.RecalculateBounds();
-            Graphics.DrawMesh(pinkiBodyMesh, Matrix4x4.identity, bodyMaterials[6], 0, null, 0, null, false, false);
+            Graphics.DrawMesh(pinkiBodyMesh, Matrix4x4.identity, bodyMaterials[PinkiPaletteIndex], 0, null, 0, null, false, false);
         }
 
         private void DrawOrenBody()
@@ -1954,7 +1998,7 @@ namespace SnakeClub
             if (orenBodyMesh == null) { orenBodyMesh = new Mesh { name = "Continuous Oren body" }; orenBodyMesh.MarkDynamic(); }
             orenBodyMesh.Clear(); orenBodyMesh.SetVertices(orenBodyVertices); orenBodyMesh.SetNormals(orenBodyNormals);
             orenBodyMesh.SetTriangles(orenBodyTriangles, 0); orenBodyMesh.RecalculateBounds();
-            Graphics.DrawMesh(orenBodyMesh, Matrix4x4.identity, bodyMaterials[3], 0, null, 0, null, false, false);
+            Graphics.DrawMesh(orenBodyMesh, Matrix4x4.identity, bodyMaterials[OrenPaletteIndex], 0, null, 0, null, false, false);
         }
 
         private void DrawRaddyBody()
@@ -1963,7 +2007,7 @@ namespace SnakeClub
             if (raddyBodyMesh == null) { raddyBodyMesh = new Mesh { name = "Continuous Raddy body" }; raddyBodyMesh.MarkDynamic(); }
             raddyBodyMesh.Clear(); raddyBodyMesh.SetVertices(raddyBodyVertices); raddyBodyMesh.SetNormals(raddyBodyNormals);
             raddyBodyMesh.SetTriangles(raddyBodyTriangles, 0); raddyBodyMesh.RecalculateBounds();
-            Graphics.DrawMesh(raddyBodyMesh, Matrix4x4.identity, bodyMaterials[9], 0, null, 0, null, false, false);
+            Graphics.DrawMesh(raddyBodyMesh, Matrix4x4.identity, bodyMaterials[RaddyPaletteIndex], 0, null, 0, null, false, false);
         }
 
         private void DrawReferenceBody()
@@ -1980,6 +2024,15 @@ namespace SnakeClub
             referenceBodyMesh.SetTriangles(referenceBodyTriangles, 0);
             referenceBodyMesh.RecalculateBounds();
             Graphics.DrawMesh(referenceBodyMesh, Matrix4x4.identity, bodyMaterials[8], 0, null, 0, null, false, false);
+        }
+
+        private void DrawClukrBody()
+        {
+            if (clukrBodyVertices.Count == 0) return;
+            if (clukrBodyMesh == null) { clukrBodyMesh = new Mesh { name = "Continuous Clukr body" }; clukrBodyMesh.MarkDynamic(); }
+            clukrBodyMesh.Clear(); clukrBodyMesh.SetVertices(clukrBodyVertices); clukrBodyMesh.SetNormals(clukrBodyNormals);
+            clukrBodyMesh.SetTriangles(clukrBodyTriangles, 0); clukrBodyMesh.RecalculateBounds();
+            Graphics.DrawMesh(clukrBodyMesh, Matrix4x4.identity, bodyMaterials[ClukrPaletteIndex], 0, null, 0, null, false, false);
         }
 
         private void DrawBatch(List<Matrix4x4> matrices, Material material, Mesh mesh = null)

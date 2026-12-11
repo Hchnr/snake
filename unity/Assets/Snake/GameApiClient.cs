@@ -31,6 +31,7 @@ namespace SnakeClub
         public bool experimentalLocalGrowth;
         public bool experimentalProtectedBite;
         public bool experimentalBoostReserve;
+        public bool experimentalAlignedOpening;
         public bool experimentalBoostComparison;
         public bool experimentalFixedPveServer;
         public bool experimentalStrengthPveServer;
@@ -129,7 +130,13 @@ namespace SnakeClub
             !experimentalFixedPveServer && !experimentalStrengthPveServer && !experimentalLocalStrengthPveServer &&
             !experimentalLocalStrengthPveV16 && !experimentalLocalStrengthPveV17 && !experimentalLocalStrengthPveGrowth;
         // This candidate cannot run in a connected or server-verification build.
-        public bool BoostReservePreview => experimentalBoostReserve && DefaultOfflineGrowth && !allowDevLogin &&
+        public bool BoostReservePreview => experimentalBoostReserve && DefaultOfflineGrowth && !experimentalAlignedOpening && !allowDevLogin &&
+            string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
+        // The aligned-opening candidate is an isolated offline-only rules version
+        // that gives opponents the same first-run protection as the player. It is
+        // mutually exclusive with the other DefaultOfflineGrowth candidate so a
+        // world never carries two rule markers at once.
+        public bool AlignedOpeningPreview => experimentalAlignedOpening && DefaultOfflineGrowth && !experimentalBoostReserve && !allowDevLogin &&
             string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(serverUrl);
         public bool BoostComparisonPreview => experimentalBoostComparison && BoostReservePreview;
         public bool LocalGrowthPreview => DefaultOfflineGrowth || (experimentalLocalGrowth && StrengthPvePreview && !experimentalBiteGuard && !experimentalOpportunitySpawn && !experimentalGuardComparison);

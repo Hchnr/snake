@@ -13,7 +13,7 @@ diagnostic build and exercise the first reference character, if available.
 Set SNAKE_TOUCH_REFERENCE_3D=1 alongside it to enable the 3D preview
 Set SNAKE_TOUCH_REFERENCE_RADDY=1, SNAKE_TOUCH_REFERENCE_OREN=1 or
 SNAKE_TOUCH_REFERENCE_PINKI=1, SNAKE_TOUCH_REFERENCE_GRAY=1 or
-SNAKE_TOUCH_REFERENCE_SIMON=1 alongside them
+SNAKE_TOUCH_REFERENCE_SIMON=1 or SNAKE_TOUCH_REFERENCE_CLUKR=1 alongside them
 to inspect that character
 in this disposable build.
 Add SNAKE_TOUCH_SKIN_ID=25 and SNAKE_TOUCH_SKIN_PERSIST_CHECK=1 to check
@@ -573,11 +573,24 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         shield_override += '''            if (!fixedPve.LocalMultiOpening) throw new InvalidOperationException("Expected multi-opening candidate");
             Debug.Log("SNAKE_TOUCH_MULTI_OPENING_OK");
 '''
+    if os.environ.get('SNAKE_TOUCH_CROWDED_GROWTH') == '1':
+        # Disposable crowded fixture: pack several opponents around the player
+        # so the growth frames also exercise a busy scene. This is a controlled
+        # layout, not a natural melee.
+        shield_override += '''            var crowdFighters = (PveFixedFighter[])fixedPve.Fighters;
+            crowdFighters[0] = new PveFixedFighter("you", new PveFixedMotion(-3000, 0, 0, 16)) { shieldTicks = 100000 };
+            crowdFighters[1] = new PveFixedFighter("bot-1", new PveFixedMotion(1200, 1800, 32768, 24)) { shieldTicks = 100000 };
+            crowdFighters[2] = new PveFixedFighter("bot-2", new PveFixedMotion(1800, -1200, 16384, 24)) { shieldTicks = 100000 };
+            crowdFighters[3] = new PveFixedFighter("bot-3", new PveFixedMotion(-2600, 2400, 49152, 20)) { shieldTicks = 100000 };
+            crowdFighters[4] = new PveFixedFighter("bot-4", new PveFixedMotion(-2400, -2600, 0, 20)) { shieldTicks = 100000 };
+            for (int i = 5; i < crowdFighters.Length; i++) crowdFighters[i].alive = false;
+            Debug.Log("SNAKE_TOUCH_CROWD_FIXTURE");
+'''
     after = shield_override + before + '\n            Debug.Log("SNAKE_TOUCH_READY");'
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_REFERENCE') == '1':
         before = '            arenaRenderer.SelectedSkin = defaultStrength ? StrengthPracticeVisualSkin : run != null && !strengthRun && !localStrengthRun ? run.startConfig.skin : EffectiveSkin;'
-        index = 'ReferenceWenda3D.SimonIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_SIMON') == '1' else 'ReferenceWenda3D.GrayIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_GRAY') == '1' else 'ReferenceWenda3D.PinkiIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_PINKI') == '1' else 'SkinCatalog.FirstReferenceIndex + 2' if os.environ.get('SNAKE_TOUCH_REFERENCE_OREN') == '1' else 'SkinCatalog.FirstReferenceIndex + 1' if os.environ.get('SNAKE_TOUCH_REFERENCE_RADDY') == '1' else 'SkinCatalog.FirstReferenceIndex'
+        index = 'ReferenceWenda3D.ClukrIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_CLUKR') == '1' else 'ReferenceWenda3D.SimonIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_SIMON') == '1' else 'ReferenceWenda3D.GrayIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_GRAY') == '1' else 'ReferenceWenda3D.PinkiIndex' if os.environ.get('SNAKE_TOUCH_REFERENCE_PINKI') == '1' else 'SkinCatalog.FirstReferenceIndex + 2' if os.environ.get('SNAKE_TOUCH_REFERENCE_OREN') == '1' else 'SkinCatalog.FirstReferenceIndex + 1' if os.environ.get('SNAKE_TOUCH_REFERENCE_RADDY') == '1' else 'SkinCatalog.FirstReferenceIndex'
         after = before + ('\n            arenaRenderer.SelectedSkin = ' + index + ';' if index != 'SkinCatalog.FirstReferenceIndex' else '') + '''
             if (arenaRenderer.SelectedSkin != REFERENCE_INDEX || SkinVisual.Sprite(REFERENCE_INDEX) == null)
                 throw new InvalidOperationException("Reference character was not retained for the match");
@@ -704,7 +717,11 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         front = inject_once(front, before, after)
     before = '            viewPreference = GrowthView.NextPreference(viewPreference);'
     after = before + '\n            Debug.Log("SNAKE_TOUCH_VIEW " + viewPreference);'
-    front_path.write_text(inject_once(front, before, after))
+    front = inject_once(front, before, after)
+    if os.environ.get('SNAKE_TOUCH_REDUCED_EFFECTS') == '1':
+        before = '            reducedEffects = PlayerPrefs.GetInt("snake.v031.reducedEffects", 0) != 0;'
+        front = inject_once(front, before, before + '\n            reducedEffects = true; // disposable low-quality fixture')
+    front_path.write_text(front)
     renderer_path = project / 'Assets/Snake/ArenaRenderer.cs'
     renderer = renderer_path.read_text()
     if os.environ.get('SNAKE_TOUCH_REFERENCE_3D') == '1':

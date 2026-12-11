@@ -1,0 +1,46 @@
+Clukr 3D 参考角色：身体配色与头部一致（2026-12-10）
+======================================================
+
+背景
+----
+`feat/clukr-3d-reference` 分支交付 Clukr（`ReferenceWenda3D.ClukrIndex = FirstReferenceIndex + 3`，
+皮肤 id `reference-clukr`，存档索引 7）的 3D 参考角色预览。该角色的 3D 头部使用银灰基色
+`ReferenceWenda3D` baseColor = (.84, .85, .86)，与其参考立绘（`unity/Assets/Editor/ReferenceSkins/clukr.png`）
+一致——立绘的头部与身体是同一种银灰。
+
+发现（缺陷）
+------------
+参考角色里 Raddy(9)、Oren(3)、Pinki(6)、Gray(12)、Simon(13) 每一款都有一条专用连续身体缓冲
+（`raddyBodyVertices` 等），并用与其头部一致的材质（`bodyMaterials[palette]`）绘制。Clukr 是唯一
+没有专用身体缓冲的角色：它落到共享的 Wenda 缓冲 `referenceBodyVertices`，由 `DrawReferenceBody()`
+用固定材质 `bodyMaterials[8]`（近白 .93/.96/1）绘制。于是 Clukr 的头部是银灰、长身体却是近白，
+头身之间存在可见色差。这正是该提交自述「盘面与头部衔接及整体材质仍需打磨」所指的一类问题。
+
+修复
+----
+按既有兄弟角色模式为 Clukr 增加专用连续身体：
+- `ArenaRenderer.Palette` 追加索引 14 = (.84, .85, .86)（与头部同基色）。
+- 常数 `ClukrPaletteIndex = 14`；`SkinPalette[7]` 由 8 改为 `ClukrPaletteIndex`。
+- 新增 `clukrBodyVertices/clukrBodyNormals/clukrBodyTriangles` 缓冲与 `clukrBodyMesh`。
+- 连续身体缓冲选择（原 L817-819）与死亡淡出快照选择（原 L746-748）增加 Clukr 分支。
+- 新增 `DrawClukrBody()` 并在 `Draw()` 中按兄弟顺序登记；每帧 `Clear()` 生命周期与兄弟一致。
+只改外观材质与配色，未触碰碰撞、规则或身体几何。
+
+验证
+----
+1) 代码级：`python3 scripts/check-unity-compile.py` → 0 警告 0 错误。
+2) Unity 回归：`python3 scripts/test-unity.py` → 85 项 `PASS Unity` 全绿。新增/加固断言位于
+   `test/v3/SnakeClientRegression.cs` 的 Clukr 段：Clukr 3D 必须显示**自己的**连续身体
+   （`clukrBodyVertices.Count == (parts*2-1)*12` 且共享 `referenceBodyVertices.Count == 0`）、
+   保留 3D 钹与立柱、且 `TrailColor == Palette[14]`（银灰）；死亡淡出保留连续身体；切到 Pinki 后
+   旧模型关闭。`PASS Unity 3D reference preview respects opt-in, switching, elimination and cleanup`。
+3) npm：`npm test` → 43 v3 + 43 Python 全绿。
+4) 渲染证据：`SNAKE_TOUCH_REFERENCE=1 SNAKE_TOUCH_REFERENCE_3D=1 SNAKE_TOUCH_REFERENCE_CLUKR=1
+   SNAKE_GROWTH_CAPTURE_DIR=<dir> python3 scripts/test-fullscreen-touch-webgl.py`，540×960 无头 WebGL
+   两轮各 20 项断言 PASS。修复前身体为近白（与头部银灰形成色差），修复后 19 节 / 51 节身体均为
+   银灰，与头部 `.84/.85/.86` 同基色无接缝。像素采样（修复后 540×960 before.png）：头部
+   ≈(212,212,213)，身体管内侧同族银灰 (212,212,214)，背景蓝 (57,101,14x) 除外。
+
+局限
+----
+仅验证 Clukr 单角色、固定无头 WebGL 截图；真机、其它参考角色同场、自然转弯下的观感仍需人工确认。

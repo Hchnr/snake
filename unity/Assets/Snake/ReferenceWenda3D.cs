@@ -12,10 +12,11 @@ namespace SnakeClub
     static int meshUsers;
     bool initialized;
     public const int PinkiIndex = SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 7;
+    public const int ClukrIndex = SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 3;
     public const int SimonIndex = SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 15;
     public const int GrayIndex = SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 6;
     public static bool Supports(int index) => (index >= SnakeClub.Core.SkinCatalog.FirstReferenceIndex &&
-      index <= SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2) || index == PinkiIndex || index == GrayIndex || index == SimonIndex;
+      index <= SnakeClub.Core.SkinCatalog.FirstReferenceIndex + 2) || index == PinkiIndex || index == GrayIndex || index == SimonIndex || index == ClukrIndex;
     public int SkinIndex { get; private set; } = -1;
     Color baseColor, outlineColor;
     bool poseInitialized;
@@ -127,6 +128,7 @@ namespace SnakeClub
           skinIndex == PinkiIndex ? new Vector2(.5f + px * .34f, .53f + py * .18f) :
           skinIndex == GrayIndex ? new Vector2(.5f + px * .31f, .66f + py * .20f) :
           skinIndex == SimonIndex ? new Vector2(.51f + px * .24f, .58f + py * .18f) :
+          skinIndex == ClukrIndex ? new Vector2(.50f + px * .28f, .56f + py * .18f) :
           new Vector2(.5f + px * .315f, .592f + py * .192f));
       }
       for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
@@ -150,8 +152,9 @@ namespace SnakeClub
       bool pinki = skinIndex == PinkiIndex;
       bool gray = skinIndex == GrayIndex;
       bool simon = skinIndex == SimonIndex;
-      baseColor = raddy ? new Color(.91f, .08f, .10f) : oren ? new Color(1f, .32f, .025f) : pinki ? new Color(.95f, .20f, .72f) : gray ? new Color(.49f, .50f, .52f) : simon ? new Color(1f, .93f, .02f) : new Color(.95f, .97f, 1f);
-      outlineColor = raddy ? new Color(.40f, .025f, .035f) : oren ? new Color(.85f, .12f, .025f) : pinki ? new Color(.52f, .025f, .36f) : gray ? new Color(.20f, .21f, .23f) : simon ? new Color(.76f, .67f, .02f) : new Color(.48f, .51f, .54f);
+      bool clukr = skinIndex == ClukrIndex;
+      baseColor = raddy ? new Color(.91f, .08f, .10f) : oren ? new Color(1f, .32f, .025f) : pinki ? new Color(.95f, .20f, .72f) : gray ? new Color(.49f, .50f, .52f) : simon ? new Color(1f, .93f, .02f) : clukr ? new Color(.84f, .85f, .86f) : new Color(.95f, .97f, 1f);
+      outlineColor = raddy ? new Color(.40f, .025f, .035f) : oren ? new Color(.85f, .12f, .025f) : pinki ? new Color(.52f, .025f, .36f) : gray ? new Color(.20f, .21f, .23f) : simon ? new Color(.76f, .67f, .02f) : clukr ? new Color(.48f, .49f, .50f) : new Color(.48f, .51f, .54f);
       white = Mat(baseColor); owned.Add(white);
       outline = Mat(outlineColor); owned.Add(outline);
       face = new Material(Shader.Find("Sprites/Default")); face.mainTexture = SkinVisual.Texture(skinIndex); owned.Add(face);
@@ -164,7 +167,7 @@ namespace SnakeClub
       Transform headParts = new GameObject("head parts").transform;
       headParts.SetParent(headPivot, false); headParts.localPosition = new Vector3(0, -1.25f, 0);
       Part(headParts, "head", sphere, white, new Vector3(0, 1.85f, 0), new Vector3(1.75f, 1.66f, 1.20f));
-      if (!raddy && !oren && !pinki && !gray && !simon)
+      if (!raddy && !oren && !pinki && !gray && !simon && !clukr)
       {
       var leftEar = SharedMesh("left-ear", () => Prism(new Vector2(-.80f, 2.05f), new Vector2(-.88f, 3.55f), new Vector2(-.18f, 2.50f), .13f));
       var rightEar = SharedMesh("right-ear", () => Prism(new Vector2(.80f, 2.05f), new Vector2(.18f, 2.50f), new Vector2(.88f, 3.55f), .13f));
@@ -216,6 +219,23 @@ namespace SnakeClub
           Part(headParts, "earpad " + sign, sphere, headset, new Vector3(sign * .94f, 1.84f, -.19f), new Vector3(.20f, .45f, .18f));
         }
       }
+      else if (clukr)
+      {
+        // A shallow 3D cymbal and post keep the silhouette legible as the
+        // character turns, while the face remains on the rounded head.
+        var cylinderObj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        var cylinder = cylinderObj.GetComponent<MeshFilter>().sharedMesh;
+        if (Application.isPlaying) Destroy(cylinderObj); else DestroyImmediate(cylinderObj);
+        Part(headParts, "cymbal rim", cylinder, outline, new Vector3(0f, 3.05f, .42f), new Vector3(2.70f, .055f, 1.18f));
+        Part(headParts, "cymbal top", cylinder, white, new Vector3(0f, 3.11f, .42f), new Vector3(2.60f, .045f, 1.10f));
+        Part(headParts, "cymbal post", cylinder, white, new Vector3(0f, 3.48f, .42f), new Vector3(.16f, .38f, .16f));
+        for (int sign = -1; sign <= 1; sign += 2)
+        {
+          var fork = Part(headParts, "post fork " + sign, sphere, white,
+            new Vector3(sign * .12f, 3.85f, .42f), new Vector3(.28f, .12f, .18f));
+          fork.localRotation = Quaternion.Euler(0f, 0f, sign * 20f);
+        }
+      }
       else if (simon)
       {
         var cylinderObj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -259,7 +279,7 @@ namespace SnakeClub
         }
         Part(headParts, "bow knot", sphere, outline, new Vector3(0f, 2.56f, -.53f), new Vector3(.22f, .24f, .18f));
       }
-      Part(headParts, "curved face", SharedMesh(simon ? "simon-face" : gray ? "gray-face" : pinki ? "pinki-face" : oren ? "oren-face" : raddy ? "raddy-face" : "face", () => FaceSurface(skinIndex)), face, Vector3.zero, Vector3.one);
+      Part(headParts, "curved face", SharedMesh(clukr ? "clukr-face" : simon ? "simon-face" : gray ? "gray-face" : pinki ? "pinki-face" : oren ? "oren-face" : raddy ? "raddy-face" : "face", () => FaceSurface(skinIndex)), face, Vector3.zero, Vector3.one);
       parts = GetComponentsInChildren<Renderer>();
     }
     public void Show(Vector3 position, float scale, float heading, float visualTime, bool reducedEffects,

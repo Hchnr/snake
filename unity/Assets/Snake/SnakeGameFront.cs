@@ -638,7 +638,8 @@ namespace SnakeClub
                 world.RulesVersion == PveFixedRecording.LocalStrengthGrowthRules ? "snake.v3.bestBites.growth1.level" + world.LocalGrowthLevel :
                 world.RulesVersion == PveFixedRecording.LocalStrengthMultiGrowthRules ? "snake.v3.bestBites.multiGrowth1.level" + world.LocalGrowthLevel :
                 world.RulesVersion == PveFixedRecording.LocalStrengthProtectedBiteRules ? "snake.v3.bestBites.protectedGrowth1.level" + world.LocalGrowthLevel :
-                world.RulesVersion == PveFixedRecording.LocalStrengthBoostReserveRules ? "snake.v3.bestBites.boostReserve1.level" + world.LocalGrowthLevel : "";
+                world.RulesVersion == PveFixedRecording.LocalStrengthBoostReserveRules ? "snake.v3.bestBites.boostReserve1.level" + world.LocalGrowthLevel :
+                world.RulesVersion == PveFixedRecording.LocalStrengthAlignedOpeningProtectionRules ? "snake.v3.bestBites.alignedOpening1.level" + world.LocalGrowthLevel : "";
             if (string.IsNullOrEmpty(key)) return "";
             try
             {

@@ -1,0 +1,31 @@
+恢复果实屏幕标记与已绘制果实的一致性（P0#2 第 5 条）
+日期：2026-12-11
+分支：feat/clukr-3d-reference
+
+背景
+- plan `docs/plans/v0.0.3.4.opt.md` P0#2 第 5 条明确要求：调整相机后统一检查「角色名牌、离屏箭头、小地图、果实、身体可吃金点、危险标记、UI 安全区及触控坐标」，镜头偏好与成长「不得造成标记漂移」。此前已覆盖名牌（`TestStrengthAppearanceVisual`）、离屏身体危险箭头（`TestBodyThreatEdgeProjection`）、屏幕转向（`TestScreenAlignedSteering`）、小地图遮挡（`TestWeakBodyEdgeProjection` 内）——唯独**果实**这一项没有真实相机投影覆盖。
+
+发现的隐患
+- 恢复补给果实的屏幕定位标记 `ArenaRenderer.FruitToScreen` 把果实的世界高度写死为字面量 `.52f`；真正绘制果实批次时（`ArenaRenderer.cs` L1349）也各自写死一份 `.52f`。两处独立字面量一旦有一处改动而另一处忘记同步，恢复标记就会从果实真实位置漂移——正是本条第 5 条禁止的「标记漂移」，而且此前没有任何测试能发现。
+- 现有 `TestOccludedRecoveryMarkers` / `TestRecoveryContactOcclusion` 只用**合成**投影函数（`p => p * 10`、`p => firstScreen/secondScreen`）驱动选择逻辑，从不调用生产路径 `FruitToScreen`，因此无法发现真实相机下的高度/投影分歧。
+
+修复（仅结构，不改规则/碰撞/拾取）
+- `ArenaRenderer.cs` 新增单一真源常量 `public const float FruitHeight = .52f;`（L29-32），并让两处使用它：
+  - 绘制果实批次：`new Vector3(p.x, FruitHeight, p.y)`（L1353）。
+  - 标记投影：`FruitToScreen(point) => view.WorldToScreenPoint(new Vector3(point.x, FruitHeight, point.y))`（L1768）。
+- 数值仍是 .52，像素表现与修复前逐帧一致；只是两处不可能再各自漂移。碰撞、拾取、随机数、规则版本均不受影响。
+
+真实相机回归（新增）
+- `test/v3/SnakeClientRegression.cs::TestRecoveryFruitMarkerCameraProjection`：构造含存活玩家与一颗恢复果实的 `ArenaState`，遍历视角偏好 {−1,0,1} × 长度 {16,48,80}，每组合以真实强度相机（`renderer.ViewPreference` + 玩家段数）绘制：
+  1. 断言相机 `orthographicSize` 到达该长度/偏好的目标值；
+  2. 从实际绘制的果实批次里找到夹具果实矩阵，断言其 `y == ArenaRenderer.FruitHeight`；
+  3. 断言 `FruitToScreen(果实位置)` 与该绘制矩阵经 `WorldToScreenPoint` 的像素完全重合（<.001）。
+- 该断言把「标记投影」与「实际绘制果实」直接绑定，任何高度分歧或相机漂移都会失败。`PASS Unity recovery fruit marker tracks the drawn fruit at every camera size`。
+
+三闸门（修复后工作区）
+- `python3 scripts/check-unity-compile.py`：0 警告 0 错误。
+- `python3 scripts/test-unity.py`：86 项 `PASS Unity` 全绿（较上轮 +1），0 FAIL / Exception。
+- `npm test`：4 + 43 v3 + 43 Python 全绿。
+
+局限
+- 覆盖的是恢复果实标记与真实相机投影的一致性（三视角 × 三长度静态组合）；自然对局中的动态遮挡、横竖屏、真机与真人观感仍需实测。未触碰规则、碰撞与拾取几何。

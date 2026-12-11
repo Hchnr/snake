@@ -1,0 +1,36 @@
+青玉灵蛇头颈交界（发行路径默认皮肤 25）修复与证据
+日期：2026-12-11
+分支：feat/clukr-3d-reference
+
+背景
+- plan `docs/plans/v0.0.3.4.opt.md` 自 2026-12-08 反复标注发行路径默认皮肤「青玉灵蛇」（index 25）的自然／长蛇弯道画面里「头身交界仍显层叠／横向接缝」，但此前的 2026-12-10 串珠修复只覆盖 skin 0 的分段路径（bodies[]/links[]），未覆盖青玉的连续扫掠网格路径。
+- 头是锚在 segments[0] 的立绘；青玉身体是一整块连续网格（jadeVertices/jadeNormals/jadeTriangles，AddBodySurface(...,jadeDetails:true) at ArenaRenderer.cs L1864+）。非青玉参考路径额外用 ReferenceNeckBlend 抬高并圆化首环（L1885-1892），青玉路径没有等价的头颈造型。
+
+缺陷复现（修复前）
+- 夹具：`SNAKE_TOUCH_LONG_CURVE=1 SNAKE_TOUCH_SKIN_CHECK=1 SNAKE_TOUCH_SKIN_ID=25 SNAKE_GROWTH_CAPTURE_DIR=/tmp/snake-longcurve-jade python3 scripts/test-fullscreen-touch-webgl.py`（540×960 静音无头 WebGL，人工增长 32 节并把显示路径设为弧形）。
+- `neck = Mathf.Lerp(1.28f,1f,Clamp01((segmentIndex-1)/3))` 使青玉首环（i=0）成为整条管最宽的一环；急转时这最宽环的开放切面裸露在头侧，形成 plan 所述「横向接缝／层叠」。修复前紧裁头侧截图 `/tmp/jade-lc-junction.png` 可见头旁一段平切亮面。
+
+修复
+- 仅改视觉：在 AddBodySurface 的青玉分支加头颈入口收束 `entry=Clamp01(segmentIndex/3); close=Lerp(.5,1,entry)`，乘到 horizontal/vertical，使首环约半宽、第 3 环回到全宽，管口缩到立绘下方。模拟中心与真实碰撞几何完全不变（RingHalf 中心=真实段心，测试仍断言中心不变）。
+- 同步修正弱点金点／危险叉的高度：L876/L910 的身体顶公式原按满宽 `.275f` 抬高，现对 `continuousJade` 乘同一 `jadeEntry=Lerp(.5,1,Clamp01(i/3))`，使标记贴合收束后的管面，避免标记在颈根浮空（P0#2 第 5 条「标记不得漂移」）。长蛇弯道截图中金圈与红叉仍落在身体表面上。
+
+无图形回归
+- 扩展 `test/v3/SnakeClientRegression.cs::TestJadeBodySurface`：读取 jadeVertices，断言首环半宽单调增入颈（RingHalf(0)<RingHalf(1)<RingHalf(2)<=RingHalf(3)+.001）。修复前会失败（首环最宽），修复后通过。
+- 同处再断言：在收束后的第 1 环（颈根）标记弱点，其金点高度必须等于该环顶顶点 +.20（`weakPoints[m].m13 == RingTop(1)+.20`），验证标记贴合收束管面而非浮空；修复前该断言失败。
+- `PASS Unity jade body surface follows centres and clears after death`。
+
+三闸门（修复后工作区）
+- `python3 scripts/check-unity-compile.py`：0 警告 0 错误。
+- `python3 scripts/test-unity.py`：85 项 `PASS Unity` 全绿。
+- `npm test`：43 v3 + 43 Python 全绿。
+
+WebGL 像素证据（540×960，静音无头 Chrome）
+- 长蛇弯道夹具两轮：`PASS artificial long-curve fixture reached the renderer`，相机 20→24.623/24.373→20.875/20.492；紧裁头侧截图 `/tmp/jade-lc-junction2.png`（`/tmp/snake-longcurve-jade2/after.png`）中管口并入立绘下方，「横向切面」消失。
+- 默认入口增长夹具两轮：`SNAKE_GROWTH_CAPTURE_DIR=/tmp/snake-jade3 SNAKE_TOUCH_MULTI_OPENING=1`，相机 20→24.498/24.489→20.869/20.86；`after.png` 头身衔接连续无断层。
+
+局限
+- 仅青玉（25）连续网格路径、静音无头浏览器、人工增长＋固定弯道路径；ReducedEffects 下的动态转弯、其他皮肤、真机与真人观感仍需验证。碰撞／规则未触碰。
+
+附带（P0#2 第 5 条，同日）
+- 名牌不漂移：`TestStrengthAppearanceVisual` 增遍历三种视野偏好 × 长度 16／48／80，断言 `NameplateAnchor("you")` 仍等于立绘屏幕包围盒中心与上沿；`PASS Unity strength appearance follows actual body defense and effects`。修复前单相机即已通过，本轮补的是「随视野／成长变化后仍贴住立绘」这一此前未覆盖的组合。
+- 屏外身体危险箭头不漂移：`TestBodyThreatEdgeProjection` 增遍历三种视野偏好，断言箭头仍指向真实 `strengthThreatSegments` 标记的玩家身体段（段号>0 且坐标等于该段中心）；`PASS Unity offscreen body danger uses actual camera and player segment`。同样是「随视野变化后标记不漂移」的此前缺口。

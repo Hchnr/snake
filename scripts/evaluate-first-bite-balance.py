@@ -22,13 +22,13 @@ source = Path(__file__).resolve().parent.parent / 'unity/Assets/Snake/Core'
 program = r'''using SnakeClub.Core;
 int start=int.Parse(args[0]), n=int.Parse(args[1]);
 string Median(List<int> samples) {if(samples.Count==0)return "none";samples.Sort();int k=samples.Count/2;return samples.Count%2==1?samples[k].ToString():((samples[k-1]+samples[k])/2.0).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture);}
-foreach(int level in new[]{0,1,41}) foreach(bool first in new[]{true,false}) foreach(string policy in new[]{"straight","fruit","tail","boost"}) {
+foreach(int level in new[]{0,1,41}) foreach(bool prot in (level==0?new[]{false}:new[]{false,true})) foreach(bool first in new[]{true,false}) foreach(string policy in new[]{"straight","fruit","tail","boost"}) {
  int fruitGames=0,biteGames=0,noBiteDeaths=0,dead15=0,deadEnd=0,wins=0,ties=0,biteSteps=0; long eaten=0,lost=0;
  var firstFruit=new List<int>(); var firstBite=new List<int>();
  for(int seed=start;seed<start+n;seed++) {
   var w=new PveFixedWorld(seed,first,null,true,null,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,
-      localGrowthLevel:level,localMultiOpening:level>0);
-  string expected=level==0?PveFixedRecording.LocalStrengthOpeningFruitRules:PveFixedRecording.LocalStrengthMultiGrowthRules;
+      localGrowthLevel:level,localMultiOpening:level>0,localProtectedBite:prot);
+  string expected=level==0?PveFixedRecording.LocalStrengthOpeningFruitRules:prot?PveFixedRecording.LocalStrengthProtectedBiteRules:PveFixedRecording.LocalStrengthMultiGrowthRules;
   if(w.RulesVersion!=expected || w.LocalGrowthLevel!=level) throw new InvalidOperationException("wrong rules");
   int fruitTick=-1,biteTick=-1; byte heading=0; bool recorded15=false;
   while(!w.Finished) {
@@ -49,7 +49,7 @@ foreach(int level in new[]{0,1,41}) foreach(bool first in new[]{true,false}) for
   if(w.Winner=="you")wins++; else if(w.Winner=="")ties++;
   eaten+=w.PlayerSegmentsEaten;lost+=w.PlayerSegmentsLostToBites;
  }
- Console.WriteLine($"rules={(level==0?"v16":level==1?"multi-growth-l1":"multi-growth-l41")} first={first} policy={policy} games={n} fruitGames={fruitGames} firstFruitMedianTicks={Median(firstFruit)} biteGames={biteGames} firstBiteMedianTicks={Median(firstBite)} noBiteDeaths={noBiteDeaths} dead15={dead15} deadEnd={deadEnd} wins={wins} ties={ties} biteSteps={biteSteps} eaten={eaten} lost={lost}");
+ Console.WriteLine($"rules={(level==0?"v16":prot?$"protected-l{level}":$"multi-growth-l{level}")} first={first} policy={policy} games={n} fruitGames={fruitGames} firstFruitMedianTicks={Median(firstFruit)} biteGames={biteGames} firstBiteMedianTicks={Median(firstBite)} noBiteDeaths={noBiteDeaths} dead15={dead15} deadEnd={deadEnd} wins={wins} ties={ties} biteSteps={biteSteps} eaten={eaten} lost={lost}");
 }
 '''
 with tempfile.TemporaryDirectory(prefix='snake-balance-eval-') as temp:

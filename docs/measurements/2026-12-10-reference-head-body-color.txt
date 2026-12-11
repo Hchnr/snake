@@ -1,0 +1,69 @@
+Raddy / Oren / Pinki 3D 参考角色：身体配色与头部一致（2026-12-10）
+================================================================
+
+背景
+----
+`feat/clukr-3d-reference` 分支的 3D 参考角色预览中，每款角色的 3D 头部使用 `ReferenceWenda3D`
+`Initialize` 里各自的 `baseColor` 上色（见 [ReferenceWenda3D.cs](../../unity/Assets/Snake/ReferenceWenda3D.cs#L156)），
+头部、躯干（`BodySurface`）、耳鼻等部件共用该基色。角色在盘面上的长身体则单独由
+`ArenaRenderer` 的 `DrawXxxBody()` 用 `bodyMaterials[palette]` 绘制。
+
+发现（缺陷）
+------------
+以 Clukr（前一轮已修复）为参照，逐一核对六个 3D 参考角色「头部 baseColor」与「盘面身体
+材质」是否一致：
+
+  角色     头部 baseColor         盘面身体原材质        是否一致
+  ------   --------------------   -------------------   --------
+  Wenda    (.95,.97,1)            Palette[8] (.93,.96,1)  基本一致
+  Raddy    (.91,.08,.10)          Palette[9] (.91,.20,.24) 否（绿/蓝偏高）
+  Oren     (1,.32,.025)           Palette[3] (1,.72,.23)   否（明显偏黄）
+  Pinki    (.95,.20,.72)          Palette[6] (1,.45,.79)   否（绿/蓝偏高）
+  Gray     (.49,.50,.52)          Palette[12] (.49,.50,.53) 一致（专用索引）
+  Simon    (1,.93,.02)            Palette[13] (1,.90,.03)  一致（专用索引）
+
+根因：Gray/Simon/Clukr 各自拥有与头部同基色的专用调色板索引（12/13/14），而 Raddy/Oren/Pinki
+沿用了「旧角色」调色板槽（9/3/6）——这些槽位本是为 2D 立绘配色设计的，与各自 3D 头部基色不同。
+结果是 Raddy/Oren/Pinki 的长身体与其 3D 头部之间存在可见色差（同 Clukr 缺陷一类）。
+
+修复
+----
+完全沿用 Clukr 的兄弟模式，为三款角色各增加专用调色板索引（等于各自 3D 头部基色）：
+
+- `ArenaRenderer.Palette` 追加：
+  - 索引 15 = (.91,.08,.10)   与 Raddy 头部同基色
+  - 索引 16 = (1,.32,.025)    与 Oren  头部同基色
+  - 索引 17 = (.95,.20,.72)   与 Pinki 头部同基色
+- 常数 `RaddyPaletteIndex = 15, OrenPaletteIndex = 16, PinkiPaletteIndex = 17`。
+- `SkinPalette` 对应槽位由旧值改为新专用索引：
+  - `SkinPalette[5]` 9 → RaddyPaletteIndex（Raddy = skin index 5）
+  - `SkinPalette[6]` 3 → OrenPaletteIndex（Oren = skin index 6）
+  - `SkinPalette[11]` 6 → PinkiPaletteIndex（Pinki = skin index 11）
+- `DrawRaddyBody()/DrawOrenBody()/DrawPinkiBody()` 材质由 `bodyMaterials[9]/[3]/[6]` 改为
+  `bodyMaterials[RaddyPaletteIndex/OrenPaletteIndex/PinkiPaletteIndex]`。
+- 死亡淡出快照缓冲选择中的 `snapshot.palette == 9/3/6` 改为新索引常量，保持淡出仍取各自身体缓冲。
+只改外观配色与材质选择，未触碰碰撞、规则、身体几何或轨迹以外的任何逻辑。
+
+验证
+----
+1) 代码级：`python3 scripts/check-unity-compile.py` → 0 警告 0 错误。
+2) Unity 回归：`python3 scripts/test-unity.py` → 85 项 `PASS Unity` 全绿。`test/v3/SnakeClientRegression.cs`
+   的 reference 段新增断言：Raddy `TrailColor == Palette[15]`、Oren `== Palette[16]`、
+   Pinki `== Palette[17]`，与既有 Gray/Simon/Clukr 断言同构。
+3) npm：`npm test` → 43 v3 + 43 Python 全绿（exit 0）。
+4) 渲染证据：`SNAKE_TOUCH_REFERENCE=1 SNAKE_TOUCH_REFERENCE_3D=1 SNAKE_TOUCH_REFERENCE_<CHAR>=1
+   SNAKE_GROWTH_CAPTURE_DIR=<dir> python3 scripts/test-fullscreen-touch-webgl.py`，540×960 无头 WebGL
+   两轮各 20 项断言 PASS。像素采样（before.png）：
+
+   Oren：修复前「琥珀」像素（Palette[3] 一族）8316，修复后降至 1392；「红橙」（头部基色一族）
+        由 4821 升至 8444。即长身体由琥珀变为与头部一致的红橙。
+   Raddy：修复前红身像素的绿通道大量落在 65–100（旧 Palette[9] 的 .20 一族）；
+        修复后主峰移至 35–65（头部 .08 一族），与头部一致。
+   Pinki：旧色基线（临时将 PinkiPaletteIndex 置 6 复现）红身像素绿通道在 110–130 有 1093 像素；
+        修复后该桶降至 474，主峰回到 50–90（头部 .20 一族）。
+
+局限
+----
+仅验证单角色、固定无头 WebGL 截图（单一场景、无同场对照）；Raddy 的红身与新红头在低饱和下
+差异本就较小，其证据主要来自绿通道直方图位移而非肉眼大色差。真机、多参考角色同场、自然
+转弯与战斗遮挡下的观感仍需人工确认；参考角色预览仍为显式开关的隔离诊断项，未并入默认玩法。
