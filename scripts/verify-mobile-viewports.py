@@ -60,11 +60,11 @@ def run(viewport, keep, reduced=False):
         # The paused view-settings modal is captured in the same run, so the gate
         # also proves that panel fits and stays readable at every viewport.
         'SNAKE_TOUCH_PAUSE_SCREENSHOT': os.path.join(capture, 'pause.png'),
-        # The home settings modal is the other page whose labels sit at the small
-        # font sizes raised by the readability floor, so capture it too.
         # The home page carries the entry buttons, growth line and skin hint,
         # so it is the first frame every viewport must prove.
         'SNAKE_TOUCH_HOME_SCREENSHOT': os.path.join(capture, 'home.png'),
+        # The home settings modal is the other page whose labels sit at the small
+        # font sizes raised by the readability floor, so capture it too.
         'SNAKE_TOUCH_SETTINGS_SCREENSHOT': os.path.join(capture, 'settings.png'),
         # The wardrobe is the densest small-label page (skin cards, prices,
         # equip hints) and is never entered by the match probe otherwise.

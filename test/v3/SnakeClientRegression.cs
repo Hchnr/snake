@@ -495,6 +495,22 @@ namespace SnakeClub.Tests.Editor
                 Require(primaryCaption.verticalOverflow == VerticalWrapMode.Overflow && primaryCaption.rectTransform.rect.height > 0f,
                     "the primary caption must overflow its box instead of truncating away: " + primaryCaption.verticalOverflow);
                 Debug.Log("PASS Unity primary caption overflows its box instead of truncating away");
+                var pagerPrevious = FindButton("Previous skins");
+                var pagerNext = FindButton("Next skins");
+                var pagerLabel = FindText("Skin page number");
+                var pagerPlate = Array.Find(owner.GetComponentsInChildren<Image>(true), i => i.name == "Skin page plate");
+                if (pagerPlate == null) throw new Exception("the wardrobe page counter lost its plate");
+                screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, false, false);
+                // Six ownable skins fit one page, so the arrows pointed at nothing and
+                // the counter was white text on the bright crystal behind it.
+                Require(!pagerPlate.gameObject.activeSelf && !pagerLabel.gameObject.activeSelf &&
+                    !pagerPrevious.gameObject.activeSelf && !pagerNext.gameObject.activeSelf,
+                    "the wardrobe must hide the pager when every ownable skin fits one page");
+                screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false);
+                Require(pagerPlate.gameObject.activeSelf && pagerLabel.gameObject.activeSelf &&
+                    pagerPrevious.gameObject.activeSelf && pagerNext.gameObject.activeSelf,
+                    "the wardrobe must bring the pager back once the preview skins need a second page");
+                Debug.Log("PASS Unity wardrobe hides the pager on a single page and keeps its counter on a plate");
                 Button FindButton(string name)
                 {
                     foreach (var button in owner.GetComponentsInChildren<Button>(true)) if (button.name == name) return button;

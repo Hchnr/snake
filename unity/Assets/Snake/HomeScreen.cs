@@ -28,6 +28,7 @@ namespace SnakeClub
         private readonly Text[] skinStates = new Text[SkinCatalog.All.Length];
         private Button primary, skinAction, skinTrial, resultRetry, resultShare, resultAd, reconnect;
         private Button skinPrevious, skinNext, hapticsButton;
+        private Image skinPagePlate;
         private Text skinPageLabel;
         private RectTransform primaryRect;
         private Texture2D roundTexture;
@@ -250,6 +251,18 @@ namespace SnakeClub
             skinPrevious.interactable = skinPageIndex > 0;
             skinNext.interactable = skinPageIndex + 1 < pages;
             Set(skinPageLabel, (skinPageIndex + 1) + " / " + pages);
+            // Six ownable skins fit one page, so the shipped build has nothing to page
+            // through: the two arrows looked tappable but did nothing, and the counter
+            // sat as white text on the bright crystal behind it. Hide the row instead,
+            // and keep a plate under the counter for the internal preview pages.
+            bool showPager = pages > 1;
+            if (skinPagePlate.gameObject.activeSelf != showPager)
+            {
+                skinPagePlate.gameObject.SetActive(showPager);
+                skinPageLabel.gameObject.SetActive(showPager);
+                skinPrevious.gameObject.SetActive(showPager);
+                skinNext.gameObject.SetActive(showPager);
+            }
             bool owned = profile.ownedSkins.Contains(selectedPreview);
             bool available = SkinVisual.Texture(selectedPreview) != null && (!skin.ReferencePreview || referencesEnabled);
             bool canEquip = available || (owned && !skin.ReferencePreview);
@@ -412,6 +425,7 @@ namespace SnakeClub
             MakeText("Previous label", skinPrevious.transform, new Rect(0, 0, 210, 55), "上一页", 22, Color.white, TextAnchor.MiddleCenter, true);
             skinNext = MakeButton("Next skins", skinPage, new Rect(650, 1475, 210, 55), new Color(.13f, .30f, .37f), () => { if ((skinPageIndex + 1) * 6 < SkinCatalog.All.Length) skinPageIndex++; });
             MakeText("Next label", skinNext.transform, new Rect(0, 0, 210, 55), "下一页", 22, Color.white, TextAnchor.MiddleCenter, true);
+            skinPagePlate = Panel("Skin page plate", skinPage, new Rect(440, 1475, 200, 55), new Color(.13f, .30f, .37f, .95f));
             skinPageLabel = MakeText("Skin page number", skinPage, new Rect(440, 1475, 200, 55), "1 / 2", 22, Color.white, TextAnchor.MiddleCenter);
             skinAction = MakeButton("Equip skin", skinPage, new Rect(155, 1545, 770, 118), new Color(.08f, .68f, .54f), () => onSkinEquip?.Invoke(selectedPreview));
             skinActionText = MakeText("Equip label", skinAction.transform, new Rect(0, 0, 770, 118), "使用造型", 34, Color.white, TextAnchor.MiddleCenter, true);
