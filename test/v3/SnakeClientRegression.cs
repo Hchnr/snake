@@ -2725,6 +2725,24 @@ namespace SnakeClub.Tests.Editor
                 var advance = type.GetMethod("AdvanceCameraZoom", flags);
                 var remove = typeof(PveFixedMotion).GetMethod("RemoveBodySegments", flags);
                 renderer.StrengthBodyVisual = true; renderer.Visible = true; renderer.MotionPaused = false;
+                // Each 16 ms frame may only move the zoom by a bounded fraction
+                // of the remaining distance: growth and loss must never jump.
+                void Settle(float target, bool outward)
+                {
+                    float start = view.orthographicSize, largest = 0f;
+                    for (int i = 0; i < 120; i++)
+                    {
+                        float before = view.orthographicSize;
+                        advance.Invoke(renderer, new object[] { target, false, .016f });
+                        float step = view.orthographicSize - before;
+                        Require(outward ? step >= -1e-4f : step <= 1e-4f, "camera zoom reversed direction");
+                        Require(outward ? view.orthographicSize <= target + 1e-4f : view.orthographicSize >= target - 1e-4f,
+                            "camera zoom overshot its target");
+                        largest = Mathf.Max(largest, Mathf.Abs(step));
+                    }
+                    Require(largest > 0f && largest <= Mathf.Abs(target - start) * .12f,
+                        "camera zoom stepped " + largest + " in one frame");
+                }
                 foreach (int preference in new[] { -1, 0, 1 })
                 {
                     var world = new PveFixedWorld(58, false, null, true, localAdvantage: true);
@@ -2732,16 +2750,16 @@ namespace SnakeClub.Tests.Editor
                     renderer.ViewPreference = preference; renderer.Draw(world.RenderState(), "you");
                     float original = view.orthographicSize;
                     Require(Mathf.Abs(original - GrowthView.CameraSize(player.Length, false, preference)) < .01f, "initial growth camera was incorrect");
-                    player.Grow(64); renderer.Draw(world.RenderState(), "you");
-                    Require(player.Length == 80, "growth fixture did not reach maximum length");
+                    player.Grow(Arena.MaximumLength); renderer.Draw(world.RenderState(), "you");
+                    Require(player.Length == Arena.MaximumLength, "growth fixture did not reach maximum length");
                     float expandedTarget = GrowthView.CameraSize(player.Length, false, preference);
-                    for (int i = 0; i < 120; i++) advance.Invoke(renderer, new object[] { expandedTarget, false, .016f });
+                    Settle(expandedTarget, true);
                     Require(view.orthographicSize > original && Mathf.Abs(view.orthographicSize - expandedTarget) < .1f, "grown camera did not zoom out");
                     float expanded = view.orthographicSize;
-                    remove.Invoke(player, new object[] { 1, 80 }); renderer.Draw(world.RenderState(), "you");
+                    remove.Invoke(player, new object[] { 1, Arena.MaximumLength }); renderer.Draw(world.RenderState(), "you");
                     Require(player.Length == PveFixedMotion.MinimumLength, "damage fixture did not shrink the body");
                     float reducedTarget = GrowthView.CameraSize(player.Length, false, preference);
-                    for (int i = 0; i < 120; i++) advance.Invoke(renderer, new object[] { reducedTarget, false, .016f });
+                    Settle(reducedTarget, false);
                     Require(view.orthographicSize < expanded && Mathf.Abs(view.orthographicSize - reducedTarget) < .1f, "shrunk camera did not zoom back in");
                 }
                 Debug.Log("PASS Unity camera adapts to controlled growth and loss at all view preferences");
