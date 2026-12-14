@@ -279,6 +279,32 @@ namespace SnakeClub.Tests.Editor
                     "layered reference art must keep its fixed upright framing");
                 Require(Mathf.Abs(portraitUp.magnitude - 1f) < .001f && Mathf.Abs(portraitLeft.magnitude - 1f) < .001f,
                     "portrait framing must stay a unit offset so its distance never pops");
+                // A live turn may slide the portrait but must never teleport it. Sweep
+                // the travel direction through a whole circle one degree at a time and
+                // bound both the anchor step and the number of mirror flips.
+                var previousAnchor = Vector3.zero;
+                bool sweepMirror = false;
+                float widestStep = 0f;
+                int mirrorFlips = 0;
+                for (int degree = 0; degree <= 360; degree++)
+                {
+                    float radians = degree * Mathf.Deg2Rad;
+                    Portrait(true, new Vector3(Mathf.Sin(radians), 0f, Mathf.Cos(radians)), out var sweepAnchor, out bool sweepFlip, sweepMirror);
+                    Require(Mathf.Abs(sweepAnchor.magnitude - 1f) < .001f,
+                        "turning portrait offset must stay a unit vector at " + degree + " degrees");
+                    if (degree > 0)
+                    {
+                        widestStep = Mathf.Max(widestStep, Vector3.Angle(previousAnchor, sweepAnchor));
+                        if (sweepFlip != sweepMirror) mirrorFlips++;
+                    }
+                    previousAnchor = sweepAnchor;
+                    sweepMirror = sweepFlip;
+                }
+                Require(widestStep < 2.5f, "portrait offset must move smoothly through a turn, widest step " + widestStep);
+                // The mirror band keeps its previous state between the two thresholds, so a
+                // full circle changes it at most twice; anything more is visible flicker.
+                Require(mirrorFlips <= 2, "a full turn must not flicker the portrait mirror, got " + mirrorFlips + " flips");
+                Debug.Log("PASS Unity portrait framing sweeps smoothly through a turn: widest " + widestStep.ToString("0.00") + " deg, mirror flips " + mirrorFlips);
                 Debug.Log("PASS Unity portrait framing follows the on-screen direction");
 
                 int selected = -1, equipped = -1, started = 0, retried = 0, backed = 0;
