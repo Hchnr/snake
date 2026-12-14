@@ -104,6 +104,7 @@ namespace SnakeClub.Tests.Editor
                 TestDefaultStrengthMain();
                 TestGuardComparisonFlow();
                 TestBoostComparisonFlow();
+                TestStrengthPrivilegeBudget();
                 TestGameplayComparison();
                 TestPracticeTutorialAccess();
                 TestDepthPracticeIsolation();
@@ -3329,6 +3330,96 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity steering aligns with the projected screen direction");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestStrengthPrivilegeBudget()
+        {
+            PveFixedWorld World(bool reserve = false) => new PveFixedWorld(5, false, null, true, localAdvantage: true,
+                localOpeningFood: true, localOpeningEncounter: true, localRecoverySupply: true, localSafeRecovery: true,
+                localAlignedStart: true, localCappedStart: true, localStableBlocked: true, localRecoveryPriority: true,
+                localSqueezeEscape: true, localMultiBite: true, localHeadTieAfterBite: true, localOpeningBoost: true,
+                localFreeBoost: true, localOpeningDefense: true, localOpeningFruit: true, localBiteGuard: false,
+                localGrowthLevel: 2, localMultiOpening: true, localProtectedBite: true, localBoostReserve: reserve);
+            var free = World();
+            Require(free.LocalFreeBoost && !free.LocalBoostReserve && !free.Finished &&
+                free.FreeBoostTicksUsed == 0 && free.LastFreeBoostTick == -1 &&
+                free.FreeBoostRemaining == PveFixedWorld.FreeBoostDurationTicks, "free boost allowance did not start full");
+            for (int i = 0; i < 5 && !free.Finished; i++) free.Step(0, false);
+            Require(free.FreeBoostTicksUsed == 0 && free.LastFreeBoostTick == -1 &&
+                free.FreeBoostRemaining == PveFixedWorld.FreeBoostDurationTicks,
+                "steps without boosting consumed the free allowance");
+            for (int i = 0; i < 4 && !free.Finished; i++)
+            {
+                int before = free.FreeBoostTicksUsed;
+                free.Step(0, true);
+                // A boost request only spends when the snake actually moved
+                // with enough body, so both outcomes must stay bounded.
+                Require(free.FreeBoostTicksUsed == before || free.FreeBoostTicksUsed == before + 1,
+                    "one boost step spent more than one tick of the allowance");
+                Require(free.FreeBoostTicksUsed == before ||
+                    (free.LastFreeBoostTick == free.Tick && free.FreeBoostRemaining ==
+                        PveFixedWorld.FreeBoostDurationTicks - free.FreeBoostTicksUsed),
+                    "spent free boost was not reported with its real remaining time");
+            }
+            var shortWorld = World();
+            Require(!shortWorld.Finished, "short body setup finished before it started");
+            var shortPlayer = shortWorld.Fighters[0];
+            typeof(PveFixedMotion).GetMethod("RemoveBodySegments", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(shortPlayer.motion, new object[] { 1, shortPlayer.motion.Length });
+            Require(shortPlayer.motion.Length == PveFixedMotion.MinimumLength, "minimum length was not reached");
+            shortPlayer.alive = true;
+            shortWorld.Step(0, true);
+            Require(shortWorld.FreeBoostTicksUsed == 0 && shortWorld.LastFreeBoostTick == -1 &&
+                shortWorld.FreeBoostRemaining == PveFixedWorld.FreeBoostDurationTicks,
+                "a minimum-length snake spent the free allowance");
+            var drained = World();
+            int guard = 0;
+            while (drained.FreeBoostRemaining > 0 && !drained.Finished && guard++ < PveFixedWorld.FreeBoostDurationTicks * 3 &&
+                drained.Fighters[0].motion.Length > PveFixedMotion.MinimumLength)
+            {
+                drained.Fighters[0].alive = true;
+                drained.Step(0, true);
+            }
+            Require(drained.FreeBoostRemaining == 0 &&
+                drained.FreeBoostTicksUsed == PveFixedWorld.FreeBoostDurationTicks,
+                "free allowance drained to " + drained.FreeBoostRemaining + " after " + drained.FreeBoostTicksUsed + " ticks");
+            int spent = drained.FreeBoostTicksUsed;
+            drained.Fighters[0].alive = true;
+            drained.Step(0, true);
+            Require(drained.FreeBoostTicksUsed == spent && drained.FreeBoostRemaining == 0,
+                "empty allowance kept spending or went negative");
+            var reserve = new StrengthBoostReserve();
+            reserve.Award(0, false, false, true);
+            reserve.Award(0, true, true, true);
+            reserve.Award(0, true, false, false);
+            Require(reserve.Granted == 0 && reserve.Banked == 0 && reserve.LastAwardTick == -1,
+                "reserve banked an award without a surviving, non-damaging attack");
+            reserve.Award(0, true, false, true);
+            Require(reserve.Granted == StrengthBoostReserve.GrantTicks &&
+                reserve.Banked == StrengthBoostReserve.GrantTicks && reserve.LastAwardTick == 0,
+                "reserve did not bank the first eligible award");
+            reserve.Award(StrengthBoostReserve.CooldownTicks - 1, true, false, true);
+            Require(reserve.Granted == StrengthBoostReserve.GrantTicks, "reserve ignored its cooldown");
+            reserve.Award(StrengthBoostReserve.CooldownTicks, true, false, true);
+            Require(reserve.Granted == StrengthBoostReserve.GrantTicks * 2, "reserve did not award again after its cooldown");
+            for (int i = 2; i < 10; i++) reserve.Award(StrengthBoostReserve.CooldownTicks * i, true, false, true);
+            Require(reserve.Granted == StrengthBoostReserve.MaximumTicks && reserve.Banked == StrengthBoostReserve.MaximumTicks,
+                "reserve exceeded its stacking cap: " + reserve.Granted);
+            int banked = reserve.Banked;
+            reserve.Release(PveFixedWorld.FreeBoostDurationTicks);
+            Require(reserve.Banked == banked, "reserve released stored time while the allowance was still full");
+            reserve.Release(0);
+            Require(reserve.Banked == Mathf.Max(0, banked - PveFixedWorld.FreeBoostDurationTicks),
+                "reserve release did not follow the actual spent allowance");
+            reserve.Release(-5);
+            Require(reserve.Banked >= 0 && reserve.Granted == StrengthBoostReserve.MaximumTicks,
+                "reserve overdraw or cap drift after release");
+            var backed = World(true);
+            Require(backed.LocalBoostReserve && backed.BoostReserveGranted == 0 && backed.BoostReserveBanked == 0 &&
+                backed.LastBoostReserveAwardTick == -1 && backed.FreeBoostRemaining == PveFixedWorld.FreeBoostDurationTicks,
+                "reserve practice disturbed the starting allowance");
+            Debug.Log("PASS Unity free boost allowance spends only actual boosted steps and stops at its cap");
+            Debug.Log("PASS Unity boost reserve caps stacking, respects cooldown and never overdraws");
         }
 
         private static void TestFallbackOpeningBoostVisual()

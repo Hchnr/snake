@@ -91,3 +91,10 @@ UI 缩放与逐视口观察（`SafeUiMetrics.scale = min(w/1080, h/1920)`）
 - 局限：只覆盖「字号」这一层，没有为窄屏重排这些页面；HUD 里放不下 30 号字的提示（长句、名牌）仍保持原字号，靠 `TextFitsAt` 的保守估算兜底，估算是字符宽度模型而不是真实字形量测，极端字体或 emoji 仍可能偏差；超长动态文案（连接错误、活动提示）在 320 宽可能换行后被 `Truncate` 截断，本次没有逐条枚举所有动态字符串；真机 DPR、字体渲染与帧率仍未验证。
 
 
+P0#1 验收清单的额度覆盖补齐（2026-12-11 补）
+- 背景：`docs/plans/v0.0.3.4.opt.md` 第 369 条要求自动化覆盖「特权触发、有效期和结束、消耗、叠加上限、出生保护、双方同时接触、头部和身体判定、重开、暂停／恢复、新旧规则隔离」。逐项比对 `test/v3/SnakeClientRegression.cs` 后，其余子项都有对应 `PASS Unity` 断言，只有「消耗扣减」和「叠加上限」没有独立回归——当时用 `grep -in "cap\b|clamp|consume|消耗|叠加"` 只命中 `did not consume the contacted tail`、`pause consumed an opening window or boost time`、`ordinary retry consumed the opening before intentional input` 三条，都不是额度算术。
+- 新增 `PASS Unity free boost allowance spends only actual boosted steps and stops at its cap`：用 `localFreeBoost` 的完整离线链（`strength-local-advantage-14`）构造世界，断言 (1) 起始 `FreeBoostTicksUsed == 0`、`LastFreeBoostTick == -1`、`FreeBoostRemaining == FreeBoostDurationTicks(160)`；(2) 连走 5 步不加速后额度完全不变；(3) 每次加速步最多只扣 1，且扣完后 `FreeBoostRemaining` 与 `FreeBoostTicksUsed` 互补、`LastFreeBoostTick == Tick`（提示「剩余 N 秒」用的就是这个值）；(4) 用反射把玩家身长压到 `PveFixedMotion.MinimumLength(5)` 后按加速，额度不扣（对应提示「身体太短无法加速 · 吃果实恢复」）；(5) 一路加速直到额度为 0，`FreeBoostTicksUsed` 恰好等于 160、再按一次不继续扣也不为负。
+- 新增 `PASS Unity boost reserve caps stacking, respects cooldown and never overdraws`：直接驱动 `StrengthBoostReserve`，断言未攻击 / 受伤步 / 已出局三种情形不入账（`Granted`、`Banked`、`LastAwardTick` 全不动）；首次合格攻击入账 `GrantTicks(20)`；`CooldownTicks - 1` 不出账、正好 `CooldownTicks(300)` 出账；连续出账到 `MaximumTicks(80)` 后不再增长（叠加上限）；`Release(160)`（额度仍满）不释放、`Release(0)` 按实际消耗释放、再 `Release(-5)` 也不会把 `Banked` 扣成负数。另外断言带储备的世界起始 `FreeBoostRemaining` 仍是 160、`BoostReserveGranted/Banked == 0`、`LastBoostReserveAwardTick == -1`，即「储备是额外奖励，不预支开局额度」。
+- 门禁：`check-unity-compile` 0 警告 0 错误；`test-unity` 91 → 93 项全绿（无 FAIL）；`npm test` 4 + 43 v3 + 43 Python 全绿。
+- 计划文档同步：第 369 条改为 `[x]`，并在其下写出逐子项覆盖映射（触发/出生保护、有效期与结束、消耗、叠加上限、同时接触、头身判定、重开、暂停恢复、规则隔离、提示一致）以及一条边界说明——脚本只证明判定与额度算术，真机可读性与玩家理解仍由仍未勾选的真机/真人条目验收。
+- 局限：额度算术是用固定种子 + 反射压身长构造的场景，不含真机触摸节流；「消耗」只覆盖免耗加速额度和储备，不含抖音侧道具消耗。
