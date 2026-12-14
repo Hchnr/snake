@@ -1,0 +1,49 @@
+多视口（320×568 / 393×852 / 540×960）静音无头 WebGL 验收证据
+日期：2026-12-11
+分支：feat/clukr-3d-reference
+
+背景
+- plan `docs/plans/v0.0.3.4.opt.md` 的验收侧长期缺口：此前所有静音无头 WebGL 抓帧证据分别散落在 540×960（默认）、393×852、393×852+ReducedEffects、320×568 的一次性命令里，没有一条可重复的门禁；真机与真人试玩又属于外部项无法自动化。本回合把「名牌、成长横幅、计时/长度、暂停与小地图、立绘」在小屏和中屏是否出屏/互相重叠，做成一次命令可复跑的多视口门禁。
+
+门禁脚本（新增）
+- `scripts/verify-mobile-viewports.py`（`npm run test:viewports`）：对每个视口复制隔离工程、构建静音无头 WebGL、跑完整 `scripts/fullscreen-touch-webgl-probe.cjs`，逐项判定。
+- 每个视口注入的环境变量：`SNAKE_TOUCH_VIEWPORT_WIDTH/HEIGHT`、`SNAKE_GROWTH_CAPTURE_DIR=<capture>`、`SNAKE_TOUCH_MULTI_OPENING=1`、`SNAKE_TOUCH_NAMEPLATE_CHECK=1`、`SNAKE_TOUCH_NAMEPLATE_SCREENSHOT=<capture>/nameplate.png`。
+- 通过条件（四条同时满足）：
+  1) 子进程退出码 0；
+  2) 输出中不含 `FAIL` / `AssertionError`；
+  3) 七条断言全部出现：`PASS first-input physical top-left -> heading 192`、`PASS player nameplate and routed leader avoid opponent artwork in a controlled scene`、`PASS actual renderer zooms out and back after injected growth and shrink`、`PASS home and pause view settings, paused zoom, and resume`、`PASS drag cancellation`、`PASS second finger on pause button boosts without pausing`、`PASS remaining finger takes steering after handoff`；
+  4) 四张抓帧存在且非空（`before.png`/`after.png`/`shrunk.png`/`nameplate.png`，各 ≥ 5000 字节）。
+- 每个视口把探针原始输出落到 `<capture>/run.log`（无论成败），失败时额外打印末 8 行。
+- 复现：`python3 scripts/verify-mobile-viewports.py --keep /tmp/viewports3`；只跑部分视口用 `--viewports 320x568,393x852`。
+
+结果（同一命令、连续跑两遍，第二遍产出 `/tmp/viewports3`）
+| 视口 | 结果 | `PASS` 行数 | 增长相机（Run 1） | 增长相机（Run 2） |
+| --- | --- | --- | --- | --- |
+| 320×568 | PASS | 40 | 20 → 24.373 → 20.375 | 20 → 24.498 → 20.765 |
+| 393×852 | PASS | 40 | 20 → 24.375 → 20.498 | 20 → 24.375 → 20.375 |
+| 540×960 | PASS | 32 | 20 → 24.472 → 20.853 | 20 → 24.373 → 20.375 |
+- 每个视口内部胜径自带两次重放（`Run 1:` / `Run 2:`），两轮断言全绿；`PASS` 行数是两轮合计，540×960 少 8 行是因为它与脚本参考视口同为 540×960，探针按设计跳过 4 条「物理角落」重复项（每轮 20 → 16）。
+- 增长后相机从 20 放大到 24.37～24.50、缩短后回到 20.37～20.85（异步抓帧时刻不同导致末值有 ±0.5 抖动），与既有 `docs/measurements/2026-12-10-growth-frames-screen-ratios.txt` 的 20 → ~24.4 → ~20.5 一致，即「成长拉远、缩短拉回」在三个视口都成立。
+
+UI 缩放与逐视口观察（`SafeUiMetrics.scale = min(w/1080, h/1920)`）
+- 320×568：scale ≈ 0.296（设计空间 1080×1920 等比缩到 320 宽）。
+  - 顶部栏三行（「开局候选试玩」/「吸果 · 攻防强化 N 秒」/「免耗加速剩 N 秒」）与「00:55 计时」「长度 N」「等级 N · 淘汰 N」在窄屏仍分列左右：目视 `/tmp/viewports3/320x568/{before,after,shrunk}.png`，标题文字右端约在整幅宽度的 37%、计时从约 46% 开始，互不相交；未复现此前担心的「离线规则横幅压住计时/长度」。
+  - 「暂停」按钮、右上小地图、底部引导条、玩家名牌、AI 名牌、屏外箭头全部在屏内，无裁切。
+  - 立绘（岚光/青玉等屏幕直立 billboard）与蛇身关系正常：可见角色头身不越出屏幕边缘，身体不在头顶上方露出。
+  - 真正的小屏代价是**字号**：次要文字设计 24 px × 0.296 ≈ 7 CSS px，在 320 宽视口上是最小可读的那一档（真机 DPR 2～3 下仍锐利，但已接近极限）。
+- 393×852：scale ≈ 0.364。三行顶部栏、计时、长度、等级行排布与 540 一致，未出现换行/重叠；成长到 53 节时身体从顶部栏后方穿出屏幕属正常拉远后的画面，立绘与名牌仍在屏内。
+- 540×960：scale = 0.5。名牌夹具（把对手立绘人为移到玩家名牌的自然位置上方）下，玩家名牌照常避开并改走上缘引线，「AI 保护」与「你 保护」两块名牌不互相重叠、不压立绘。
+
+本轮修掉的门禁自身缺陷（首两次运行失败的真实原因，均在门禁脚本内，不是游戏代码）
+1) 第一版把 `PASS actual head-threat warning in controlled scene` 列为必需断言，但它属于「提前 return」的专属夹具（`SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT`），单次默认跑永远到不了 → 三视口全部误判 FAIL。已改为只要求默认跑真实产生的断言，并额外启用 `SNAKE_TOUCH_NAMEPLATE_CHECK=1` 把名牌避让纳入同一轮（不额外增加构建）。
+2) 名牌截图路径指向尚未创建的抓帧目录，探针在增长步骤之前写 `nameplate.png` 时 `ENOENT` 直接失败 → 门禁改为在起跑前 `os.makedirs(capture)`；同时补上「失败也要打印末 8 行 + 存 `run.log`」，避免再次出现只看到 `passes=1` 却无原因。
+
+三闸门（本回合工作区）
+- `python3 scripts/check-unity-compile.py`：0 警告 0 错误。
+- `python3 scripts/test-unity.py`：87 项 `PASS Unity` 全绿。
+- `npm test`：4 + 43 v3 + 43 Python 全绿。
+
+局限
+- 仍是静音无头 Chrome + 隔离工程 + 注入夹具：增长夹具人为加 32 节、名牌夹具人为移动对手立绘，都不代表自然对局的每一帧；不代表帧率、内存或发热。
+- 只覆盖默认皮肤路径与三档竖屏视口；横屏、ReducedEffects、刘海/安全区差异、抖音真机与真人观感仍未验证。
+- 门禁判定的是「断言 + 抓帧非空」，屏幕元素是否「好看/可读」仍靠人眼；320 宽下次要文字接近最小可读字号，后续若要改善只能做小屏专属字号/换行，不能在 js 层放大整块 UI。

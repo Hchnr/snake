@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Repeat the muted headless WebGL acceptance run across phone viewports.
+
+Each viewport rebuilds the isolated WebGL player and replays the full
+fullscreen-touch probe, so every layout assertion (nameplate versus arena
+artwork, HUD obstacles, growth camera, pause/resume) is exercised at that
+size instead of only at the 540 x 960 default.
+
+This is display-only dev evidence: injected fixtures, muted headless
+Chromium, no Douyin device and no human review.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FIXTURE = os.path.join(ROOT, 'scripts', 'test-fullscreen-touch-webgl.py')
+DEFAULT_VIEWPORTS = ('320x568', '393x852', '540x960')
+# Assertions the single default probe run must reach at every viewport.
+REQUIRED = (
+    ('nameplate', 'PASS player nameplate and routed leader avoid opponent artwork in a controlled scene'),
+    ('growth', 'PASS actual renderer zooms out and back after injected growth and shrink'),
+    ('pause', 'PASS home and pause view settings, paused zoom, and resume'),
+    ('drag', 'PASS drag cancellation'),
+    ('corner', 'PASS first-input physical top-left -> heading 192'),
+    ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
+    ('handoff', 'PASS remaining finger takes steering after handoff'),
+)
+FRAMES = ('before.png', 'after.png', 'shrunk.png', 'nameplate.png')
+MIN_FRAME_BYTES = 5000
+
+
+def parse(viewport):
+    match = re.fullmatch(r'(\d+)x(\d+)', viewport.strip())
+    if not match:
+        sys.exit('viewport must look like 393x852, got %r' % viewport)
+    return match.group(1), match.group(2)
+
+
+def camera_series(output):
+    match = re.search(r'zooms out and back after injected growth and shrink: ([0-9.]+) -> ([0-9.]+) -> ([0-9.]+)', output)
+    return match.groups() if match else (None, None, None)
+
+
+def run(viewport, keep):
+    width, height = parse(viewport)
+    capture = keep or tempfile.mkdtemp(prefix='snake-viewport-%s-' % viewport)
+    os.makedirs(capture, exist_ok=True)
+    env = dict(os.environ)
+    env.update({
+        'SNAKE_TOUCH_VIEWPORT_WIDTH': width,
+        'SNAKE_TOUCH_VIEWPORT_HEIGHT': height,
+        'SNAKE_GROWTH_CAPTURE_DIR': capture,
+        'SNAKE_TOUCH_MULTI_OPENING': '1',
+        'SNAKE_TOUCH_NAMEPLATE_CHECK': '1',
+        'SNAKE_TOUCH_NAMEPLATE_SCREENSHOT': os.path.join(capture, 'nameplate.png'),
+    })
+    print('--- %s (frames: %s)' % (viewport, capture), flush=True)
+    done = subprocess.run([sys.executable, FIXTURE], cwd=ROOT, env=env,
+                          capture_output=True, text=True)
+    output = done.stdout + done.stderr
+    passes = len(re.findall(r'^PASS ', output, re.M))
+    missing = [name for name, text in REQUIRED if text not in output]
+    failed = [line for line in output.splitlines() if line.startswith('FAIL') or 'AssertionError' in line]
+    thin = [name for name in FRAMES
+            if not os.path.isfile(os.path.join(capture, name))
+            or os.path.getsize(os.path.join(capture, name)) < MIN_FRAME_BYTES]
+    ok = done.returncode == 0 and not missing and not failed and not thin
+    zoom = camera_series(output)
+    camera = 'camera %s -> %s -> %s' % zoom
+    print('    exit=%d passes=%d %s (%s)' % (done.returncode, passes, 'OK' if ok else 'PROBLEM', camera))
+    for name in missing:
+        print('    missing assertion: %s' % name)
+    for name in thin:
+        print('    missing or blank frame: %s' % name)
+    for line in failed[:5]:
+        print('    %s' % line)
+    with open(os.path.join(capture, 'run.log'), 'w') as handle:
+        handle.write(output)
+    if not ok:
+        print('    log saved to %s' % os.path.join(capture, 'run.log'))
+        for line in output.strip().splitlines()[-8:]:
+            print('    | %s' % line)
+    return ok, passes, zoom
+
+
+def main(argv):
+    keep = None
+    viewports = DEFAULT_VIEWPORTS
+    if '--keep' in argv:
+        keep = argv[argv.index('--keep') + 1]
+        os.makedirs(keep, exist_ok=True)
+    if '--viewports' in argv:
+        viewports = tuple(argv[argv.index('--viewports') + 1].split(','))
+    results = []
+    for viewport in viewports:
+        target = os.path.join(keep, viewport) if keep else None
+        results.append((viewport,) + run(viewport, target))
+    print('\nviewport      result  passes  camera (tick 1 / 100 / 280)')
+    for viewport, ok, passes, zoom in results:
+        print('%-13s %-7s %d       %s -> %s -> %s' % ((viewport, 'PASS' if ok else 'FAIL', passes) + zoom))
+    return 0 if all(ok for _, ok, _, _ in results) else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
