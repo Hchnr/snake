@@ -197,6 +197,18 @@ async function main() {
     }
     console.log('PASS wardrobe selection, apply and return to home');
   }
+  if (process.env.SNAKE_TOUCH_WARDROBE_SCREENSHOT) {
+    await delay(600);
+    let index = events.length;
+    await tap(270, 400);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT skins'), 'open wardrobe');
+    await delay(300);
+    const wardrobeShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_WARDROBE_SCREENSHOT, Buffer.from(wardrobeShot.data, 'base64'));
+    console.log('PASS wardrobe page opened at this viewport');
+    index = events.length; await tap(88, 58);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the wardrobe capture');
+  }
   await delay(600); await tap(270, 910); await delay(300);
   if (process.env.SNAKE_TOUCH_SETTINGS_SCREENSHOT) {
     await delay(250);

@@ -382,8 +382,8 @@ namespace SnakeClub
             skinPreviewModeText = MakeText("Skin preview toggle label", previewToggle.transform, new Rect(0, 0, 410, 68), "查看局内演示", 24, Color.white, TextAnchor.MiddleCenter, true);
             skinPreviewNotice = MakeText("Skin preview notice", skinPage, new Rect(240, 650, 600, 45), "", 19, new Color(.82f, .95f, .91f), TextAnchor.MiddleCenter);
             skinPreviewNotice.raycastTarget = false;
-            skinName = MakeText("Skin name", skinPage, new Rect(120, 790, 840, 70), "", 39, Color.white, TextAnchor.MiddleCenter, true);
-            skinDescription = MakeText("Skin description", skinPage, new Rect(120, 850, 840, 55), "", 23, new Color(.80f, .96f, .92f), TextAnchor.MiddleCenter);
+            skinName = MakeText("Skin name", skinPage, new Rect(120, 810, 840, 70), "", 39, Color.white, TextAnchor.MiddleCenter, true);
+            skinDescription = MakeText("Skin description", skinPage, new Rect(120, 872, 840, 55), "", 23, new Color(.80f, .96f, .92f), TextAnchor.MiddleCenter);
             Color[] swatches = { new Color(.12f, .83f, .69f), new Color(1f, .43f, .20f), new Color(.44f, .39f, .91f),
                 new Color(.23f, .78f, .93f), new Color(.93f, .95f, 1f), new Color(.88f, .18f, .22f),
                 new Color(1f, .43f, .10f), new Color(.68f, .72f, .75f), new Color(1f, .9f, .12f),
@@ -392,7 +392,7 @@ namespace SnakeClub
             {
                 int index = i;
                 int slot = SkinCatalog.DisplayPosition(i) % 6;
-                var card = MakeButton("Skin card " + i, skinPage, new Rect(85 + slot % 2 * 465, 925 + slot / 2 * 175, 445, 155),
+                var card = MakeButton("Skin card " + i, skinPage, new Rect(85 + slot % 2 * 465, 945 + slot / 2 * 175, 445, 155),
                     new Color(.035f, .14f, .21f, .94f), () => onSkinSelect?.Invoke(index));
                 skinCards[i] = card.image;
                 Panel("Color swatch", card.transform, new Rect(25, 34, 80, 95), swatches[i % swatches.Length]);
@@ -403,18 +403,18 @@ namespace SnakeClub
                 skinStates[i] = MakeText("Status", card.transform, new Rect(125, 90, 295, 48), "", 28, new Color(.76f, .92f, .90f), TextAnchor.MiddleLeft);
                 skinStates[i].resizeTextForBestFit = true; skinStates[i].resizeTextMinSize = 18; skinStates[i].resizeTextMaxSize = 28;
             }
-            skinPrevious = MakeButton("Previous skins", skinPage, new Rect(220, 1455, 210, 55), new Color(.13f, .30f, .37f), () => { if (skinPageIndex > 0) skinPageIndex--; });
+            skinPrevious = MakeButton("Previous skins", skinPage, new Rect(220, 1475, 210, 55), new Color(.13f, .30f, .37f), () => { if (skinPageIndex > 0) skinPageIndex--; });
             MakeText("Previous label", skinPrevious.transform, new Rect(0, 0, 210, 55), "上一页", 22, Color.white, TextAnchor.MiddleCenter, true);
-            skinNext = MakeButton("Next skins", skinPage, new Rect(650, 1455, 210, 55), new Color(.13f, .30f, .37f), () => { if ((skinPageIndex + 1) * 6 < SkinCatalog.All.Length) skinPageIndex++; });
+            skinNext = MakeButton("Next skins", skinPage, new Rect(650, 1475, 210, 55), new Color(.13f, .30f, .37f), () => { if ((skinPageIndex + 1) * 6 < SkinCatalog.All.Length) skinPageIndex++; });
             MakeText("Next label", skinNext.transform, new Rect(0, 0, 210, 55), "下一页", 22, Color.white, TextAnchor.MiddleCenter, true);
-            skinPageLabel = MakeText("Skin page number", skinPage, new Rect(440, 1455, 200, 55), "1 / 2", 22, Color.white, TextAnchor.MiddleCenter);
-            skinAction = MakeButton("Equip skin", skinPage, new Rect(155, 1525, 770, 118), new Color(.08f, .68f, .54f), () => onSkinEquip?.Invoke(selectedPreview));
+            skinPageLabel = MakeText("Skin page number", skinPage, new Rect(440, 1475, 200, 55), "1 / 2", 22, Color.white, TextAnchor.MiddleCenter);
+            skinAction = MakeButton("Equip skin", skinPage, new Rect(155, 1545, 770, 118), new Color(.08f, .68f, .54f), () => onSkinEquip?.Invoke(selectedPreview));
             skinActionText = MakeText("Equip label", skinAction.transform, new Rect(0, 0, 770, 118), "使用造型", 34, Color.white, TextAnchor.MiddleCenter, true);
-            skinTrial = MakeButton("Trial skin", skinPage, new Rect(190, 1650, 700, 90), new Color(.12f, .30f, .40f), () => onSkinTrial?.Invoke());
+            skinTrial = MakeButton("Trial skin", skinPage, new Rect(190, 1668, 700, 90), new Color(.12f, .30f, .40f), () => onSkinTrial?.Invoke());
             skinTrialText = MakeText("Trial label", skinTrial.transform, new Rect(0, 0, 700, 90), "", 30, Color.white, TextAnchor.MiddleCenter, true);
-            var noticeBackdrop = Panel("Skin notice background", skinPage, new Rect(120, 1750, 840, 64), new Color(.025f, .09f, .16f, .82f));
+            var noticeBackdrop = Panel("Skin notice background", skinPage, new Rect(120, 1766, 840, 64), new Color(.025f, .09f, .16f, .82f));
             noticeBackdrop.raycastTarget = false;
-            skinNotice = MakeText("Skin notice", skinPage, new Rect(120, 1750, 840, 64), "", 25, Color.white, TextAnchor.MiddleCenter);
+            skinNotice = MakeText("Skin notice", skinPage, new Rect(120, 1766, 840, 64), "", 25, Color.white, TextAnchor.MiddleCenter);
             skinPage.gameObject.SetActive(false);
         }
 

@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png')
+FRAMES = ('before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -63,6 +63,9 @@ def run(viewport, keep, reduced=False):
         # The home settings modal is the other page whose labels sit at the small
         # font sizes raised by the readability floor, so capture it too.
         'SNAKE_TOUCH_SETTINGS_SCREENSHOT': os.path.join(capture, 'settings.png'),
+        # The wardrobe is the densest small-label page (skin cards, prices,
+        # equip hints) and is never entered by the match probe otherwise.
+        'SNAKE_TOUCH_WARDROBE_SCREENSHOT': os.path.join(capture, 'wardrobe.png'),
         # The matrix rebuilds and replays the whole probe three times in a row on
         # the same machine, so allow the browser run a wider ceiling than default.
         'SNAKE_TOUCH_PROBE_TIMEOUT': '300',

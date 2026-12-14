@@ -441,6 +441,38 @@ namespace SnakeClub.Tests.Editor
                 screen.SetupResults(() => retried++, () => { }, () => { }, () => { });
                 screen.Visible = true; screen.SetPage(true);
                 screen.SetState(new PlayerProgress(), null, "", false, false, true, 0, 4, true, false);
+                Rect WardrobeBounds(Transform item)
+                {
+                    var corners = new Vector3[4];
+                    item.GetComponent<RectTransform>().GetWorldCorners(corners);
+                    return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+                }
+                Canvas.ForceUpdateCanvases();
+                var wardrobeName = WardrobeBounds(FindText("Skin name").transform);
+                var wardrobeDescription = WardrobeBounds(FindText("Skin description").transform);
+                var wardrobeToggle = WardrobeBounds(FindButton("Skin preview toggle").transform);
+                var wardrobeFirstCard = WardrobeBounds(FindButton("Skin card 0").transform);
+                var wardrobeEquip = WardrobeBounds(FindButton("Equip skin").transform);
+                var wardrobeTrial = WardrobeBounds(FindButton("Trial skin").transform);
+                var wardrobeNotice = WardrobeBounds(FindText("Skin notice").transform);
+                var wardrobePage = WardrobeBounds(FindButton("Skin back").transform.parent);
+                float WardrobeCenter(Rect rect) => rect.y + rect.height * .5f;
+                var wardrobeOrder = new[] { WardrobeCenter(wardrobeNotice), WardrobeCenter(wardrobeTrial),
+                    WardrobeCenter(wardrobeEquip), WardrobeCenter(wardrobeFirstCard), WardrobeCenter(wardrobeDescription),
+                    WardrobeCenter(wardrobeName), WardrobeCenter(wardrobeToggle) };
+                // The portrait tail reaches the name band, so the notice, trial
+                // button, equip button, card grid, description, name and toggle
+                // must stay stacked bottom to top without touching each other.
+                Require(wardrobeOrder[0] < wardrobeOrder[1] && wardrobeOrder[1] < wardrobeOrder[2] &&
+                    wardrobeOrder[2] < wardrobeOrder[3] && wardrobeOrder[3] < wardrobeOrder[4] &&
+                    wardrobeOrder[4] < wardrobeOrder[5] && wardrobeOrder[5] < wardrobeOrder[6] &&
+                    !wardrobeEquip.Overlaps(wardrobeTrial) && !wardrobeTrial.Overlaps(wardrobeNotice) &&
+                    !wardrobeDescription.Overlaps(wardrobeFirstCard) &&
+                    wardrobeNotice.yMin >= wardrobePage.yMin && wardrobeNotice.yMax <= wardrobePage.yMax,
+                    "wardrobe stacked the name, description, cards and controls on top of each other: " +
+                    wardrobeToggle + " | " + wardrobeName + " | " + wardrobeDescription + " | " + wardrobeFirstCard + " | " +
+                    wardrobeEquip + " | " + wardrobeTrial + " | " + wardrobeNotice + " | " + wardrobePage);
+                Debug.Log("PASS Unity wardrobe stacks the skin name above the cards without covering controls");
                 Button FindButton(string name)
                 {
                     foreach (var button in owner.GetComponentsInChildren<Button>(true)) if (button.name == name) return button;
