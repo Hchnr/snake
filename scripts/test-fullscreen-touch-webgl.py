@@ -684,6 +684,14 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     before = 'paused = !paused;'
     after = 'paused = !paused; Debug.Log("SNAKE_TOUCH_PAUSED " + (paused ? 1 : 0));'
     code = inject_once(code, before, after)
+    # The pause guide has a compact variant on narrow screens, so the probe reads
+    # the live button centres instead of assuming one fixed layout. Unity GUI
+    # rects use top-left origin in the 1080 x 1920 design space.
+    before = '                if (Button(strengthGuide ? pauseResume : new Rect(265, 825, 550, 90), "继续对战", new Color(.10f, .60f, .49f), strengthGuide ? pauseButtonFont : 36)) paused = false;'
+    after = '''                if (strengthGuide)
+                    Debug.Log("SNAKE_TOUCH_PAUSE_BUTTONS " + (int)pauseResume.center.x + " " + (int)pauseResume.center.y + " " + (int)pauseView.center.x + " " + (int)pauseView.center.y);
+''' + before
+    code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_VARY_LABELS') == '1':
         before = '            if (Button(GamePauseButton, online ? "退出" : (paused ? "继续" : "暂停"), new Color(.10f, .17f, .25f, .92f)))'
         after = '            bool diagnosticPauseRelease = Event.current.type == EventType.MouseUp && GamePauseButton.Contains(Event.current.mousePosition);\n' + before

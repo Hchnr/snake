@@ -63,3 +63,13 @@ UI 缩放与逐视口观察（`SafeUiMetrics.scale = min(w/1080, h/1920)`）
 - 320×568 的离线主页（命令 `SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT=/tmp/home320/home.png SNAKE_TOUCH_VIEWPORT_WIDTH=320 SNAKE_TOUCH_VIEWPORT_HEIGHT=568 python3 scripts/test-fullscreen-touch-webgl.py`，两轮均 `PASS offline home and caves accurately describe unavailable account features`）：标题「小蛇吃大蛇」、副标题、主角立绘、开始吞食、装扮/探洞/更多三个入口、`离线试玩 · 不计奖励奖励` 底注、隐私与管理胶囊全部在 320×568 内，没有裁切或互相压住；`home.png.caves.png` 里的探洞说明弹窗同样完整。
 - 小屏真实局限（不是缺陷、但要记）：暂停弹窗规则正文在 320×568 上是设计 24 px × scale 0.296 ≈ 7 CSS px，放大 3 倍后仍可读，但已经是可读下限；同一份文本在 540×960 是 12 CSS px。要真正改善只能做小屏专属字号或换行/精简文案，属于需要人眼确认的改动，本回合不动。
 
+小屏紧凑暂停面板（2026-12-11 补，上一条局限的落地修法）
+- 根因：暂停弹窗的规则正文在 1080×1920 设计空间里是 32 px，320×568 的 `scale ≈ 0.296` 只映射到 7 CSS px；单纯放大整块 UI 不行（会顶到小地图与底部引导条），只放大字号又会让手工换行错位。
+- 修法（只改 UI 布局与字号，不动碰撞/规则/随机数）：`SnakeGameApp.CompactPauseGuide(uiScale, strengthGuide)` 在 `uiScale < 0.34`（≈ <368 CSS 宽）且确为攻防引导局时切到紧凑面板；`PauseGuideLayout` 给出两套矩形与字号，规则 32 → 40、按钮 36 → 40、标题 46 → 54，面板宽度 820 → 1000，规则区宽度 720 → 900。字体每单位宽度恒为 22.5（720/32 = 900/40），所以同一份文案的手工换行位置完全不变，只是等比放大（7 → 8.8 CSS px，配合更宽的可读行）。
+- 不遮挡：紧凑面板顶边从 455 下移到 545（小地图 `(790, 285, 240, 240)` 下缘 525），参考档面板顶边也从 500 移到 525——旧值会让面板左上角切掉小地图左下角 25 设计 px（`/tmp/viewports9/540x960/pause.png` 可见），现在 540×960 的小地图完整（`/tmp/viewports10/540x960/pause.png`）。回归里对 `GameMiniMap` 与 `GamePauseButton` 两种面板都断言不重叠。
+- 探针不再假设固定按钮坐标：`scripts/test-fullscreen-touch-webgl.py` 在暂停分支注入 `SNAKE_TOUCH_PAUSE_BUTTONS <继续中心 x y> <视野中心 x y>`（设计空间、左上原点），`scripts/fullscreen-touch-webgl-probe.cjs` 读最后一条并除以 2 得到 540×960 参考空间的点击点，取不到时回退到旧的 `(270,525)`/`(350,579)`。这样两套布局都能被同一份探针点到，且不用为窄屏写死像素。
+- 验收（同一台机器、同一命令）：`python3 scripts/verify-mobile-viewports.py --keep /tmp/viewports10 --viewports 320x568,540x960` → 320×568 `PASS 40`（相机 20 → 24.373 → 20.5）、540×960 `PASS 32`（20 → 24.373 → 20.474）；三视口全矩阵 `--keep /tmp/viewports9` 也是 40 / 40 / 32 全 PASS。
+- 抓帧目视：`/tmp/viewports10/320x568/pause.png` 里标题、8 行规则（含「开局15秒吸果、攻防强化 · 末3秒防御渐弱」到「时间到比长度，同长比淘汰」全部 8 行）、继续对战/返回菜单/视野：较远三键都在屏内，字号明显大于改前，面板不压小地图、不压暂停按钮、下缘留白 20 设计 px；`/tmp/viewports10/540x960/pause.png` 维持原参考排版，只有面板整体下移 25 设计 px。
+- 三闸门：`check-unity-compile` 0 警告 0 错误；`test-unity` 89 项全绿（新增 `PASS Unity compact pause guide enlarges small screen rules without changing wrapping`，含「字号 40/40」「宽/字号比恒定 22.5」「规则区高度 ≥ 8 行」「两种面板都不压小地图与暂停按钮」）；`npm test` 4 + 43 v3 + 43 Python 全绿。
+- 局限：仍是静音无头 Chrome + 注入夹具，不含真机 DPR、字体渲染差异与帧率；阈值 0.34 与放大 1.25 倍是按 320 宽反推的经验值，360～367 宽的过渡点只在数学上验证（`CompactPauseGuide` 单测），没有逐台抓帧；文案本身没有精简，超长文案仍会在紧凑面板里占满 8 行。
+

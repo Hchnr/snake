@@ -532,7 +532,16 @@ async function main() {
       throw Error('3D head did not animate during gameplay');
     console.log('PASS 3D head animates during play and holds pose while paused');
   }
-  const viewIndex = events.length; await tap(350, 579);
+  // Narrow screens use a compact pause guide whose rows sit lower, so aim at the
+  // centres Unity reports for the live layout instead of a fixed reference spot.
+  // Unity reports design-space points; this probe works in 540 x 960, so halve.
+  const reported = events.filter(e => e.includes('SNAKE_TOUCH_PAUSE_BUTTONS ')).pop();
+  const reportedMatch = reported && reported.match(/SNAKE_TOUCH_PAUSE_BUTTONS (\d+) (\d+) (\d+) (\d+)/);
+  const pauseResumePoint = reportedMatch
+    ? [Number(reportedMatch[1]) / 2, Number(reportedMatch[2]) / 2] : [270, 525];
+  const pauseViewPoint = reportedMatch
+    ? [Number(reportedMatch[3]) / 2, Number(reportedMatch[4]) / 2] : [350, 579];
+  const viewIndex = events.length; await tap(pauseViewPoint[0], pauseViewPoint[1]);
   await waitFor(() => hasSince(viewIndex, 'SNAKE_TOUCH_VIEW 1'), 'paused view preference');
   await delay(600);
   const zooms = events.slice(viewIndex).map(e => e.match(/SNAKE_TOUCH_ZOOM ([0-9.]+)/)).filter(Boolean).map(m => Number(m[1]));
@@ -542,7 +551,7 @@ async function main() {
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_PAUSE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
-  index = events.length; await tap(270, 525);
+  index = events.length; await tap(pauseResumePoint[0], pauseResumePoint[1]);
   await waitFor(() => hasSince(index, 'SNAKE_TOUCH_TICK'), 'simulation resumes');
   console.log('PASS home and pause view settings, paused zoom, and resume');
   const cancelLoops = Number(process.env.SNAKE_TOUCH_CANCEL_LOOPS || 0);
@@ -559,7 +568,7 @@ async function main() {
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_PAUSED 1'), 'pause after cancellation loop ' + loop);
     if (process.env.SNAKE_TOUCH_VARY_LABELS === '1')
       await waitFor(() => hasSince(index, 'SNAKE_TOUCH_LAYOUT_VARIATION'), 'HUD variation after cancellation loop ' + loop);
-    index = events.length; await tap(270, 525);
+    index = events.length; await tap(pauseResumePoint[0], pauseResumePoint[1]);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_TICK'), 'resume after cancellation loop ' + loop);
   }
   if (cancelLoops) console.log('PASS ' + cancelLoops + ' cancellation, pause and resume loops');

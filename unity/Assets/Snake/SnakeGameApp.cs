@@ -668,6 +668,46 @@ namespace SnakeClub
             top = height - safe.yMax + (safe.height - 1920 * scale) * .5f;
         }
 
+        // A 320 wide phone shrinks the 1080 x 1920 design space to about 0.296, which
+        // puts the 32 px pause rules at roughly 7 CSS px. Under that width the panel
+        // widens and every step grows by the same 1.25 ratio, so the manual line breaks
+        // keep wrapping exactly as before while the text stays readable.
+        internal const float CompactGuideScale = .34f;
+
+        internal static bool CompactPauseGuide(float uiScale, bool strengthGuide)
+        {
+            return strengthGuide && uiScale > 0f && uiScale < CompactGuideScale;
+        }
+
+        internal static void PauseGuideLayout(bool compact, out Rect panel, out Rect title, out Rect rules,
+            out Rect resume, out Rect menu, out Rect view, out int titleFont, out int ruleFont, out int buttonFont)
+        {
+            title = new Rect(200, compact ? 570 : 550, 680, 85);
+            titleFont = compact ? 54 : 46;
+            if (compact)
+            {
+                // Starts below the minimap (790, 285, 240, 240) so the paused panel never
+                // covers it, and still leaves the bottom guidance bar clear.
+                panel = new Rect(40, 545, 1000, 800);
+                rules = new Rect(90, 675, 900, 440);
+                resume = new Rect(250, 1130, 580, 100);
+                menu = new Rect(150, 1240, 340, 85);
+                view = new Rect(510, 1240, 420, 85);
+                ruleFont = 40;
+                buttonFont = 40;
+                return;
+            }
+            // The reference layout starts exactly at the minimap's lower edge too; the
+            // older top edge clipped its bottom-left corner by 25 design px.
+            panel = new Rect(130, 525, 820, 740);
+            rules = new Rect(180, 650, 720, 375);
+            resume = new Rect(265, 1035, 550, 90);
+            menu = new Rect(185, 1145, 310, 75);
+            view = new Rect(525, 1145, 365, 75);
+            ruleFont = 32;
+            buttonFont = 36;
+        }
+
         internal static WeakBodyViewport WeakBodySafeViewport(Rect safe, float width, float height,
             out float scale, out float left, out float top)
         {
@@ -1249,17 +1289,22 @@ namespace SnakeClub
             else if (paused)
             {
                 bool strengthGuide = fixedPve != null && fixedPve.StrengthPreview;
-                Panel(strengthGuide ? new Rect(130, 500, 820, 740) : new Rect(160, 660, 760, 300), new Color(.035f, .065f, .12f, .94f));
-                Label(strengthGuide ? new Rect(200, 525, 680, 85) : new Rect(200, 700, 680, 85), "游戏已暂停", 46, Color.white, TextAnchor.MiddleCenter, true);
+                SafeUiMetrics(out float pauseScale, out _, out _);
+                bool compactGuide = CompactPauseGuide(pauseScale, strengthGuide);
+                PauseGuideLayout(compactGuide, out Rect pausePanel, out Rect pauseTitle, out Rect pauseRules,
+                    out Rect pauseResume, out Rect pauseMenu, out Rect pauseView,
+                    out int pauseTitleFont, out int pauseRuleFont, out int pauseButtonFont);
+                Panel(strengthGuide ? pausePanel : new Rect(160, 660, 760, 300), new Color(.035f, .065f, .12f, .94f));
+                Label(strengthGuide ? pauseTitle : new Rect(200, 700, 680, 85), "游戏已暂停", strengthGuide ? pauseTitleFont : 46, Color.white, TextAnchor.MiddleCenter, true);
                 if (strengthGuide)
                 {
-                    Label(new Rect(180, 625, 720, 375),
+                    Label(pauseRules,
                         (fixedPve.LocalOpeningFruit ? "开局15秒吸果、攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningDefense ? "开局15秒攻防强化 · 末3秒防御渐弱\n" : fixedPve.LocalOpeningBoost ? "开局15秒攻防强化（含出生保护）\n" : fixedPve.LocalStrengthAdvantage ? "本局玩家自带攻防优势\n" : "") + "全屏拖动转向 · 双指加速\n" + (fixedPve.LocalBiteGuard ? "吃到身体获3秒护尾 · 受击每位对手最多吃1节\n15秒冷却 · 不防撞头\n" : "") + (fixedPve.LocalFreeBoost ? "累计前8秒加速免耗长度\n" : "") + (fixedPve.LocalBoostReserve ? "吞食可存加速 · 双指使用\n" : "") + "更强吃身体 · 较弱会弹开\n金点及箭头指弱点 · 红叉提示危险\n绕回自身身体圈住对手可短时强化\n时间到比长度，同长比淘汰",
-                        32, new Color(.76f, .92f, .90f), TextAnchor.MiddleCenter);
+                        pauseRuleFont, new Color(.76f, .92f, .90f), TextAnchor.MiddleCenter);
                 }
-                if (Button(strengthGuide ? new Rect(265, 1010, 550, 90) : new Rect(265, 825, 550, 90), "继续对战", new Color(.10f, .60f, .49f))) paused = false;
-                if (Button(strengthGuide ? new Rect(185, 1120, 310, 75) : new Rect(345, 980, 390, 75), "返回菜单", new Color(.15f, .22f, .31f))) BackToMenu();
-                if (strengthGuide && Button(new Rect(525, 1120, 365, 75), "视野：" + GrowthView.PreferenceLabel(viewPreference), new Color(.12f, .35f, .40f))) CycleViewPreference();
+                if (Button(strengthGuide ? pauseResume : new Rect(265, 825, 550, 90), "继续对战", new Color(.10f, .60f, .49f), strengthGuide ? pauseButtonFont : 36)) paused = false;
+                if (Button(strengthGuide ? pauseMenu : new Rect(345, 980, 390, 75), "返回菜单", new Color(.15f, .22f, .31f), strengthGuide ? pauseButtonFont : 36)) BackToMenu();
+                if (strengthGuide && Button(pauseView, "视野：" + GrowthView.PreferenceLabel(viewPreference), new Color(.12f, .35f, .40f), pauseButtonFont)) CycleViewPreference();
             }
             else if (!showGuidance) DrawControls();
         }
@@ -1888,9 +1933,9 @@ namespace SnakeClub
             GUI.Label(rect, text, ConfigureStyle(labelStyle, size, color, alignment, bold));
         }
 
-        private bool Button(Rect rect, string text, Color color)
+        private bool Button(Rect rect, string text, Color color, int size = 36)
         {
-            var style = Style(36, Color.white, TextAnchor.MiddleCenter, true);
+            var style = Style(size, Color.white, TextAnchor.MiddleCenter, true);
             style.normal.background = rounded;
             style.hover.background = rounded;
             style.active.background = rounded;

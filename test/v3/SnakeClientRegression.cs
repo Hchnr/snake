@@ -307,6 +307,67 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity portrait framing sweeps smoothly through a turn: widest " + widestStep.ToString("0.00") + " deg, mirror flips " + mirrorFlips);
                 Debug.Log("PASS Unity portrait framing follows the on-screen direction");
 
+                // The paused rules panel is drawn in a 1080 x 1920 design space, so a 320
+                // wide phone renders 32 px rules at about 7 CSS px. The compact variant has
+                // to survive that without clipping and without changing how the hand-written
+                // line breaks wrap, which only holds while width / font stays constant.
+                var compactGuard = typeof(SnakeGameApp).GetMethod("CompactPauseGuide", BindingFlags.Static | BindingFlags.NonPublic);
+                var guideLayout = typeof(SnakeGameApp).GetMethod("PauseGuideLayout", BindingFlags.Static | BindingFlags.NonPublic);
+                Require(compactGuard != null && guideLayout != null, "pause guide layout helpers are missing");
+                Require((bool)compactGuard.Invoke(null, new object[] { 320f / 1080f, true }),
+                    "a 320 wide phone must use the compact pause guide");
+                Require(!(bool)compactGuard.Invoke(null, new object[] { 393f / 1080f, true }),
+                    "a 393 wide phone must keep the regular pause guide");
+                Require(!(bool)compactGuard.Invoke(null, new object[] { 320f / 1080f, false }),
+                    "the plain pause panel has no rules to enlarge");
+                bool Inside(Rect outer, Rect inner)
+                {
+                    return inner.xMin >= outer.xMin && inner.xMax <= outer.xMax &&
+                        inner.yMin >= outer.yMin && inner.yMax <= outer.yMax;
+                }
+                Rect Guide(bool compact)
+                {
+                    var arguments = new object[] { compact, null, null, null, null, null, null, 0, 0, 0 };
+                    guideLayout.Invoke(null, arguments);
+                    var panel = (Rect)arguments[1];
+                    var title = (Rect)arguments[2];
+                    var rules = (Rect)arguments[3];
+                    var resume = (Rect)arguments[4];
+                    var menu = (Rect)arguments[5];
+                    Require(panel.xMin >= 0 && panel.yMin >= 0 && panel.xMax <= 1080 && panel.yMax <= 1920,
+                        "pause guide panel must stay inside the design space, got " + panel);
+                    Require(title.yMax <= rules.yMin && rules.yMax <= resume.yMin && resume.yMax <= menu.yMin,
+                        "pause guide must stack title, rules, then buttons without overlapping");
+                    Require(Inside(panel, title) && Inside(panel, rules) && Inside(panel, resume) && Inside(panel, menu),
+                        "every pause guide box must stay inside its panel");
+                    return rules;
+                }
+                Rect regularRules = Guide(false);
+                Rect compactRules = Guide(true);
+                var compactArguments = new object[] { true, null, null, null, null, null, null, 0, 0, 0 };
+                guideLayout.Invoke(null, compactArguments);
+                Require((int)compactArguments[8] == 40 && (int)compactArguments[9] == 40,
+                    "the compact pause guide must enlarge its rules and buttons instead of only its panel");
+                Require(Mathf.Abs(regularRules.width / 32f - compactRules.width / 40f) < .01f,
+                    "the compact pause guide must keep width per font unit so the line breaks still wrap");
+                Require(compactRules.height >= 8 * 40,
+                    "the compact pause guide needs room for eight enlarged rules lines, got " + compactRules.height);
+                var compactPanelRect = (Rect)compactArguments[1];
+                foreach (string hudName in new[] { "GameMiniMap", "GamePauseButton" })
+                {
+                    var hudField = typeof(SnakeGameApp).GetField(hudName, BindingFlags.Static | BindingFlags.NonPublic);
+                    Require(hudField != null, "HUD rect " + hudName + " is missing");
+                    var hud = (Rect)hudField.GetValue(null);
+                    Require(!compactPanelRect.Overlaps(hud),
+                        "the compact pause guide must not cover " + hudName + ", got " + compactPanelRect);
+                    var regularArguments = new object[] { false, null, null, null, null, null, null, 0, 0, 0 };
+                    guideLayout.Invoke(null, regularArguments);
+                    var regularPanelRect = (Rect)regularArguments[1];
+                    Require(!regularPanelRect.Overlaps(hud),
+                        "the regular pause guide must not cover " + hudName + ", got " + regularPanelRect);
+                }
+                Debug.Log("PASS Unity compact pause guide enlarges small screen rules without changing wrapping");
+
                 int selected = -1, equipped = -1, started = 0, retried = 0, backed = 0;
                 var homeStatic = BindingFlags.Static | BindingFlags.NonPublic;
                 var resolveBackground = typeof(HomeScreen).GetMethod("ResolveHomeBackground", homeStatic);
