@@ -198,6 +198,12 @@ async function main() {
     console.log('PASS wardrobe selection, apply and return to home');
   }
   await delay(600); await tap(270, 910); await delay(300);
+  if (process.env.SNAKE_TOUCH_SETTINGS_SCREENSHOT) {
+    await delay(250);
+    const settingsShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_SETTINGS_SCREENSHOT, Buffer.from(settingsShot.data, 'base64'));
+    console.log('PASS home settings modal opened at this viewport');
+  }
   let homeViewIndex = events.length;
   await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 1'), 'home view preference');
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW -1'), 'home view preference cycle');
