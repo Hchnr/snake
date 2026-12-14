@@ -473,6 +473,28 @@ namespace SnakeClub.Tests.Editor
                     wardrobeToggle + " | " + wardrobeName + " | " + wardrobeDescription + " | " + wardrobeFirstCard + " | " +
                     wardrobeEquip + " | " + wardrobeTrial + " | " + wardrobeNotice + " | " + wardrobePage);
                 Debug.Log("PASS Unity wardrobe stacks the skin name above the cards without covering controls");
+                var invitationPlate = Array.Find(owner.GetComponentsInChildren<Image>(true), i => i.name == "Skin invitation plate");
+                var liveCharacter = Array.Find(owner.GetComponentsInChildren<RawImage>(true), r => r.name == "Live character");
+                if (invitationPlate == null || liveCharacter == null) throw new Exception("home tap hint lost its plate or the live character");
+                var invitationLabel = WardrobeBounds(FindText("Skin invitation").transform);
+                var invitationPlateBounds = WardrobeBounds(invitationPlate.transform);
+                var startBounds = WardrobeBounds(FindButton("Start hunt").transform);
+                // The tap hint used to sit straight on the character's tail, where mint
+                // text on bright leaves disappeared at 320 wide. It now owns a plate that
+                // must be drawn after the portrait so every skin keeps the hint readable.
+                Require(invitationPlateBounds.Contains(invitationLabel.min) && invitationPlateBounds.Contains(invitationLabel.max) &&
+                    !invitationPlateBounds.Overlaps(startBounds) &&
+                    invitationPlate.transform.GetSiblingIndex() > liveCharacter.transform.GetSiblingIndex(),
+                    "home tap hint lost its plate or slipped under the character art: plate=" + invitationPlateBounds +
+                    " label=" + invitationLabel + " start=" + startBounds);
+                Debug.Log("PASS Unity home tap hint keeps its own plate below the character art");
+                var primaryCaption = FindText("Primary hint");
+                // On the 393 wide canvas the caption line was taller than its 42 unit box
+                // and Truncate dropped it entirely, so the try-mode reward note vanished.
+                // Overflow keeps the one-line caption drawn even when the box is tight.
+                Require(primaryCaption.verticalOverflow == VerticalWrapMode.Overflow && primaryCaption.rectTransform.rect.height > 0f,
+                    "the primary caption must overflow its box instead of truncating away: " + primaryCaption.verticalOverflow);
+                Debug.Log("PASS Unity primary caption overflows its box instead of truncating away");
                 Button FindButton(string name)
                 {
                     foreach (var button in owner.GetComponentsInChildren<Button>(true)) if (button.name == name) return button;

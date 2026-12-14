@@ -99,11 +99,12 @@ namespace SnakeClub
             var titleShadow = title.gameObject.AddComponent<Shadow>(); titleShadow.effectColor = new Color(.02f, .14f, .22f, .8f); titleShadow.effectDistance = new Vector2(0, -5);
             MakeText("Subtitle", layout, new Rect(130, 365, 820, 55), "围猎对手  ·  成为今日蛇王", 29, new Color(.83f, .99f, .95f), TextAnchor.MiddleCenter);
 
-            portrait = MakeRaw("Live character", layout, new Rect(75, 375, 930, 930), null);
+            portrait = MakeRaw("Live character", layout, new Rect(75, 375, 930, 880), null);
             portrait.raycastTarget = false;
             var characterButton = MakeButton("Character button", layout, new Rect(220, 500, 640, 600), new Color(1, 1, 1, 0), () => onSkins?.Invoke());
             characterButton.image.raycastTarget = true;
-            MakeText("Skin invitation", layout, new Rect(230, 1090, 620, 52), "点击灵蛇更换造型", 24, new Color(.86f, 1f, .94f), TextAnchor.MiddleCenter);
+            Panel("Skin invitation plate", layout, new Rect(210, 1146, 660, 66), new Color(.02f, .10f, .15f, .72f));
+            MakeText("Skin invitation", layout, new Rect(230, 1156, 620, 46), "点击灵蛇更换造型", 26, new Color(.88f, 1f, .95f), TextAnchor.MiddleCenter);
 
             for (int i = 0; i < 16; i++)
             {
@@ -118,6 +119,10 @@ namespace SnakeClub
             primaryRect = primary.GetComponent<RectTransform>();
             primaryText = MakeText("Primary label", primary.transform, new Rect(0, 13, 856, 74), "开始围猎", 45, Color.white, TextAnchor.MiddleCenter, true);
             primaryHint = MakeText("Primary hint", primary.transform, new Rect(0, 81, 856, 42), "今日挑战 · 同图 60 秒", 23, new Color(.83f, 1f, .93f), TextAnchor.MiddleCenter);
+            // The caption is one short line sitting on the button face: truncating it
+            // dropped the whole line on the 393 wide canvas (layout scale 0.906), so it
+            // is allowed to draw past its own rect instead of vanishing.
+            primaryHint.verticalOverflow = VerticalWrapMode.Overflow;
 
             Tile("装扮", "角色与皮肤", 80, () => onSkins?.Invoke(), new Color(.30f, .39f, .72f, .94f));
             caveTileSubtitle = Tile("探洞", "派遣后离线探索", 390, () => onCaves?.Invoke(), new Color(.14f, .50f, .51f, .94f));

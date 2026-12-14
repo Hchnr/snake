@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
+FRAMES = ('home.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -62,6 +62,9 @@ def run(viewport, keep, reduced=False):
         'SNAKE_TOUCH_PAUSE_SCREENSHOT': os.path.join(capture, 'pause.png'),
         # The home settings modal is the other page whose labels sit at the small
         # font sizes raised by the readability floor, so capture it too.
+        # The home page carries the entry buttons, growth line and skin hint,
+        # so it is the first frame every viewport must prove.
+        'SNAKE_TOUCH_HOME_SCREENSHOT': os.path.join(capture, 'home.png'),
         'SNAKE_TOUCH_SETTINGS_SCREENSHOT': os.path.join(capture, 'settings.png'),
         # The wardrobe is the densest small-label page (skin cards, prices,
         # equip hints) and is never entered by the match probe otherwise.

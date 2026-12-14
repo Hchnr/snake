@@ -209,6 +209,12 @@ async function main() {
     index = events.length; await tap(88, 58);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the wardrobe capture');
   }
+  if (process.env.SNAKE_TOUCH_HOME_SCREENSHOT) {
+    await delay(300);
+    const homeShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_HOME_SCREENSHOT, Buffer.from(homeShot.data, 'base64'));
+    console.log('PASS home page captured at this viewport');
+  }
   await delay(600); await tap(270, 910); await delay(300);
   if (process.env.SNAKE_TOUCH_SETTINGS_SCREENSHOT) {
     await delay(250);
