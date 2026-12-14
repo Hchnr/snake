@@ -209,6 +209,30 @@ async function main() {
     index = events.length; await tap(88, 58);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the wardrobe capture');
   }
+  if (process.env.SNAKE_TOUCH_CAVES_SCREENSHOT) {
+    await delay(300);
+    let index = events.length;
+    await tap(270, 759);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT caves'), 'open cave album');
+    await delay(300);
+    const cavesShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_CAVES_SCREENSHOT, Buffer.from(cavesShot.data, 'base64'));
+    console.log('PASS cave album opened at this viewport');
+    index = events.length; await tap(88, 58);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the cave album');
+  }
+  if (process.env.SNAKE_TOUCH_MORE_SCREENSHOT) {
+    await delay(300);
+    let index = events.length;
+    await tap(425, 759);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT more'), 'open the more page');
+    await delay(300);
+    const moreShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_MORE_SCREENSHOT, Buffer.from(moreShot.data, 'base64'));
+    console.log('PASS more page opened at this viewport');
+    index = events.length; await tap(88, 58);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the more page');
+  }
   if (process.env.SNAKE_TOUCH_HOME_SCREENSHOT) {
     await delay(300);
     const homeShot = await call('Page.captureScreenshot', { format: 'png' });

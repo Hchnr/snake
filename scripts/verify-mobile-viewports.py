@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
+FRAMES = ('home.png', 'caves.png', 'more.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -69,6 +69,11 @@ def run(viewport, keep, reduced=False):
         # The wardrobe is the densest small-label page (skin cards, prices,
         # equip hints) and is never entered by the match probe otherwise.
         'SNAKE_TOUCH_WARDROBE_SCREENSHOT': os.path.join(capture, 'wardrobe.png'),
+        # The cave album and the more page are drawn by IMGUI instead of uGUI and
+        # hold the longest static sentences on any home page, so every viewport
+        # must prove they still fit inside the safe area.
+        'SNAKE_TOUCH_CAVES_SCREENSHOT': os.path.join(capture, 'caves.png'),
+        'SNAKE_TOUCH_MORE_SCREENSHOT': os.path.join(capture, 'more.png'),
         # The matrix rebuilds and replays the whole probe three times in a row on
         # the same machine, so allow the browser run a wider ceiling than default.
         'SNAKE_TOUCH_PROBE_TIMEOUT': '300',

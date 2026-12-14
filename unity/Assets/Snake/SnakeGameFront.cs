@@ -248,7 +248,10 @@ namespace SnakeClub
             api.Login(reply =>
             {
                 connecting = false;
-                frontNotice = reply.ok ? "进度已同步" : !AccountServiceAvailable ? "离线试玩 · 不计账号奖励和排行" : (reply.httpStatus == 409 || reply.httpStatus == 426) && !string.IsNullOrEmpty(reply.error) ? reply.error : "离线练习 · 进度和排行暂不同步";
+                // Without an account service this "login" can never succeed, so a
+                // failure notice only repeats the offline banner every page header
+                // already shows and hides the rules hint underneath it.
+                frontNotice = reply.ok ? "进度已同步" : !AccountServiceAvailable ? "" : (reply.httpStatus == 409 || reply.httpStatus == 426) && !string.IsNullOrEmpty(reply.error) ? reply.error : "离线练习 · 进度和排行暂不同步";
                 localVisualSkin = ReferencePreviewEnabled ? PlayerPrefs.GetInt("snake.v031.previewSkin", SkinCatalog.FirstReferenceIndex) : -1;
                 previewSkin = EffectiveSkin;
                 arenaRenderer.SelectedSkin = previewSkin;
@@ -952,6 +955,9 @@ namespace SnakeClub
             if (Button(new Rect(130, 930, 820, 140), "灵蛇天赋", new Color(.30f, .30f, .56f))) frontPage = "talents";
             int completed = DepthChallenge.CompletedMatches(CurrentProfile);
             if (Button(new Rect(130, 1110, 820, 140), completed >= 3 ? "秘境深潜  ·  三重挑战" : "秘境深潜  ·  " + completed + "/3 场", new Color(.42f, .28f, .57f))) StartDepth();
+            // The rule/notice block used to float straight on the bright pedestal art,
+            // which made the light text unreadable at 320 wide, so give it a plate.
+            Panel(new Rect(120, 1288, 840, 142), new Color(.02f, .07f, .12f, .80f));
             Label(new Rect(150, 1300, 780, 120), string.IsNullOrEmpty(frontNotice) ? (api.Config.StrengthPveServerPreview ? "本机实验使用账号成长\n皮肤和天赋不影响本局" : api.Config.StrengthRulesPreview ? "强弱试玩玩家有攻防优势\n皮肤和天赋不影响本局" : "旧版对局沿用身体碰撞规则\n强弱吞食试玩不计账号奖励") : frontNotice, 25, new Color(.84f, .96f, .94f), TextAnchor.MiddleCenter);
         }
 
@@ -1022,7 +1028,10 @@ namespace SnakeClub
         private void DrawCaves()
         {
             PlayerProgress p = api.Profile ?? practiceProfile;
-            FrontHeader("梦游探洞", AccountServiceAvailable ? "派遣梦境分身，离开游戏后也会继续探索" : "试玩版暂不开放探洞");
+            // The subtitle describes what this page is for on every page; repeating the
+            // unavailable state here would print the same sentence twice, because the
+            // card below already explains the offline limit and the next step.
+            FrontHeader("梦游探洞", "派遣梦境分身，离开游戏后也会继续探索");
             ExpeditionState expedition = p.expedition;
             if (!api.Connected)
             {
