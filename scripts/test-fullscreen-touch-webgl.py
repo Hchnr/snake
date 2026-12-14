@@ -877,10 +877,20 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
     try:
         print('Testing actual touch inputs in muted headless Chrome...', flush=True)
+        # A full probe replays every touch and growth assertion twice, which gets
+        # close to the old 120 s ceiling on a loaded machine; the ceiling is a
+        # guard against a wedged browser, not a speed assertion, so it is generous
+        # and overridable for slow CI or concurrent runs.
+        slow = os.environ.get('SNAKE_TOUCH_EXHAUSTED_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CANCEL_LOOPS')
+        budget = int(os.environ.get('SNAKE_TOUCH_PROBE_TIMEOUT', '240' if slow else '200'))
         for attempt in range(2):
-            result = subprocess.run(['node', str(root / 'scripts/fullscreen-touch-webgl-probe.cjs'), str(chrome),
-                                     'http://127.0.0.1:' + str(server.server_port) + '/'],
-                                    capture_output=True, text=True, timeout=240 if os.environ.get('SNAKE_TOUCH_EXHAUSTED_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CANCEL_LOOPS') else 120, check=False)
+            try:
+                result = subprocess.run(['node', str(root / 'scripts/fullscreen-touch-webgl-probe.cjs'), str(chrome),
+                                         'http://127.0.0.1:' + str(server.server_port) + '/'],
+                                        capture_output=True, text=True, timeout=budget, check=False)
+            except subprocess.TimeoutExpired:
+                sys.exit('Touch diagnostic run %d exceeded %d s; raise SNAKE_TOUCH_PROBE_TIMEOUT if the machine is slow.'
+                         % (attempt + 1, budget))
             if result.returncode:
                 error = result.stderr if len(result.stderr) <= 5000 else result.stderr[:1000] + '\n...\n' + result.stderr[-4000:]
                 sys.exit('Touch diagnostic run ' + str(attempt + 1) + ' failed:\n' + result.stdout[-2000:] + error)

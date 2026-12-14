@@ -37,6 +37,7 @@ UI 缩放与逐视口观察（`SafeUiMetrics.scale = min(w/1080, h/1920)`）
 本轮修掉的门禁自身缺陷（首两次运行失败的真实原因，均在门禁脚本内，不是游戏代码）
 1) 第一版把 `PASS actual head-threat warning in controlled scene` 列为必需断言，但它属于「提前 return」的专属夹具（`SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT`），单次默认跑永远到不了 → 三视口全部误判 FAIL。已改为只要求默认跑真实产生的断言，并额外启用 `SNAKE_TOUCH_NAMEPLATE_CHECK=1` 把名牌避让纳入同一轮（不额外增加构建）。
 2) 名牌截图路径指向尚未创建的抓帧目录，探针在增长步骤之前写 `nameplate.png` 时 `ENOENT` 直接失败 → 门禁改为在起跑前 `os.makedirs(capture)`；同时补上「失败也要打印末 8 行 + 存 `run.log`」，避免再次出现只看到 `passes=1` 却无原因。
+3) 首次全矩阵运行中 393×852 的一次探针在 120 s 处 `TimeoutExpired`：断言当时已全绿，失败只来自 `scripts/test-fullscreen-touch-webgl.py` 的固定上限（连续建三遍 WebGL 时机器有负载）。探针本身会连跑两轮完整断言，120 s 只是防卡死而不是速度断言，故改为默认 200 s（既有的加速耗尽/取消循环夹具仍为 240 s），并支持 `SNAKE_TOUCH_PROBE_TIMEOUT` 覆盖，超时改为打印「超过 N 秒」而不是抛栈；门禁自身设 300 s。改后单跑 393×852 复验通过（`/tmp/viewports4/393x852/run.log`）。
 
 三闸门（本回合工作区）
 - `python3 scripts/check-unity-compile.py`：0 警告 0 错误。

@@ -56,6 +56,9 @@ def run(viewport, keep):
         'SNAKE_TOUCH_MULTI_OPENING': '1',
         'SNAKE_TOUCH_NAMEPLATE_CHECK': '1',
         'SNAKE_TOUCH_NAMEPLATE_SCREENSHOT': os.path.join(capture, 'nameplate.png'),
+        # The matrix rebuilds and replays the whole probe three times in a row on
+        # the same machine, so allow the browser run a wider ceiling than default.
+        'SNAKE_TOUCH_PROBE_TIMEOUT': '300',
     })
     print('--- %s (frames: %s)' % (viewport, capture), flush=True)
     done = subprocess.run([sys.executable, FIXTURE], cwd=ROOT, env=env,
