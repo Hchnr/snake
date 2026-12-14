@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('before.png', 'after.png', 'shrunk.png', 'nameplate.png')
+FRAMES = ('before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -57,6 +57,9 @@ def run(viewport, keep, reduced=False):
         'SNAKE_TOUCH_MULTI_OPENING': '1',
         'SNAKE_TOUCH_NAMEPLATE_CHECK': '1',
         'SNAKE_TOUCH_NAMEPLATE_SCREENSHOT': os.path.join(capture, 'nameplate.png'),
+        # The paused view-settings modal is captured in the same run, so the gate
+        # also proves that panel fits and stays readable at every viewport.
+        'SNAKE_TOUCH_PAUSE_SCREENSHOT': os.path.join(capture, 'pause.png'),
         # The matrix rebuilds and replays the whole probe three times in a row on
         # the same machine, so allow the browser run a wider ceiling than default.
         'SNAKE_TOUCH_PROBE_TIMEOUT': '300',

@@ -55,3 +55,11 @@ UI 缩放与逐视口观察（`SafeUiMetrics.scale = min(w/1080, h/1920)`）
 - 结果：两档全部 PASS，`PASS` 40 行 / 档，增长相机 320×568 `20 → 24.373 → 20.375`、393×852 `20 → 24.498 → 20.5`，与正常档同视口数值一致（低效果不影响视野插值）。
 - 抓帧目视（`/tmp/viewports-reduced/320x568+reduced/{before,after,shrunk,nameplate}.png`）：顶部三行 HUD、计时/长度/等级、暂停按钮、小地图、玩家与 AI 名牌、屏外箭头、底部引导条、成长横幅与立绘全部在屏内；没有出现「低效果把功能提示一起关掉」的情况（金环/警示/描述仍在）。
 - 局限：仍是无头静音 Chrome + 注入夹具；低效果档的真正收益是弱机帧率，本文不给帧率结论。
+
+暂停/视野弹窗与离线主页的小屏证据（2026-12-11 补）
+- 门禁扩到 5 张抓帧：默认流程本来就会停在暂停+视野弹窗（`SNAKE_TOUCH_PAUSE_SCREENSHOT` 属于主流程而不是提前 return 的专属夹具），所以新增 `pause.png` 不增加任何构建成本。最新一次全矩阵（`/tmp/viewports5`）三视口仍全部 PASS，`PASS` 行数 40 / 40 / 32，增长相机 `20 → 24.373 → 20.375`、`20 → 24.375 → 20.375`、`20 → 24.497 → 20.625`。
+- 320×568 的暂停弹窗（`/tmp/viewports5/320x568/pause.png`）：面板 40～280 / 150～300 px，标题「游戏已暂停」、七行规则、继续对战/返回菜单/视野：较远三个按钮全部在屏内且互不重叠；按钮行与面板下缘留白正常。
+- 393×852 的暂停弹窗（`/tmp/viewports5/393x852/pause.png`）同样完整；此时「能量 1 秒后出现」按钮已消失（暂停时刻不同），说明按钮是真实状态而不是固定装饰。
+- 320×568 的离线主页（命令 `SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT=/tmp/home320/home.png SNAKE_TOUCH_VIEWPORT_WIDTH=320 SNAKE_TOUCH_VIEWPORT_HEIGHT=568 python3 scripts/test-fullscreen-touch-webgl.py`，两轮均 `PASS offline home and caves accurately describe unavailable account features`）：标题「小蛇吃大蛇」、副标题、主角立绘、开始吞食、装扮/探洞/更多三个入口、`离线试玩 · 不计奖励奖励` 底注、隐私与管理胶囊全部在 320×568 内，没有裁切或互相压住；`home.png.caves.png` 里的探洞说明弹窗同样完整。
+- 小屏真实局限（不是缺陷、但要记）：暂停弹窗规则正文在 320×568 上是设计 24 px × scale 0.296 ≈ 7 CSS px，放大 3 倍后仍可读，但已经是可读下限；同一份文本在 540×960 是 12 CSS px。要真正改善只能做小屏专属字号或换行/精简文案，属于需要人眼确认的改动，本回合不动。
+
