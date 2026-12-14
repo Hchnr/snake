@@ -143,3 +143,15 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 目视（逐张整屏 + 裁切放大）：三档都能完整看到「吞食结束」标题、立绘、`当前长度 16 · 淘汰 0` / `最长 16`、`吃到 0 节 · 被吃 0 节`、`正面攻防较弱，被淘汰`、三行引导、绿色「再来一局」与「返回大厅」，全部单行、无换行、无裁切、按钮不互相压盖；320 最密变体额外多出 `成绩已验证 · 金币 +35` 与 `分享暂不可用` 两行，仍在卡片内且未把「再来一局 / 返回大厅」顶出屏外。也就是说结算页在三档视口与最密文案下都没有排版缺陷。
 - 未纳入门禁的原因（如实记录）：结算页只能由「受控被淘汰」进入，探针需要注入与主流程不同的 C# 夹具，无法像主页/暂停/设置/衣橱那样顺路抓帧，接入门禁意味着每个视口多一次完整 WebGL 构建（门禁耗时约翻倍）。因此本轮把它定位为「一次性证据 + 可复跑命令」，而不是每轮必跑的门禁帧；如果后续结算页再改版，重跑上面四条命令即可。
 - 结论边界：标题分支（吞食胜利/并列第一/吞食结束/围猎胜利/围猎结束）在 `SnakeGameApp.cs` 已有区分并有回归覆盖，本轮不再重复；本节的证据只覆盖「排版与可读性」，不含真机 DPR、字体渲染与玩家理解。
+胜利结算页第一次被渲染出来：修掉「庆祝碎屑压在文字上」（2026-12-11 补）
+- 起因：上一节只拍了失败结算页（`resultWon = false`），胜利态的 14 块 `Result sparkle`（庆祝碎屑）从来没有被渲染过，门禁帧里也永远不出现，属于「写了但没人看过」的盲区。
+- 代码审查（先定位再动手）：`HomeScreen.BuildResultPage` 把 14 块碎屑放在按钮之后创建，兄弟顺序排在标题、`当前长度`、`最长`、`吃到/被吃`、结局、三行引导、按钮之后 —— 也就是绘制在最上层；`SetResult(..., won: true)` 只把它们的 `activeSelf` 打开。碎屑 α 为 .8/.85、边长 14～26 设计 px，`Update` 里还会漂移 ±14/±19 并把 α 在 .35～.9 之间脉冲，分布区间 x 78..848、y 175..695 正好覆盖 `当前长度 · 淘汰`、`最长`、`吃到 0 节 · 被吃 0 节`、`正面攻防较弱，被淘汰` 这几行。结论：胜利页的碎屑会周期性盖住字形。
+- 先写会失败的断言：在 `test/v3/SnakeClientRegression.cs` 已有的「并列第一」（`won: true`）块后新增 `PASS Unity win sparkles celebrate behind the result text` —— 断言 14 块 `Result sparkle` 全部激活，且每块 `siblingIndex` 小于 `Result title` 的索引。`test-unity` 立刻红：`win sparkles must stay behind the result text instead of punching holes in it`。
+- 修法（只改层级，不动几何、颜色、动画）：把碎屑的创建循环从「按钮之后」移到 `Result accent` 底板之后、标题之前 —— 碎屑落在卡片背景之上、所有文字与立绘之下；位置数组与动画代码一行未改。
+- 真实渲染对照（同一夹具、同一视口、只差这一次改动），命令：
+  `SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT=<png> SNAKE_TOUCH_RESULT_WON=1 SNAKE_TOUCH_VIEWPORT_WIDTH=540 SNAKE_TOUCH_VIEWPORT_HEIGHT=960 python3 scripts/test-fullscreen-touch-webgl.py`
+  改前 `/tmp/win-540-before.png`：金色与青色碎屑直接盖在 `淘汰 0`、`被吃 0 节`、`最长 16` 的字形上（540 下能数出 3 块压字，连 `吃到 0 节 · 被吃 0 节` 这一行的高亮色字也被切掉一角）。改后 `/tmp/win-540.png`（540×960）、`/tmp/win-393.png`（393×852）、`/tmp/win-320.png`（320×568）：三档所有字形完整，碎屑只在文字与立绘背后与四周，320/393 也没有出现碎屑压到高亮行。
+- 新夹具 `SNAKE_TOUCH_RESULT_WON=1`（必须与 `SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT` 同用）：在 `SetResult` 调用前把 `resultWon` 与标题改成胜利态，但**不改** outcome / details 文案（那是真实一局的文案，改了就是编造，探针里对 `SNAKE_TOUCH_HEAD_LOSS` 那行的比对也会立刻失配）。所以这些帧只能用来判断「胜利态的版式与可读性」，不能用来证明胜负判定；胜负判定由 Core 回归与门禁的计时/淘汰断言负责。脚本头部与本节都写明 synthetic。
+- 顺手排除一个看起来像缺陷的东西（重要，避免重复排查）：所有门禁帧底部都写 `保护 5000 秒` 并随时间递减（4999 → 4995 → 4986），乍看是产品 bug。实际是夹具 `scripts/test-fullscreen-touch-webgl.py` 在冒烟 run 里注入的 `foreach (var fighter in fixedPve.Fighters) fighter.shieldTicks = 100000;`（为了让无头探针在对局中不被吃、整轮跑得稳）；`StrengthProtectionNotice` 只是如实显示该状态。生产里开局保护最多 4 秒（`openingShieldSeconds × TickRate` = 4 × 20 个 tick，且 `shieldTicks` 只减不增、围猎护盾上限同样受 `Math.Max` 约束），所以不改产品代码 —— 为不可能发生的状态加分支正是要避免的。它同时让门禁帧这行文案比生产更长，对「排不排得下」是更严格的检验。
+- 闸门：`check-unity-compile` 0 警告 0 错误；`test-unity` 97 → 98 项全绿；`npm test` 4 + 43 v3 + 43 Python 全绿。
+- 局限：胜利态整屏只有 540/393/320 三张夹具帧，没有真机；碎屑的 α（.8/.85）与边长（14～26）是按观感定的经验值，放到文字下层后不再影响可读性，但它和「胜利」情境是否匹配仍需真人评价；`SNAKE_TOUCH_RESULT_WON` 是合成夹具，不产生真实胜利，也不能替代「胜利是否可达」的验证。

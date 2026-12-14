@@ -48,6 +48,8 @@ Set SNAKE_TOUCH_STRENGTH_GLOW_DIR for a frozen, artificial defense comparison.
 Set SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT to inspect an actual controlled head loss.
 Set SNAKE_TOUCH_RETRY_WAIT=1 alongside it to test waiting after the retry button.
 Set SNAKE_TOUCH_SHARE_LAYOUT=1 alongside it to inspect synthetic share feedback.
+Set SNAKE_TOUCH_RESULT_WON=1 alongside it to inspect the won result layout
+(sparkles plus the win title) even though the fixture itself loses the match.
 Set SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT to inspect a real head-threat warning
 in a stationary, artificially arranged scene.
 Set SNAKE_TOUCH_STREAK_SCREENSHOT to run fixed scripted controls and capture
@@ -84,6 +86,8 @@ if os.environ.get('SNAKE_TOUCH_RETRY_WAIT') == '1' and not os.environ.get('SNAKE
     sys.exit('SNAKE_TOUCH_RETRY_WAIT requires the controlled head-loss fixture.')
 if os.environ.get('SNAKE_TOUCH_SHARE_LAYOUT') == '1' and not os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
     sys.exit('SNAKE_TOUCH_SHARE_LAYOUT requires the controlled head-loss fixture.')
+if os.environ.get('SNAKE_TOUCH_RESULT_WON') == '1' and not os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+    sys.exit('SNAKE_TOUCH_RESULT_WON requires the controlled head-loss fixture.')
 
 class Handler(SimpleHTTPRequestHandler):
     def guess_type(self, path):
@@ -665,6 +669,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         after = '                        Debug.Log("SNAKE_TOUCH_COACHING " + details.Replace("\\n", " | "));\n' + before
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT'):
+        if os.environ.get('SNAKE_TOUCH_RESULT_WON') == '1':
+            before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+            after = '                        resultWon = true; title = "吞食胜利"; // synthetic win: this fixture inspects the result layout only\n' + before
+            code = inject_once(code, before, after)
         if os.environ.get('SNAKE_TOUCH_SHARE_LAYOUT') == '1':
             before = '                        string details = string.IsNullOrEmpty(advice) ? resultNote : resultNote + "\\n" + advice;'
             after = '                        resultNote = "成绩已验证 · 金币 +35"; shareNotice = "分享暂不可用"; // synthetic layout only\n' + before

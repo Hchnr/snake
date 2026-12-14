@@ -351,6 +351,16 @@ namespace SnakeClub
             resultCard = NewRect("Result card", resultPage); Position(resultCard, new Rect(75, 270, 930, 1370));
             Panel("Result glow", resultCard, new Rect(0, 0, 930, 1370), new Color(.045f, .15f, .22f, .96f));
             Panel("Result accent", resultCard, new Rect(95, 120, 740, 660), new Color(.11f, .42f, .43f, .28f));
+            // Celebration confetti is built before every text and the portrait so the card
+            // keeps its content on top: as the last children the sparkles used to drift over
+            // the stats and the outcome line and punch holes in the glyphs.
+            for (int i = 0; i < 14; i++)
+            {
+                float x = 78 + (i * 179 % 770), y = 175 + (i * 163 % 520);
+                var spark = Panel("Result sparkle", resultCard, new Rect(x, y, 14 + i % 3 * 6, 14 + i % 3 * 6),
+                    i % 2 == 0 ? new Color(1f, .86f, .42f, .85f) : new Color(.57f, 1f, .87f, .8f));
+                resultSparks.Add(spark); resultSparkOrigins.Add(spark.rectTransform.anchoredPosition);
+            }
             resultTitle = MakeText("Result title", resultCard, new Rect(90, 50, 750, 95), "围猎结束", 55, new Color(1f, .93f, .70f), TextAnchor.MiddleCenter, true);
             resultPortrait = MakeRaw("Result character", resultCard, new Rect(250, 135, 430, 430), null); resultPortrait.raycastTarget = false;
             resultStats = MakeText("Result stats", resultCard, new Rect(45, 505, 840, 130), "", 40, Color.white, TextAnchor.MiddleCenter, true);
@@ -370,13 +380,6 @@ namespace SnakeClub
             MakeText("Share label", resultShare.transform, new Rect(0, 0, 325, 100), "挑战好友", 28, Color.white, TextAnchor.MiddleCenter, true);
             resultAd = MakeButton("Result ad", resultCard, new Rect(170, 1275, 590, 80), new Color(.32f, .42f, .53f, .96f), () => onResultAd?.Invoke());
             resultAdText = MakeText("Ad label", resultAd.transform, new Rect(0, 0, 590, 80), "", 23, Color.white, TextAnchor.MiddleCenter, true);
-            for (int i = 0; i < 14; i++)
-            {
-                float x = 78 + (i * 179 % 770), y = 175 + (i * 163 % 520);
-                var spark = Panel("Result sparkle", resultCard, new Rect(x, y, 14 + i % 3 * 6, 14 + i % 3 * 6),
-                    i % 2 == 0 ? new Color(1f, .86f, .42f, .85f) : new Color(.57f, 1f, .87f, .8f));
-                resultSparks.Add(spark); resultSparkOrigins.Add(spark.rectTransform.anchoredPosition);
-            }
             resultPage.gameObject.SetActive(false);
         }
 

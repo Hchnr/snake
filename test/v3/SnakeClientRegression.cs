@@ -661,6 +661,15 @@ namespace SnakeClub.Tests.Editor
                 Canvas.ForceUpdateCanvases();
                 Require(FindText("Result title").text == "并列第一" && resultOutcome.preferredWidth <= resultOutcome.rectTransform.rect.width,
                     "shared-first result title or explanation was not shown correctly");
+                var winSparkles = new System.Collections.Generic.List<Image>();
+                foreach (var image in owner.GetComponentsInChildren<Image>(true))
+                    if (image.name == "Result sparkle") winSparkles.Add(image);
+                var resultTitle = FindText("Result title");
+                Require(winSparkles.Count > 0 && winSparkles.TrueForAll(s => s.gameObject.activeSelf),
+                    "a won result must celebrate with active sparkles");
+                Require(winSparkles.TrueForAll(s => s.transform.GetSiblingIndex() < resultTitle.transform.GetSiblingIndex()),
+                    "win sparkles must stay behind the result text instead of punching holes in it");
+                Debug.Log("PASS Unity win sparkles celebrate behind the result text");
                 screen.SetResult("吞食结束", "当前长度 80   ·   淘汰 0\n最长 80", "时间到 · 第 8 名，第一名并列", "强弱吞食试玩 · 不计账号奖励或排行", false, false, 0);
                 Canvas.ForceUpdateCanvases();
                 Require(resultOutcome.preferredWidth <= resultOutcome.rectTransform.rect.width, "non-leader tie explanation did not fit the result card");
