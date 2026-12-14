@@ -368,6 +368,36 @@ namespace SnakeClub.Tests.Editor
                 }
                 Debug.Log("PASS Unity compact pause guide enlarges small screen rules without changing wrapping");
 
+                var homeScreenType = typeof(HomeScreen);
+                var fontFlags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+                var compactFonts = homeScreenType.GetMethod("CompactFonts", fontFlags);
+                var compactFontSize = homeScreenType.GetMethod("CompactFontSize", fontFlags);
+                var floorField = homeScreenType.GetField("CompactFontFloor", fontFlags);
+                Require(compactFonts != null && compactFontSize != null && floorField != null,
+                    "the front end needs a narrow screen font floor");
+                int fontFloor = (int)floorField.GetValue(null);
+                Require(fontFloor >= 28, "the narrow screen font floor must clear the readable limit, got " + fontFloor);
+                float narrow = 320f / 1080f, mid = 393f / 1080f, wide = 540f / 1080f;
+                Require((bool)compactFonts.Invoke(null, new object[] { narrow }),
+                    "a 320 wide screen must use the enlarged front end fonts");
+                Require(!(bool)compactFonts.Invoke(null, new object[] { mid }) && !(bool)compactFonts.Invoke(null, new object[] { wide }),
+                    "393 and 540 wide screens must keep the authored front end fonts");
+                Require(!(bool)compactFonts.Invoke(null, new object[] { 0f }), "an unmeasured screen must keep the authored fonts");
+                for (int size = 12; size <= 29; size++)
+                    Require((int)compactFontSize.Invoke(null, new object[] { size, true }) == fontFloor,
+                        "the narrow screen floor must raise " + size + " px labels, got " +
+                        (int)compactFontSize.Invoke(null, new object[] { size, true }));
+                foreach (int size in new[] { 30, 34, 36, 46, 55 })
+                    Require((int)compactFontSize.Invoke(null, new object[] { size, true }) == size &&
+                        (int)compactFontSize.Invoke(null, new object[] { size, false }) == size,
+                        "sizes at or above the floor must never change, got " + size);
+                for (int size = 12; size <= 29; size++)
+                    Require((int)compactFontSize.Invoke(null, new object[] { size, false }) == size,
+                        "wide screens must keep the authored size " + size);
+                Require(fontFloor * wide >= 13f && fontFloor * narrow >= 8f,
+                    "the floor must still reach 8 CSS px on a 320 wide screen, got " + fontFloor * narrow);
+                Debug.Log("PASS Unity narrow screens raise small front end label fonts to a readable floor");
+
                 int selected = -1, equipped = -1, started = 0, retried = 0, backed = 0;
                 var homeStatic = BindingFlags.Static | BindingFlags.NonPublic;
                 var resolveBackground = typeof(HomeScreen).GetMethod("ResolveHomeBackground", homeStatic);

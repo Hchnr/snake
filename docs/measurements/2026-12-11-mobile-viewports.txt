@@ -73,3 +73,14 @@ UI 缩放与逐视口观察（`SafeUiMetrics.scale = min(w/1080, h/1920)`）
 - 三闸门：`check-unity-compile` 0 警告 0 错误；`test-unity` 89 项全绿（新增 `PASS Unity compact pause guide enlarges small screen rules without changing wrapping`，含「字号 40/40」「宽/字号比恒定 22.5」「规则区高度 ≥ 8 行」「两种面板都不压小地图与暂停按钮」）；`npm test` 4 + 43 v3 + 43 Python 全绿。
 - 局限：仍是静音无头 Chrome + 注入夹具，不含真机 DPR、字体渲染差异与帧率；阈值 0.34 与放大 1.25 倍是按 320 宽反推的经验值，360～367 宽的过渡点只在数学上验证（`CompactPauseGuide` 单测），没有逐台抓帧；文案本身没有精简，超长文案仍会在紧凑面板里占满 8 行。
 
+前端小屏字号下限（2026-12-11 补）
+- 问题：暂停弹窗修完后，主页/衣橱/结算这些 uGUI 页面还是按 1080×1920 设计空间写死字号，19～29 px 在 320×568（`scale ≈ 0.296`）上只有 5.6～8.6 CSS px，比紧凑暂停面板的 8.8 还小；衣橱的「可离线试玩」状态、皮肤说明和底部通知是最小的一批（19～25 px）。
+- 修法（只改字号，不动布局、文案与规则）：`HomeScreen.MakeText` 把 `size < CompactFontFloor(30)` 的文本登记下来，`UpdateSafeArea` 每次拿到 `scale = min(safeW/1080, safeH/1920)` 后调用 `ApplyCompactFonts`；`CompactFonts(scale)` 复用暂停面板同一个阈值 `SnakeGameApp.CompactGuideScale = 0.34`，只在更窄的屏幕上把字号抬到 30（`CompactFontSize`）。字号 ≥ 30 的文本与非窄屏完全不变。最佳适应（`resizeTextForBestFit`）的卡片名/状态会忽略 `fontSize`，所以首次切换前先记住原始 `resizeTextMaxSize`，收窄时同样抬到 30，回到宽屏再恢复原值——因为 `UpdateSafeArea` 由 `Update` 在分辨率/安全区变化时调用，旋转或窗口缩放都会重算，不会卡在旧档。
+- 数值：30 设计 px × 0.296 ≈ 8.9 CSS px（320 宽）、× 0.364 ≈ 10.9（393 宽）、× 0.5 = 15（540 宽）；也就是说窄屏上前端最小字号与紧凑暂停面板规则正文（8.8）对齐，393 及以上仍按原设计。宽度余量抽查（最长的几条）：`本机成长试玩 · 不计奖励` 12 字 ≈ 360 < 856、衣橱说明 7 字 ≈ 210 < 840、`声音/音量 100%` ≈ 150 < 320、卡片状态 `试玩中 · 未解锁` ≈ 240 < 295（且仍是最佳适应，放不下会自动缩小到 18）。
+- 抓帧目视（320×568，全部为新字号）：
+  - 主页 `/tmp/font320/home320.png`（`SNAKE_TOUCH_OFFLINE_HOME_SCREENSHOT`，两轮 `PASS offline home and caves accurately describe unavailable account features`）：`试玩模式`/`不计奖励`、副标题、开始吞食与提示、装扮/探洞/更多三块入口及副标题、`离线试玩 · 不计账号奖励` 与底注、设置/音效胶囊全部在屏内，未出现换行后裁切；入口副标题（`角色与皮肤`/`试玩暂不开放`/`旧版玩法`）是改动最明显的一处。
+  - 衣橱 `/tmp/font320/shop320.png`（`SNAKE_TOUCH_SKIN_CHECK=1 SNAKE_TOUCH_SKIN_ID=25 SNAKE_TOUCH_SKIN_SCREENSHOT=...`）：标题副标题、`查看局内演示`、皮肤名与说明、六张卡片的名称与状态、`1 / 2` 页码、`上一页`/`下一页`、绿色试用按钮与底部通知全部单行显示，没有压住卡片或越出屏幕。
+  - 结算 `/tmp/font320/result320.png`（`SNAKE_TOUCH_HEAD_LOSS_SCREENSHOT` + `SNAKE_TOUCH_SHARE_LAYOUT=1`，`PASS controlled actual head loss explains the outcome and next step`）：标题、属性四行、结论、详情三行、`成绩已验证 · 金币 +35`、`再来一局`/`返回大厅`/`分享暂不可用` 都完整，广告与返回按钮的字号同步变大且未溢出按钮。
+- 回归：`PASS Unity narrow screens raise small front end label fonts to a readable floor` —— 断言下限 ≥ 28、`CompactFonts` 在 320 宽为真而在 393/540 与未测量（0）时为假、12～29 px 在窄屏全部被抬到下限、≥ 30 与非窄屏保持原值、下限在 320 宽仍 ≥ 8 CSS px。`test-unity` 因此从 89 项增至 90 项。
+- 局限：仍然只覆盖「字号」这一层；窄屏下仍未重排这些页面，超长动态文案（连接错误、活动提示）在 320 宽可能换行后被 `Truncate` 截断，本次没有逐条枚举所有动态字符串；游戏内 HUD（计时/长度/接触提示/底部引导条，19～31 px）没有动，它需要按每种提示状态逐一抓帧才能安全抬高；真机 DPR、字体渲染与帧率仍未验证。
+
