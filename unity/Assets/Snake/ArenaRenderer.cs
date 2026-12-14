@@ -187,6 +187,23 @@ namespace SnakeClub
         private string firstBiteId = "";
         private int firstBiteSegment = -1;
         public string FirstBiteTarget(ArenaState world) => GuideFirstBite && ReferenceEquals(firstBiteWorld, world) ? firstBiteId : "";
+        // The upright portrait cannot turn with the path: its face always looks
+        // at the camera while the body always trails behind the head. Offsetting
+        // the portrait toward the leading side of the on-screen travel keeps the
+        // trailing body attaching behind the head instead of across the face,
+        // and mirroring makes the face read toward the direction of travel.
+        internal static void PortraitFraming(bool plainPortrait, Vector3 forward, Vector3 camRight, Vector3 camUp,
+            out Vector3 anchorDir, out bool flipX)
+        {
+            anchorDir = camUp;
+            flipX = false;
+            if (!plainPortrait) return;
+            var travel = new Vector3(forward.x, 0f, forward.z);
+            float screenX = Vector3.Dot(travel, camRight);
+            Vector3 leading = camRight * screenX + camUp * Vector3.Dot(travel, camUp);
+            if (leading.sqrMagnitude > .0001f) anchorDir = leading.normalized;
+            flipX = screenX < -.01f;
+        }
         internal static bool FirstBitePointOnScreen(Vector3 pixel, Rect safe, float width, float height, bool previous, float radius)
         {
             if (float.IsNaN(pixel.x) || float.IsNaN(pixel.y) || float.IsNaN(pixel.z) ||
@@ -1059,10 +1076,23 @@ namespace SnakeClub
                     float bob = original ? idle.Lift : ReducedEffects ? 0 : .06f * Mathf.Sin(visualClock.Time * 4f + snake.color);
                     float idleX = original ? idle.ScaleX : 1f, idleY = original ? idle.ScaleY : 1f;
                     // Overlap the lower silhouette with the neck while keeping
-                    // the gameplay collision centre unchanged.
-                    character.transform.position = center + view.transform.up * (1.60f * characterScale * reaction.ScaleY * idleY + bob);
+                    // the gameplay collision centre unchanged. The portrait is a
+                    // screen-upright billboard (face at the top, neck below) that
+                    // cannot turn with the path, while the body always trails
+                    // behind the head. Placing the portrait on the leading side of
+                    // the on-screen travel direction (same distance, so no pop)
+                    // keeps the trailing body attaching at the back of the head
+                    // instead of crossing the face when moving down-screen.
+                    // Straight up-screen travel projects to the same straight-up
+                    // offset, so that framing is unchanged.
+                    bool plainPortrait = !layered && visualSkin != SkinCatalog.JadeSerpentIndex &&
+                        !(Reference3DPreview && ReferenceWenda3D.Supports(visualSkin));
+                    PortraitFraming(plainPortrait, forward, view.transform.right, view.transform.up,
+                        out var anchorDir, out bool flipX);
+                    character.transform.position = center + anchorDir * (1.60f * characterScale * reaction.ScaleY * idleY) + view.transform.up * bob;
                     character.transform.rotation = view.transform.rotation * Quaternion.Euler(0, 0, -forward.x * 4f + motion.LeanDegrees + (original ? idle.Tilt : 0));
                     character.transform.localScale = new Vector3(characterScale * reaction.ScaleX * idleX, characterScale * reaction.ScaleY * idleY, characterScale);
+                    character.flipX = flipX;
                     if (visualSkin == SkinCatalog.JadeSerpentIndex)
                     {
                         // The top-down snake art is centred on the collision

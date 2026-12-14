@@ -247,6 +247,34 @@ namespace SnakeClub.Tests.Editor
                 }
                 Debug.Log("PASS Unity preserves character sprite proportions and transparent edges");
 
+                var camUp = new Vector3(0f, .819f, -.574f).normalized;
+                var camRight = Vector3.right;
+                var framing = typeof(ArenaRenderer).GetMethod("PortraitFraming", BindingFlags.Static | BindingFlags.NonPublic);
+                Require(framing != null, "portrait framing helper is missing");
+                void Portrait(bool plain, Vector3 forward, out Vector3 anchor, out bool mirror)
+                {
+                    var arguments = new object[] { plain, forward, camRight, camUp, null, null };
+                    framing.Invoke(null, arguments);
+                    anchor = (Vector3)arguments[4]; mirror = (bool)arguments[5];
+                }
+                Portrait(true, new Vector3(0f, 0f, -1f), out var portraitUp, out bool portraitUpFlip);
+                Portrait(true, new Vector3(0f, 0f, 1f), out var portraitDown, out bool portraitDownFlip);
+                Portrait(true, new Vector3(1f, 0f, 0f), out var portraitRight, out bool portraitRightFlip);
+                Portrait(true, new Vector3(-1f, 0f, 0f), out var portraitLeft, out bool portraitLeftFlip);
+                Portrait(false, new Vector3(-1f, 0f, 0f), out var portraitFixed, out bool portraitFixedFlip);
+                Require(Vector3.Dot(portraitUp, camUp) > .999f && !portraitUpFlip,
+                    "up-screen travel must keep the portrait straight above the collision centre");
+                Require(Vector3.Dot(portraitDown, camUp) < -.999f && !portraitDownFlip,
+                    "down-screen travel must move the portrait behind the trailing body");
+                Require(Vector3.Dot(portraitRight, camRight) > .999f && !portraitRightFlip && portraitLeftFlip &&
+                    Vector3.Dot(portraitLeft, camRight) < -.999f,
+                    "horizontal travel must offset the portrait to the leading side and mirror toward screen-left");
+                Require(Vector3.Dot(portraitFixed, camUp) > .999f && !portraitFixedFlip,
+                    "layered reference art must keep its fixed upright framing");
+                Require(Mathf.Abs(portraitUp.magnitude - 1f) < .001f && Mathf.Abs(portraitLeft.magnitude - 1f) < .001f,
+                    "portrait framing must stay a unit offset so its distance never pops");
+                Debug.Log("PASS Unity portrait framing follows the on-screen direction");
+
                 int selected = -1, equipped = -1, started = 0, retried = 0, backed = 0;
                 var homeStatic = BindingFlags.Static | BindingFlags.NonPublic;
                 var resolveBackground = typeof(HomeScreen).GetMethod("ResolveHomeBackground", homeStatic);

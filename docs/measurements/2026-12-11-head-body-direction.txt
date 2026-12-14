@@ -1,0 +1,47 @@
+非青玉立绘皮肤的「头身方向关系」修复与证据
+日期：2026-12-11
+分支：feat/clukr-3d-reference
+
+背景
+- plan `docs/plans/v0.0.3.4.opt.md` 的「转弯连接对照（2026-12-08）」记录：非青玉立绘角色「向下移动时原角色立绘始终正面朝屏，蛇身从立绘上方接入，方向与头身关系仍需设计」。
+- 发行路径默认皮肤「岚光」（skin 0）走的是这张屏幕直立立绘：pivot 居中、世界高 4 单位，脸在上、颈在下；立绘是 billboard，只随相机、不随行进方向旋转（`ArenaRenderer.cs` L1084 只保留 `-forward.x * 4f` 的极小侧倾与 Lean）。
+- 蛇身 `LineRenderer` 的 `sortingOrder = layer(0/1)`，立绘 `sortingOrder = 玩家?20:10`（L1021/L1027、L1648），即身体永远画在立绘背面。因此「蛇身穿过脸」实际表现为：向下移动时身体从立绘上缘露出、压住叶冠。
+
+为什么不能只靠平移
+- 身体永远在头后方（`positions[1]-positions[0]` 朝 -forward）。向上行进时身体在头下方，天然接入颈部（原逻辑正确）；向下行进时身体在头上方，无论把立绘上抬还是下移，可见的接入点都只能落在立绘上缘——要实现「严格接在颈部」必须整体旋转立绘（会变成倒立角色，已否决）。
+- 因此选定方案 A：立绘保持在屏幕直立、不随上下方向旋转；把它沿**屏幕上行进方向的前侧**等距偏移（距离仍 1.60×scale，不改变与碰撞中心的距离，故不会「弹一下」），让尾随的身体贴到立绘后缘；左右行进时立绘水平镜像朝向行进侧；向上行进的屏幕投影与原来的「正上方偏移」完全等价，像素不变。
+
+实现（仅视觉）
+- `ArenaRenderer.PortraitFraming(plainPortrait, forward, camRight, camUp, out anchorDir, out flipX)`：把 forward 投影到相机屏幕平面，用其归一化方向作为立绘相对碰撞中心的偏移方向；`flipX = 屏幕横向分量 < -0.01`（向左行进时镜像）。单位长度偏移，不改碰撞中心、不改 `sortingOrder`、不改任何规则或随机数。
+- 仅当 `plainPortrait`（非分层参考立绘、非青玉 25、非 3D 参考预览）时生效；青玉的俯视蛇头（随方向旋转）与 wenda/raddy 分层立绘、3D 参考角色保持原样。
+
+确定性抓帧夹具（新增）
+- 原有增长夹具的朝向来自触控轨迹，两次对局种子不同、长度 51/52/53 不等，整屏 diff 不能做 A/B。本轮在隔离构建里新增 `SNAKE_TOUCH_GROWTH_HEADING=<heading byte 0-255>`：在第 39～110 tick 把输入航向强制为该字节（世界方向 0=+x、64=+y、128=-x、192=-y），抓帧后释放，后续全屏触控检查仍照常通过。
+- 复现：`SNAKE_GROWTH_CAPTURE_DIR=/tmp/hbd-h128 SNAKE_TOUCH_MULTI_OPENING=1 SNAKE_TOUCH_GROWTH_HEADING=128 python3 scripts/test-fullscreen-touch-webgl.py`（540×960 静音无头 WebGL）。相机缩放 20 → 24.4 ± → 20.5，与基线一致。
+
+A/B 对照（同一夹具、同一朝向字节，仅代码版本不同）
+- 横向（heading 128，屏幕向左）：
+  - 基线 `/tmp/hbd-base128/after.png`：身体从立绘背后横穿，一段身体在叶冠上方露出、一段在立绘右侧，头被身体切成上下两截；立绘不镜像。
+  - 修复后 `/tmp/hbd-h128/after.png`：立绘整体位于真实头部前方（左），身体只从立绘右后缘接入，脸与叶冠完整可见，立绘镜像朝左。
+- 向下（heading 192，屏幕向下）：
+  - 基线 `/tmp/hbd-base192/after.png` 与修复后 `/tmp/hbd-h192/after.png` 都以「身体从叶冠上缘接入」收束；差别是修复后立绘整体下移到行进前侧，接入点位于立绘后缘而不是头部正中，脸不被遮挡。此方向受 billboard 限制（见上），只做到「不穿脸 + 头身顺序一致」，未做到「接在颈部」。
+- 斜上（heading 64，屏幕右上）：`/tmp/hbd-h64/after.png` 中身体从立绘下缘/颈部方向接入，是最好的方向，与修复前的上缘接入相反。
+
+无图形回归
+- `test/v3/SnakeClientRegression.cs` 新增：反射调用 `PortraitFraming`，用固定相机（right=+x、up=(0,.819,-.574)）断言
+  1) 屏幕上向 → 偏移仍为正上方且不镜像；
+  2) 屏幕下向 → 偏移为相机下方（身体贴后缘）且不镜像；
+  3) 向右 → 偏移为 +right、不镜像；向左 → 偏移为 -right 且镜像；
+  4) 非 `plainPortrait`（分层/青玉/3D 参考）→ 恒为正上方、不镜像；
+  5) 偏移恒为单位长度（距离不弹跳）。
+- 输出 `PASS Unity portrait framing follows the on-screen direction`。
+
+三闸门（修复后工作区）
+- `python3 scripts/check-unity-compile.py`：0 警告 0 错误。
+- `python3 scripts/test-unity.py`：87 项 `PASS Unity` 全绿（86 → 87，新增 1 项）。
+- `npm test`：4 + 43 v3 + 43 Python 全绿。
+
+局限
+- 屏幕直立 billboard 的固有限制：向下行进时接入点只能落在立绘上缘/后缘，做不到严格颈部；若后续要求严格颈部，只能改为随方向旋转（已否决）或为每方向准备单独立绘。
+- 仅默认皮肤 0（岚光）与 540×960 静音无头 Chrome 的固定朝向夹具；其他皮肤、ReducedEffects、动态转弯过程中的过渡帧、真机与真人观感仍需实测。
+- 碰撞、规则、随机数未触碰。

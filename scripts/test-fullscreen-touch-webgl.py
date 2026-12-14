@@ -638,6 +638,20 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                 }
                 if (fixedPve.Tick == 1 || fixedPve.Tick == 100 || fixedPve.Tick == 280) Debug.Log("SNAKE_TOUCH_GROWTH_ZOOM " + fixedPve.Tick + " " + Camera.main.orthographicSize.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
                 runInputs.Add(heading);''')
+        heading_fixture = os.environ.get('SNAKE_TOUCH_GROWTH_HEADING')
+        if heading_fixture:
+            # Deterministic head-direction fixture: a scripted heading byte from
+            # tick 39 onward makes the player travel that way for the rest of the
+            # run, so head/body framing can be compared without seed noise.
+            heading = int(heading_fixture)
+            if heading < 0 or heading > 255:
+                sys.exit('SNAKE_TOUCH_GROWTH_HEADING must be a heading byte 0-255.')
+            after = inject_once(after, '                fixedPve.Step(heading, pointerBoost, recordedSteering);',
+                '                if (fixedPve.Tick >= 39 && fixedPve.Tick <= 110) heading = ' + str(heading) + ';\n'
+                '                fixedPve.Step(heading, pointerBoost, recordedSteering);')
+            after = after.replace('                Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));',
+                '                if (fixedPve.Tick == 100) Debug.Log("SNAKE_TOUCH_HEADING " + fixedPve.Fighters[0].motion.X + " " + fixedPve.Fighters[0].motion.Y + " " + heading);\n'
+                '                Debug.Log("SNAKE_TOUCH_TICK " + fixedPve.Tick + " " + heading + " " + (pointerBoost ? 1 : 0));')
     if comparison_capture:
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 1)
                 {
