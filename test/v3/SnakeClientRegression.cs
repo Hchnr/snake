@@ -251,17 +251,21 @@ namespace SnakeClub.Tests.Editor
                 var camRight = Vector3.right;
                 var framing = typeof(ArenaRenderer).GetMethod("PortraitFraming", BindingFlags.Static | BindingFlags.NonPublic);
                 Require(framing != null, "portrait framing helper is missing");
-                void Portrait(bool plain, Vector3 forward, out Vector3 anchor, out bool mirror)
+                void Portrait(bool plain, Vector3 forward, out Vector3 anchor, out bool mirror, bool wasMirrored = false)
                 {
-                    var arguments = new object[] { plain, forward, camRight, camUp, null, null };
+                    var arguments = new object[] { plain, forward, camRight, camUp, wasMirrored, null, null };
                     framing.Invoke(null, arguments);
-                    anchor = (Vector3)arguments[4]; mirror = (bool)arguments[5];
+                    anchor = (Vector3)arguments[5]; mirror = (bool)arguments[6];
                 }
                 Portrait(true, new Vector3(0f, 0f, -1f), out var portraitUp, out bool portraitUpFlip);
                 Portrait(true, new Vector3(0f, 0f, 1f), out var portraitDown, out bool portraitDownFlip);
                 Portrait(true, new Vector3(1f, 0f, 0f), out var portraitRight, out bool portraitRightFlip);
                 Portrait(true, new Vector3(-1f, 0f, 0f), out var portraitLeft, out bool portraitLeftFlip);
                 Portrait(false, new Vector3(-1f, 0f, 0f), out var portraitFixed, out bool portraitFixedFlip);
+                var nearVertical = new Vector3(-.03f, 0f, -1f);
+                Portrait(true, nearVertical, out _, out bool nearVerticalFreshFlip);
+                Portrait(true, nearVertical, out _, out bool nearVerticalHeldFlip, true);
+                Portrait(true, new Vector3(.12f, 0f, -1f), out _, out bool swungRightFlip, true);
                 Require(Vector3.Dot(portraitUp, camUp) > .999f && !portraitUpFlip,
                     "up-screen travel must keep the portrait straight above the collision centre");
                 Require(Vector3.Dot(portraitDown, camUp) < -.999f && !portraitDownFlip,
@@ -269,6 +273,8 @@ namespace SnakeClub.Tests.Editor
                 Require(Vector3.Dot(portraitRight, camRight) > .999f && !portraitRightFlip && portraitLeftFlip &&
                     Vector3.Dot(portraitLeft, camRight) < -.999f,
                     "horizontal travel must offset the portrait to the leading side and mirror toward screen-left");
+                Require(!nearVerticalFreshFlip && nearVerticalHeldFlip && !swungRightFlip,
+                    "portrait mirroring must hold its state near vertical travel instead of flickering");
                 Require(Vector3.Dot(portraitFixed, camUp) > .999f && !portraitFixedFlip,
                     "layered reference art must keep its fixed upright framing");
                 Require(Mathf.Abs(portraitUp.magnitude - 1f) < .001f && Mathf.Abs(portraitLeft.magnitude - 1f) < .001f,

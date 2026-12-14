@@ -187,13 +187,14 @@ namespace SnakeClub
         private string firstBiteId = "";
         private int firstBiteSegment = -1;
         public string FirstBiteTarget(ArenaState world) => GuideFirstBite && ReferenceEquals(firstBiteWorld, world) ? firstBiteId : "";
+        private readonly Dictionary<string, bool> portraitMirror = new Dictionary<string, bool>();
         // The upright portrait cannot turn with the path: its face always looks
         // at the camera while the body always trails behind the head. Offsetting
         // the portrait toward the leading side of the on-screen travel keeps the
         // trailing body attaching behind the head instead of across the face,
         // and mirroring makes the face read toward the direction of travel.
         internal static void PortraitFraming(bool plainPortrait, Vector3 forward, Vector3 camRight, Vector3 camUp,
-            out Vector3 anchorDir, out bool flipX)
+            bool wasMirrored, out Vector3 anchorDir, out bool flipX)
         {
             anchorDir = camUp;
             flipX = false;
@@ -202,7 +203,9 @@ namespace SnakeClub
             float screenX = Vector3.Dot(travel, camRight);
             Vector3 leading = camRight * screenX + camUp * Vector3.Dot(travel, camUp);
             if (leading.sqrMagnitude > .0001f) anchorDir = leading.normalized;
-            flipX = screenX < -.01f;
+            // Hysteresis keeps a snake that steers straight up or down the
+            // screen from flickering its mirror frame to frame.
+            flipX = wasMirrored ? screenX < .08f : screenX < -.08f;
         }
         internal static bool FirstBitePointOnScreen(Vector3 pixel, Rect safe, float width, float height, bool previous, float radius)
         {
@@ -285,7 +288,7 @@ namespace SnakeClub
                     // New worlds and changes of render target reset separately.
                     hiddenStrengthCamera = StrengthBodyVisual;
                     if (!StrengthBodyVisual) { cameraReady = false; adjustingPausedView = false; }
-                    eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); referenceBodySnapshots.Clear(); characterMotions.Clear(); strengthReactions.Clear(); reactionSource = null; presentationTick = -1;
+                    eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); referenceBodySnapshots.Clear(); characterMotions.Clear(); portraitMirror.Clear(); strengthReactions.Clear(); reactionSource = null; presentationTick = -1;
                 }
             }
         }
@@ -623,7 +626,7 @@ namespace SnakeClub
                 if (StrengthBodyVisual) smoothed.Clear();
                 referenceBodyFallback.Clear();
             }
-            if (state.tick < presentationTick) { eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); referenceBodySnapshots.Clear(); characterMotions.Clear(); }
+            if (state.tick < presentationTick) { eliminations.Reset(); exitPoses.Clear(); referenceExitPoses.Clear(); referenceBodySnapshots.Clear(); characterMotions.Clear(); portraitMirror.Clear(); }
             presentationTick = state.tick;
             foreach (var list in bodies) list.Clear();
             foreach (var list in links) list.Clear();
@@ -1087,8 +1090,10 @@ namespace SnakeClub
                     // offset, so that framing is unchanged.
                     bool plainPortrait = !layered && visualSkin != SkinCatalog.JadeSerpentIndex &&
                         !(Reference3DPreview && ReferenceWenda3D.Supports(visualSkin));
-                    PortraitFraming(plainPortrait, forward, view.transform.right, view.transform.up,
+                    portraitMirror.TryGetValue(snake.id, out bool wasMirrored);
+                    PortraitFraming(plainPortrait, forward, view.transform.right, view.transform.up, wasMirrored,
                         out var anchorDir, out bool flipX);
+                    portraitMirror[snake.id] = flipX;
                     character.transform.position = center + anchorDir * (1.60f * characterScale * reaction.ScaleY * idleY) + view.transform.up * bob;
                     character.transform.rotation = view.transform.rotation * Quaternion.Euler(0, 0, -forward.x * 4f + motion.LeanDegrees + (original ? idle.Tilt : 0));
                     character.transform.localScale = new Vector3(characterScale * reaction.ScaleX * idleX, characterScale * reaction.ScaleY * idleY, characterScale);

@@ -33,12 +33,17 @@ A/B 对照（同一夹具、同一朝向字节，仅代码版本不同）
   2) 屏幕下向 → 偏移为相机下方（身体贴后缘）且不镜像；
   3) 向右 → 偏移为 +right、不镜像；向左 → 偏移为 -right 且镜像；
   4) 非 `plainPortrait`（分层/青玉/3D 参考）→ 恒为正上方、不镜像；
-  5) 偏移恒为单位长度（距离不弹跳）。
+  5) 偏移恒为单位长度（距离不弹跳）；
+  6) 镜像带 0.08 迟滞：屏幕横向分量 -0.03（近竖直微偏左）时未镜像者不翻、已镜像者保持；转为 +0.12 后已镜像者才还原。避免贴竖直行进时逐帧闪镜像。
 - 输出 `PASS Unity portrait framing follows the on-screen direction`。
+
+性能中立（渲染堆增长基准 `scripts/benchmark-unity-render.py`）
+- 200 次 Draw 的堆增长：修复前 45056 / 45056 字节（两轮），修复后 45056 / 28672 字节，`collections=0`；差异落在测量噪声内，未引入可测的每帧分配（偏移计算只用 `Vector3` 结构体，无字符串/LINQ/装箱）。
+- 镜像状态缓存在 `Dictionary<string,bool> portraitMirror`，随 `characterMotions` 在世界重置处一并 `Clear()`，不随帧增长。
 
 三闸门（修复后工作区）
 - `python3 scripts/check-unity-compile.py`：0 警告 0 错误。
-- `python3 scripts/test-unity.py`：87 项 `PASS Unity` 全绿（86 → 87，新增 1 项）。
+- `python3 scripts/test-unity.py`：87 项 `PASS Unity` 全绿（86 → 87，新增 1 项用例，另含上述 6 组断言）。
 - `npm test`：4 + 43 v3 + 43 Python 全绿。
 
 局限
