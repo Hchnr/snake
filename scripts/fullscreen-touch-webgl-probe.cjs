@@ -233,6 +233,20 @@ async function main() {
     index = events.length; await tap(88, 58);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the more page');
   }
+  if (process.env.SNAKE_TOUCH_BOARD_SCREENSHOT) {
+    await delay(300);
+    let index = events.length;
+    await tap(425, 759);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT more'), 'open the more page for the ranking');
+    index = events.length; await tap(270, 410);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_OFFLINE_BOARD 试玩版暂不开放排行榜'), 'open the unavailable ranking');
+    await delay(300);
+    const boardShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_BOARD_SCREENSHOT, Buffer.from(boardShot.data, 'base64'));
+    console.log('PASS offline ranking page captured at this viewport');
+    index = events.length; await tap(88, 58);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the offline ranking');
+  }
   if (process.env.SNAKE_TOUCH_HOME_SCREENSHOT) {
     await delay(300);
     const homeShot = await call('Page.captureScreenshot', { format: 'png' });

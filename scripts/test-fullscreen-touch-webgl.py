@@ -229,7 +229,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '                Label(new Rect(150, 650, 780, 170), offline, 35, Color.white, TextAnchor.MiddleCenter, true);'
         after = '                if (!AccountServiceAvailable && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_CAVES " + offline.Replace("\\n", " | "));\n' + before
         front_path.write_text(inject_once(front, before, after))
-    if os.environ.get('SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT'):
+    if os.environ.get('SNAKE_TOUCH_OFFLINE_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT'):
         front_path = project / 'Assets/Snake/SnakeGameFront.cs'
         front = front_path.read_text()
         before = '            if (Button(new Rect(130, 570, 820, 140), dailyLabel, new Color(.20f, .38f, .69f))) RequestDaily();'
@@ -506,7 +506,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
-    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT'):
+    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private string touchDiagnosticFront;\n' + before)
         before = '            bool homeVisible = !inGame && (frontPage == "home" || frontPage == "skins") && !developerRooms;'

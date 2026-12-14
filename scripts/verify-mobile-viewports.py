@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'more.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
+FRAMES = ('home.png', 'caves.png', 'more.png', 'board.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -74,6 +74,9 @@ def run(viewport, keep, reduced=False):
         # must prove they still fit inside the safe area.
         'SNAKE_TOUCH_CAVES_SCREENSHOT': os.path.join(capture, 'caves.png'),
         'SNAKE_TOUCH_MORE_SCREENSHOT': os.path.join(capture, 'more.png'),
+        # The offline ranking page shares that IMGUI family and repeats the
+        # unavailable state under its title, so it needs the same pixels.
+        'SNAKE_TOUCH_BOARD_SCREENSHOT': os.path.join(capture, 'board.png'),
         # The matrix rebuilds and replays the whole probe three times in a row on
         # the same machine, so allow the browser run a wider ceiling than default.
         'SNAKE_TOUCH_PROBE_TIMEOUT': '300',

@@ -1143,7 +1143,7 @@ namespace SnakeClub
 
         private void DrawLeaderboard()
         {
-            FrontHeader("每日挑战榜", !AccountServiceAvailable ? "试玩版暂不开放排行榜" : board == null ? "真实玩家 · 统一规则 · 成绩经回放验证" : board.date + " · " + DailyMatch.RulesVersion + " · 真实玩家");
+            FrontHeader("每日挑战榜", board != null ? board.date + " · " + DailyMatch.RulesVersion + " · 真实玩家" : "真实玩家 · 统一规则 · 成绩经回放验证");
             Panel(new Rect(80, 315, 920, 1110), new Color(.025f, .08f, .14f, .94f));
             if (board == null) Label(new Rect(120, 600, 840, 100), string.IsNullOrEmpty(frontNotice) ? "正在加载…" : frontNotice, 31, Color.white, TextAnchor.MiddleCenter);
             else
@@ -1161,7 +1161,14 @@ namespace SnakeClub
             }
             if (AccountServiceAvailable && SmallButton(new Rect(190, 1490, 700, 105), "挑战好友", new Color(.17f, .40f, .65f), 29))
                 frontNotice = "请在已验证的每日挑战结果页分享";
-            Label(new Rect(120, 1610, 840, 65), frontNotice, 22, new Color(.75f, .88f, .88f), TextAnchor.MiddleCenter);
+            // While the panel is empty it already prints the state message in the middle
+            // of the card, so the bottom line only appears for real result feedback; it
+            // also gets a plate now, because it used to float on the bright pool art.
+            if (board != null && !string.IsNullOrEmpty(frontNotice))
+            {
+                Panel(new Rect(105, 1600, 870, 85), new Color(.02f, .07f, .12f, .80f));
+                Label(new Rect(120, 1610, 840, 65), frontNotice, 22, new Color(.75f, .88f, .88f), TextAnchor.MiddleCenter);
+            }
         }
 
         private void Mutate(string route, ApiRequest request, Action<ApiReply> after = null)
