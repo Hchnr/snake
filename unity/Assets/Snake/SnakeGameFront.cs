@@ -1207,7 +1207,8 @@ namespace SnakeClub
 
         private bool SmallButton(Rect rect, string text, Color color, int size)
         {
-            var style = Style(size, Color.white, TextAnchor.MiddleCenter, true);
+            var style = Style(HudFontSize(size, text, rect.width - 24f, rect.height - 12f),
+                Color.white, TextAnchor.MiddleCenter, true);
             style.normal.background = rounded; style.hover.background = rounded; style.active.background = rounded;
             style.border = new RectOffset(12, 12, 12, 12); style.hover.textColor = Color.white; style.active.textColor = Color.white;
             Color previous = GUI.backgroundColor; GUI.backgroundColor = color;

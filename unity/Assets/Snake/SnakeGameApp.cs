@@ -1924,13 +1924,54 @@ namespace SnakeClub
         private GUIStyle Style(int size, Color color, TextAnchor alignment, bool bold = false)
             => ConfigureStyle(new GUIStyle(GUI.skin.label), size, color, alignment, bold);
 
+        internal const int HudFontFloor = 30;
+
+        // Some hints were authored at 19-29 px, which is 6-9 CSS px on a 320 wide phone
+        // and only 10 CSS px on the 540 wide reference. They are raised to a floor only
+        // when the whole text still fits its box, so no hint turns into a clipped one.
+        internal static int HudFontSize(int size, string text, float width, float height)
+        {
+            if (size <= 0 || size >= HudFontFloor) return size;
+            return TextFitsAt(text, HudFontFloor, width, height) ? HudFontFloor : size;
+        }
+
+        internal static bool TextFitsAt(string text, int size, float width, float height)
+        {
+            if (string.IsNullOrEmpty(text)) return true;
+            if (size <= 0 || width <= 0f || height <= 0f) return false;
+            int rows = 0;
+            foreach (string paragraph in text.Split('\n'))
+            {
+                float line = 0f;
+                int used = 1;
+                foreach (char c in paragraph)
+                {
+                    float advance = CharAdvance(c, size);
+                    if (line > 0f && line + advance > width) { used++; line = 0f; }
+                    line += advance;
+                }
+                rows += used;
+            }
+            // Unity uses the font line height (about 1.2 em); 1.25 keeps the estimate
+            // on the safe side so a raised hint never relies on clipping.
+            return rows * size * 1.25f <= height + .5f;
+        }
+
+        private static float CharAdvance(char c, int size)
+        {
+            if (c == '\t') return size * 1.5f;
+            if (c <= 0x7f) return size * (c == ' ' ? .32f : .56f);
+            return size * 1.02f;
+        }
+
         private void Label(Rect rect, string text, int size, Color color, TextAnchor alignment, bool bold = false)
         {
             // Labels are drawn immediately. Reuse only their private style;
             // buttons and text fields mutate their own independent copies.
             if (labelStyle == null || labelSkin != GUI.skin)
             { labelSkin = GUI.skin; labelStyle = new GUIStyle(GUI.skin.label); }
-            GUI.Label(rect, text, ConfigureStyle(labelStyle, size, color, alignment, bold));
+            GUI.Label(rect, text, ConfigureStyle(labelStyle,
+                HudFontSize(size, text, rect.width, rect.height), color, alignment, bold));
         }
 
         private bool Button(Rect rect, string text, Color color, int size = 36)

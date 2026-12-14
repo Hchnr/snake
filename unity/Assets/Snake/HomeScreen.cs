@@ -42,9 +42,9 @@ namespace SnakeClub
         private int selectedPreview, skinPageIndex;
         private Rect lastSafe;
         private Vector2Int lastSize;
-        // Narrow phones render the 1080 x 1920 front end at about 0.30, which turns a
-        // 19-29 px label into 5-8 CSS px. Labels below the floor keep their authored
-        // size on wider screens and are raised only on those narrow screens.
+        // The front end authored several labels at 19-29 px, which is 6-9 CSS px on a
+        // 320 wide phone and only 10 CSS px on the 540 wide reference. All of them are
+        // raised to the same floor the pause guide uses so every screen stays readable.
         internal const int CompactFontFloor = 30;
         private sealed class CompactLabel { public Text Label; public int Size; public int AuthoredMax; }
         private readonly List<CompactLabel> compactLabels = new List<CompactLabel>();
@@ -482,20 +482,18 @@ namespace SnakeClub
 
         // Best-fit labels ignore fontSize, so their authored maximum is captured before
         // the first switch and raised with the same floor on narrow screens.
-        internal static bool CompactFonts(float scale) => scale > 0f && scale < SnakeGameApp.CompactGuideScale;
-        internal static int CompactFontSize(int size, bool compact) => compact ? Mathf.Max(size, CompactFontFloor) : size;
-        private void ApplyCompactFonts(float scale)
+        internal static int CompactFontSize(int size) => Mathf.Max(size, CompactFontFloor);
+        private void ApplyCompactFonts()
         {
-            bool compact = CompactFonts(scale);
             foreach (var item in compactLabels)
             {
                 if (item.Label == null) continue;
                 bool bestFit = item.Label.resizeTextForBestFit;
                 if (bestFit && item.AuthoredMax <= 0) item.AuthoredMax = item.Label.resizeTextMaxSize;
-                int target = CompactFontSize(item.Size, compact);
+                int target = CompactFontSize(item.Size);
                 if (item.Label.fontSize != target) item.Label.fontSize = target;
                 if (!bestFit) continue;
-                int max = CompactFontSize(item.AuthoredMax, compact);
+                int max = CompactFontSize(item.AuthoredMax);
                 if (item.Label.resizeTextMaxSize != max) item.Label.resizeTextMaxSize = max;
             }
         }
@@ -525,7 +523,7 @@ namespace SnakeClub
             Canvas.ForceUpdateCanvases();
             float scale = Mathf.Min(safe.rect.width / 1080f, safe.rect.height / 1920f);
             layout.localScale = Vector3.one * Mathf.Max(.01f, scale);
-            ApplyCompactFonts(scale);
+            ApplyCompactFonts();
             if (background != null && background.texture != null)
             {
                 float imageAspect = background.texture.width / (float)background.texture.height;

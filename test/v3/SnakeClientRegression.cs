@@ -370,33 +370,47 @@ namespace SnakeClub.Tests.Editor
 
                 var homeScreenType = typeof(HomeScreen);
                 var fontFlags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-                var compactFonts = homeScreenType.GetMethod("CompactFonts", fontFlags);
                 var compactFontSize = homeScreenType.GetMethod("CompactFontSize", fontFlags);
                 var floorField = homeScreenType.GetField("CompactFontFloor", fontFlags);
-                Require(compactFonts != null && compactFontSize != null && floorField != null,
-                    "the front end needs a narrow screen font floor");
+                Require(compactFontSize != null && floorField != null, "the front end needs a label font floor");
                 int fontFloor = (int)floorField.GetValue(null);
-                Require(fontFloor >= 28, "the narrow screen font floor must clear the readable limit, got " + fontFloor);
-                float narrow = 320f / 1080f, mid = 393f / 1080f, wide = 540f / 1080f;
-                Require((bool)compactFonts.Invoke(null, new object[] { narrow }),
-                    "a 320 wide screen must use the enlarged front end fonts");
-                Require(!(bool)compactFonts.Invoke(null, new object[] { mid }) && !(bool)compactFonts.Invoke(null, new object[] { wide }),
-                    "393 and 540 wide screens must keep the authored front end fonts");
-                Require(!(bool)compactFonts.Invoke(null, new object[] { 0f }), "an unmeasured screen must keep the authored fonts");
+                Require(fontFloor >= 28, "the front end font floor must clear the readable limit, got " + fontFloor);
+                float narrow = 320f / 1080f, wide = 540f / 1080f;
                 for (int size = 12; size <= 29; size++)
-                    Require((int)compactFontSize.Invoke(null, new object[] { size, true }) == fontFloor,
-                        "the narrow screen floor must raise " + size + " px labels, got " +
-                        (int)compactFontSize.Invoke(null, new object[] { size, true }));
+                    Require((int)compactFontSize.Invoke(null, new object[] { size }) == fontFloor,
+                        "the front end floor must raise " + size + " px labels, got " +
+                        (int)compactFontSize.Invoke(null, new object[] { size }));
                 foreach (int size in new[] { 30, 34, 36, 46, 55 })
-                    Require((int)compactFontSize.Invoke(null, new object[] { size, true }) == size &&
-                        (int)compactFontSize.Invoke(null, new object[] { size, false }) == size,
-                        "sizes at or above the floor must never change, got " + size);
-                for (int size = 12; size <= 29; size++)
-                    Require((int)compactFontSize.Invoke(null, new object[] { size, false }) == size,
-                        "wide screens must keep the authored size " + size);
+                    Require((int)compactFontSize.Invoke(null, new object[] { size }) == size,
+                        "front end sizes at or above the floor must never change, got " + size);
                 Require(fontFloor * wide >= 13f && fontFloor * narrow >= 8f,
                     "the floor must still reach 8 CSS px on a 320 wide screen, got " + fontFloor * narrow);
-                Debug.Log("PASS Unity narrow screens raise small front end label fonts to a readable floor");
+                Debug.Log("PASS Unity small front end labels keep a readable font floor on every screen");
+
+                var appType = typeof(SnakeGameApp);
+                var hudFont = appType.GetMethod("HudFontSize", fontFlags);
+                var fits = appType.GetMethod("TextFitsAt", fontFlags);
+                var hudFloorField = appType.GetField("HudFontFloor", fontFlags);
+                Require(hudFont != null && fits != null && hudFloorField != null, "the HUD needs a label font floor");
+                int hudFloor = (int)hudFloorField.GetValue(null);
+                Require(hudFloor >= 28 && hudFloor * narrow >= 8f,
+                    "the HUD floor must reach 8 CSS px on a 320 wide screen, got " + hudFloor * narrow);
+                string hint = "对手危险 · 留意方向标记";
+                Require((int)hudFont.Invoke(null, new object[] { 23, hint, 540f, 64f }) == hudFloor,
+                    "a short HUD hint must be raised to the floor");
+                Require((int)hudFont.Invoke(null, new object[] { 36, hint, 540f, 64f }) == 36,
+                    "HUD text at or above the floor must never change");
+                Require((int)hudFont.Invoke(null, new object[] { 23, hint, 540f, 30f }) == 23,
+                    "a HUD hint without vertical room must keep its authored size");
+                string longHint = new string('测', 40);
+                Require((int)hudFont.Invoke(null, new object[] { 23, longHint, 540f, 64f }) == 23,
+                    "a HUD hint that would wrap past its box must keep its authored size");
+                Require((bool)fits.Invoke(null, new object[] { hint, hudFloor, 540f, 64f }) &&
+                    !(bool)fits.Invoke(null, new object[] { longHint, hudFloor, 540f, 64f }) &&
+                    !(bool)fits.Invoke(null, new object[] { "一\n二\n三", hudFloor, 540f, 80f }) &&
+                    (bool)fits.Invoke(null, new object[] { "", hudFloor, 540f, 64f }),
+                    "the HUD fit test must respect width, explicit line breaks and empty text");
+                Debug.Log("PASS Unity HUD hints raise to the same floor only when they still fit");
 
                 int selected = -1, equipped = -1, started = 0, retried = 0, backed = 0;
                 var homeStatic = BindingFlags.Static | BindingFlags.NonPublic;
