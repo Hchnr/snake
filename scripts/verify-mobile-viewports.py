@@ -44,9 +44,10 @@ def camera_series(output):
     return match.groups() if match else (None, None, None)
 
 
-def run(viewport, keep):
+def run(viewport, keep, reduced=False):
     width, height = parse(viewport)
-    capture = keep or tempfile.mkdtemp(prefix='snake-viewport-%s-' % viewport)
+    label = viewport + ('+reduced' if reduced else '')
+    capture = keep or tempfile.mkdtemp(prefix='snake-viewport-%s-' % label)
     os.makedirs(capture, exist_ok=True)
     env = dict(os.environ)
     env.update({
@@ -60,7 +61,9 @@ def run(viewport, keep):
         # the same machine, so allow the browser run a wider ceiling than default.
         'SNAKE_TOUCH_PROBE_TIMEOUT': '300',
     })
-    print('--- %s (frames: %s)' % (viewport, capture), flush=True)
+    if reduced:
+        env['SNAKE_TOUCH_REDUCED_EFFECTS'] = '1'
+    print('--- %s (frames: %s)' % (label, capture), flush=True)
     done = subprocess.run([sys.executable, FIXTURE], cwd=ROOT, env=env,
                           capture_output=True, text=True)
     output = done.stdout + done.stderr
@@ -98,12 +101,14 @@ def main(argv):
     if '--viewports' in argv:
         viewports = tuple(argv[argv.index('--viewports') + 1].split(','))
     results = []
+    reduced = '--reduced' in argv
     for viewport in viewports:
-        target = os.path.join(keep, viewport) if keep else None
-        results.append((viewport,) + run(viewport, target))
-    print('\nviewport      result  passes  camera (tick 1 / 100 / 280)')
-    for viewport, ok, passes, zoom in results:
-        print('%-13s %-7s %d       %s -> %s -> %s' % ((viewport, 'PASS' if ok else 'FAIL', passes) + zoom))
+        label = viewport + ('+reduced' if reduced else '')
+        target = os.path.join(keep, label) if keep else None
+        results.append((label,) + run(viewport, target, reduced))
+    print('\nviewport            result  passes  camera (tick 1 / 100 / 280)')
+    for label, ok, passes, zoom in results:
+        print('%-19s %-7s %d       %s -> %s -> %s' % ((label, 'PASS' if ok else 'FAIL', passes) + zoom))
     return 0 if all(ok for _, ok, _, _ in results) else 1
 
 
