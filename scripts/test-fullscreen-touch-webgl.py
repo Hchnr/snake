@@ -490,6 +490,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                         }
 ''' + before
         code = inject_once(code, before, after)
+        # The third action row only exists when the account may share the run and an ad
+        # reward is pending; grant both for match 4 so the real drawing code lays it out.
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '''                        if (diagnosticMatchCount == 4) { busy = false; share = true; adCoins = 120; }
+''' + before
+        code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private bool diagnosticGrowthHome;\n' + before)
@@ -604,7 +610,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         # counter keys off the world instance because this hook runs every frame.
         shield_override += '''            if (!ReferenceEquals(diagnosticLastWorld, fixedPve)) { diagnosticLastWorld = fixedPve; diagnosticMatchCount++; }
             diagnosticFinishMatch = diagnosticMatchCount >= 2;
-            diagnosticWinMatch = diagnosticMatchCount >= 3;
+            diagnosticWinMatch = diagnosticMatchCount == 3;
 '''
     if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
         shield_override += '''            var diagnosticThreatFighters = (PveFixedFighter[])fixedPve.Fighters;

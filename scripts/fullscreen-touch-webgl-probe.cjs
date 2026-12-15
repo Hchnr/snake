@@ -740,31 +740,40 @@ async function main() {
     const resultScreenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_RESULT_SCREENSHOT, Buffer.from(resultScreenshot.data, 'base64'));
     console.log('PASS result page reached from the hub after leaving a match');
-    if (process.env.SNAKE_TOUCH_RESULT_WIN_SCREENSHOT) {
-      // The victory layout is the other half of the same page (record line, confetti over
-      // the stats), so replay it from the result page's own retry button: the fixture
-      // ends match 3 with the opponents down instead of the player. The button centre is
-      // reported by the page itself, because the uGUI canvas does not scale like the
-      // IMGUI overlay these taps otherwise use.
+    // Replays one more result layout from the page's own retry button. The button centre is
+    // reported by the page itself (screen pixels, origin bottom-left) because the uGUI canvas
+    // does not scale like the IMGUI overlay the other taps speak; convert to that 540x960
+    // reference frame instead of assuming the two coincide.
+    const replayResultMatch = async (description) => {
       const resultReport = events.filter(e => e.includes('SNAKE_TOUCH_RESULT ')).pop() || '';
       const retryReport = resultReport.match(/\| (\d+) (\d+)\s*$/);
       if (!retryReport) throw new Error('result page did not report its retry button: ' + resultReport);
       index = events.length;
-      // The page reports screen pixels (origin at the bottom-left); every other tap in
-      // this probe speaks the 540x960 reference frame, so convert instead of assuming
-      // they coincide.
       await tap((Number(retryReport[1]) - viewportLeft) / viewportScale,
         (viewportHeight - Number(retryReport[2]) - viewportTop) / viewportScale);
-      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_READY'), 'third match starts from the result page');
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_READY'), description + ' starts');
+      // A match only steps once the player drags, so waiting alone never reaches the finish.
       await touch('touchStart', [point(200, 500, 1)]); await delay(100);
       await touch('touchMove', [point(200, 460, 1)]);
-      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_TICK'), 'third match steps');
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_TICK'), description + ' steps');
       await touch('touchEnd', []);
-      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_RESULT '), 'victory result page');
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_RESULT '), description + ' result page');
       await delay(500);
-      const winScreenshot = await call('Page.captureScreenshot', { format: 'png' });
+      return call('Page.captureScreenshot', { format: 'png' });
+    };
+    if (process.env.SNAKE_TOUCH_RESULT_WIN_SCREENSHOT) {
+      // The victory layout is the other half of the same page: the fixture ends match 3 with
+      // the opponents down instead of the player.
+      const winScreenshot = await replayResultMatch('third match');
       fs.writeFileSync(process.env.SNAKE_TOUCH_RESULT_WIN_SCREENSHOT, Buffer.from(winScreenshot.data, 'base64'));
       console.log('PASS victory result page captured at this viewport');
+    }
+    if (process.env.SNAKE_TOUCH_RESULT_SHARE_SCREENSHOT) {
+      // The third action row (挑战好友 + 看广告再得金币) only exists when the account can share
+      // and an ad reward is pending, so the fixture grants both for match 4.
+      const shareScreenshot = await replayResultMatch('fourth match');
+      fs.writeFileSync(process.env.SNAKE_TOUCH_RESULT_SHARE_SCREENSHOT, Buffer.from(shareScreenshot.data, 'base64'));
+      console.log('PASS result page with share and ad rows captured at this viewport');
     }
   }
 }
