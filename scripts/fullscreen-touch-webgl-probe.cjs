@@ -624,6 +624,36 @@ async function main() {
   }
   await drag('minimap', 450, 175, 450, 235, 192);
   await drag('pause button', 115, 160, 55, 160, 128);
+  if (process.env.SNAKE_TOUCH_STALL_SCREENSHOT) {
+    // A stalled main thread (long GC, throttled timer, a blocking ad load) is the mobile
+    // equivalent of a frame hitch: the match has to clamp the frame delta instead of fast
+    // forwarding three seconds of simulation into the next frame.
+    const tickOf = () => {
+      const line = events.filter(e => e.includes('SNAKE_TOUCH_TICK ')).pop() || '';
+      return Number((line.match(/SNAKE_TOUCH_TICK (\d+)/) || [0, 0])[1]);
+    };
+    const tickBefore = tickOf();
+    const stalledAt = Date.now();
+    await call('Runtime.evaluate', { expression: 'const stall = performance.now(); while (performance.now() - stall < 3000) {}', returnByValue: true });
+    await delay(600);
+    const stallShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_STALL_SCREENSHOT, Buffer.from(stallShot.data, 'base64'));
+    const tickResumed = tickOf();
+    await delay(1200);
+    const tickLater = tickOf();
+    const burst = tickResumed - tickBefore;
+    const steady = tickLater - tickResumed;
+    // Steady state is what the match advances in 1.2s of wall time with no input; the frame
+    // that resumes after the stall must not add three seconds of simulation on top of it.
+    if (steady <= 0)
+      throw new Error('the match stopped ticking after a three second stall: ' + tickBefore + ' -> ' + tickLater);
+    if (burst > steady * 2 + 20)
+      throw new Error('a three second stall fast forwarded the match by ' + burst +
+        ' ticks while the steady rate is ' + steady + ' ticks per 1.2s (' + (Date.now() - stalledAt) + 'ms wall time)');
+    await drag('after the stall', 10, 20, 10, 100, 192);
+    console.log('PASS a three second stall resumed with ' + burst + ' ticks while the steady rate is ' + steady +
+      ' ticks per 1.2s, so the match did not fast forward');
+  }
   let index = events.length;
   const boosted = () => events.slice(index).some(e => /SNAKE_TOUCH_TICK \d+ \d+ 1(?:\s|$)/.test(e));
   // Unity's WebGL touch list occasionally misses the second point of a synthetic

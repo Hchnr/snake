@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'settings.png', 'wardrobe.png')
+FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'wardrobe.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -108,6 +108,9 @@ def run(viewport, keep, reduced=False):
         'SNAKE_TOUCH_RESIZE_SCREENSHOT': os.path.join(capture, 'resized.png'),
         # The home page shrinks first, so the IMGUI front box is proven to re-fit mid-session.
         'SNAKE_TOUCH_RESIZE_HOME_SCREENSHOT': os.path.join(capture, 'resized-home.png'),
+        # A three second main thread stall proves the match clamps the frame delta instead
+        # of fast forwarding when the thread resumes.
+        'SNAKE_TOUCH_STALL_SCREENSHOT': os.path.join(capture, 'stalled.png'),
         # The matrix rebuilds and replays the whole probe three times in a row on
         # the same machine, so allow the browser run a wider ceiling than default.
         'SNAKE_TOUCH_PROBE_TIMEOUT': '300',

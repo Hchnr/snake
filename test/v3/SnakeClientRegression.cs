@@ -3243,6 +3243,14 @@ namespace SnakeClub.Tests.Editor
                 Field("pointerBoost").SetValue(app, true); Call("AdvanceFixedPve", .05f);
                 Require(world.Tick == 2 && tape.Count == 4 && tape[3] == 3 && motion.Angle == cappedLeftAngle - 1982 && world.FreeBoostRemaining == 159,
                     "boost, steering recording or one-time capped turn was wrong");
+                // A browser tab can hitch for seconds without ever firing a pause (throttled
+                // timers, a long GC, a stalled main thread). The simulation clamps the frame
+                // delta to .2s, so one hitch must not fast forward the whole match.
+                int ticksBeforeHitch = world.Tick;
+                Field("paused").SetValue(app, false); Call("AdvanceFixedPve", 5f);
+                Require(world.Tick - ticksBeforeHitch >= 1 && world.Tick - ticksBeforeHitch <= 5,
+                    "a five second frame hitch advanced " + (world.Tick - ticksBeforeHitch) + " ticks instead of clamping the frame delta");
+                Debug.Log("PASS Unity a five second frame hitch advances at most a clamped handful of ticks");
                 world.Fighters[0].alive = false; world.Step(0, false); Field("controlActions").SetValue(app, 1); Call("RecordResult");
                 Require(account.coins == 123 && account.experience == 200 && account.completedMatches == 0 &&
                     PlayerPrefs.GetString("snake.v3.pending", "") == pending && PlayerPrefs.GetInt(growthKeys[0], 0) == 5 && PlayerPrefs.GetInt(growthKeys[1], 0) == 1,
