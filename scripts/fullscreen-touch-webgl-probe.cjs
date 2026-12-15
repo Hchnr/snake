@@ -264,6 +264,14 @@ async function main() {
     shot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_CAVES_IDLE_SCREENSHOT, Buffer.from(shot.data, 'base64'));
     console.log('PASS cave list page captured at this viewport');
+    index = events.length; await tap(270, 592);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT cave-album'), 'open the cave album');
+    await delay(300);
+    shot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_CAVE_ALBUM_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+    console.log('PASS cave album page captured at this viewport');
+    index = events.length; await tap(88, 58);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT caves'), 'return from the cave album');
     index = events.length; await tap(88, 58);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the cave list');
   }

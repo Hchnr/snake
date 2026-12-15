@@ -257,6 +257,9 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             if (caveFixture == 1) practiceProfile.expedition = new ExpeditionState { cave = 1, durationMinutes = 240, bonusPercent = 10, startedAt = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 3600000L };
             else if (caveFixture == 2) practiceProfile.expedition = null;
             if (caveFixture != 0) p = practiceProfile;
+            // The album is only reachable from the connected cave page, so it also needs
+            // fragments to show the unlocked and locked chapters side by side.
+            if (caveFixture != 0) practiceProfile.caveFragments = new[] { 3, 1, 0 };
 '''
         front = inject_once(front, before, after)
         front = inject_once(front, '            ExpeditionState expedition = p.expedition;\n            if (!api.Connected)\n            {', '            ExpeditionState expedition = p.expedition;\n            if (!api.Connected && caveFixture == 0)\n            {')

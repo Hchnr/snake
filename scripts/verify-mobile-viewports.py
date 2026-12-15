@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
+FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -78,6 +78,7 @@ def run(viewport, keep, reduced=False):
         'SNAKE_TOUCH_CAVES_STATE_SCREENSHOTS': '1',
         'SNAKE_TOUCH_CAVES_DISPATCHED_SCREENSHOT': os.path.join(capture, 'caves-dispatched.png'),
         'SNAKE_TOUCH_CAVES_IDLE_SCREENSHOT': os.path.join(capture, 'caves-idle.png'),
+        'SNAKE_TOUCH_CAVE_ALBUM_SCREENSHOT': os.path.join(capture, 'cave-album.png'),
         'SNAKE_TOUCH_MORE_SCREENSHOT': os.path.join(capture, 'more.png'),
         # The offline ranking page shares that IMGUI family and repeats the
         # unavailable state under its title, so it needs the same pixels.

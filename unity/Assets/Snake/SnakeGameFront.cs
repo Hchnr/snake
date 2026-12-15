@@ -1161,7 +1161,10 @@ namespace SnakeClub
                         unlocked ? new Color(.80f, .95f, .87f) : new Color(.55f, .65f, .69f), TextAnchor.MiddleLeft);
                 }
             }
-            Label(new Rect(110, 1450, 860, 80), api.Connected ? "图鉴根据账号碎片自动解锁，不消耗碎片" : "连接账号后查看已解锁的图鉴", 23, new Color(.77f, .88f, .88f), TextAnchor.MiddleCenter);
+            // The footer used to float on the bright water art; it gets the same plate as the
+            // other front pages so it stays readable on a 320 wide screen.
+            Panel(new Rect(100, 1432, 880, 112), new Color(.02f, .07f, .12f, .80f));
+            Label(new Rect(115, 1444, 850, 88), api.Connected ? "图鉴根据账号碎片自动解锁，不消耗碎片" : "连接账号后查看已解锁的图鉴", 23, new Color(.77f, .88f, .88f), TextAnchor.MiddleCenter);
         }
 
         private void OpenBoard()
