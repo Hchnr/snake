@@ -235,7 +235,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '            if (Button(new Rect(130, 570, 820, 140), dailyLabel, new Color(.20f, .38f, .69f))) RequestDaily();'
         after = '            if (!api.Connected && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_MORE " + dailyLabel);\n' + before
         front = inject_once(front, before, after)
-        before = '            Panel(new Rect(80, 315, 920, 1110), new Color(.025f, .08f, .14f, .94f));'
+        before = '            Panel(new Rect(80, 315, 920, board == null ? 620 : 1110), new Color(.025f, .08f, .14f, .94f));'
         after = '            if (!AccountServiceAvailable && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_BOARD " + frontNotice);\n' + before
         front = inject_once(front, before, after)
         before = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); return; }'
@@ -506,7 +506,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
-    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT'):
+    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TALENTS_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private string touchDiagnosticFront;\n' + before)
         before = '            bool homeVisible = !inGame && (frontPage == "home" || frontPage == "skins") && !developerRooms;'

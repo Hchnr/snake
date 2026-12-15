@@ -87,6 +87,7 @@ namespace SnakeClub.Tests.Editor
                 TestLocalStrengthBest();
                 TestFixedPvePreviewFlow();
                 TestBiteGuardPreviewFlow();
+                TestFrontNoticeScopedToPage();
                 TestOpportunitySpawnPreviewFlow();
                 TestMultiOpeningPreviewFlow();
                 TestLocalGrowthPreviewFlow(false);
@@ -5299,6 +5300,41 @@ namespace SnakeClub.Tests.Editor
                 Require(retry != world && retry.LocalBiteGuard && retry.LastBiteGuardAwardTick == -1 &&
                     PlayerPrefs.GetString("snake.v3.pending", "") == pendingBefore, "retry did not reset offline guard or created settlement");
                 Debug.Log("PASS Unity offline bite guard preview starts and retries without settlement");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestFrontNoticeScopedToPage()
+        {
+            var root = new GameObject("Front notice scoping");
+            try
+            {
+                var app = root.AddComponent<SnakeGameApp>();
+                var api = root.AddComponent<GameApiClient>();
+                api.Configure(new GameConfiguration { apiUrl = "", serverUrl = "", allowDevLogin = false });
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var type = typeof(SnakeGameApp);
+                FieldInfo Field(string name) => type.GetField(name, flags) ?? throw new Exception("Missing field: " + name);
+                void Call(string name, params object[] args)
+                {
+                    var method = type.GetMethod(name, flags) ?? throw new Exception("Missing method: " + name);
+                    method.Invoke(app, args);
+                }
+                Field("api").SetValue(app, api); Field("arenaRenderer").SetValue(app, root.AddComponent<ArenaRenderer>());
+                Call("OpenBoard");
+                string boardNotice = (string)Field("frontNotice").GetValue(app);
+                Require((string)Field("frontPage").GetValue(app) == "leaderboard" && boardNotice == "试玩版暂不开放排行榜",
+                    "offline board did not explain the unavailable ranking");
+                // The ranking hint used to follow the player onto the talent page and read as if
+                // the talent screen was the one that stayed closed.
+                Call("OpenPage", "talents");
+                Require((string)Field("frontPage").GetValue(app) == "talents" && (string)Field("frontNotice").GetValue(app) == "",
+                    "a leaderboard hint leaked onto the talent page");
+                Call("OpenPage", "talents");
+                Require((string)Field("frontPage").GetValue(app) == "talents", "reopening the same page changed the page");
+                Call("OpenBoard");
+                Require((string)Field("frontNotice").GetValue(app) == boardNotice, "returning to the ranking lost its own hint");
+                Debug.Log("PASS Unity front notices stay on the page that produced them");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }

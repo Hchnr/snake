@@ -88,9 +88,9 @@ namespace SnakeClub
         {
             homeScreen = GetComponent<HomeScreen>();
             if (homeScreen == null) homeScreen = gameObject.AddComponent<HomeScreen>();
-            homeScreen.Setup(uiFont, StartMain, () => { frontPage = "skins"; previewSkin = StrengthPracticeVisualSkin; },
-                OpenCaves, () => frontPage = "more", () => feedback.Enabled = !feedback.Enabled,
-                () => { frontPage = "home"; arenaRenderer.SelectedSkin = StrengthPracticeVisualSkin; },
+            homeScreen.Setup(uiFont, StartMain, () => { OpenPage("skins"); previewSkin = StrengthPracticeVisualSkin; },
+                OpenCaves, () => OpenPage("more"), () => feedback.Enabled = !feedback.Enabled,
+                () => { OpenPage("home"); arenaRenderer.SelectedSkin = StrengthPracticeVisualSkin; },
                 index => previewSkin = index, EquipPreviewSkin, TrialPreviewSkin);
             homeScreen.SetupReconnect(ConnectProfile);
             homeScreen.SetupPreferences(
@@ -170,9 +170,9 @@ namespace SnakeClub
                 guardComparisonFirstRun = api.Config.BoostComparisonPreview ? !localGrowthTutorialComplete : !strengthPracticeTutorialComplete;
                 boostComparisonLevel = api.Config.BoostComparisonPreview ? StrengthLocalGrowth.Level(localGrowthXp) : 0;
                 guardComparisonVariant = -1; Array.Clear(guardComparisonResults, 0, guardComparisonResults.Length);
-                frontPage = "guard-comparison"; return;
+                OpenPage("guard-comparison"); return;
             }
-            if (api.Config.ComparisonPreview) { frontPage = "comparison"; return; }
+            if (api.Config.ComparisonPreview) { OpenPage("comparison"); return; }
             if (api.Config.FixedPvePreview || api.Config.FixedPveServerPreview || api.Config.StrengthPveServerPreview || api.Config.LocalStrengthPveServerPreview) { RequestPve(); return; }
             BeginDefaultStrengthPractice();
         }
@@ -864,7 +864,7 @@ namespace SnakeClub
             Label(new Rect(180, 815, 720, 55), string.IsNullOrEmpty(guardComparisonResults[0]) ? "尚未完成" : guardComparisonResults[0], 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
             if (Button(new Rect(180, 900, 720, 110), boost ? "方案 B · 吞食存加速" : "方案 B · 吞食后护尾", new Color(.21f, .36f, .58f))) BeginGuardComparison(1);
             Label(new Rect(180, 1015, 720, 55), string.IsNullOrEmpty(guardComparisonResults[1]) ? "尚未完成" : guardComparisonResults[1], 32, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
-            if (Button(new Rect(250, 1120, 580, 90), "返回大厅", new Color(.15f, .22f, .31f))) frontPage = "home";
+            if (Button(new Rect(250, 1120, 580, 90), "返回大厅", new Color(.15f, .22f, .31f))) OpenPage("home");
         }
 
         private void DrawComparison()
@@ -876,7 +876,7 @@ namespace SnakeClub
             if (Button(new Rect(180, 730, 720, 115), "试玩方案 B", new Color(.21f, .36f, .58f))) BeginComparison(1);
             if (Button(new Rect(180, 875, 720, 115), "试玩方案 C", new Color(.40f, .31f, .57f))) BeginComparison(2);
             if (Button(new Rect(180, 1020, 720, 115), "试玩方案 D", new Color(.48f, .34f, .25f))) BeginComparison(3);
-            if (Button(new Rect(250, 1210, 580, 90), "返回大厅", new Color(.15f, .22f, .31f))) frontPage = "home";
+            if (Button(new Rect(250, 1210, 580, 90), "返回大厅", new Color(.15f, .22f, .31f))) OpenPage("home");
         }
 
         private void DrawHome()
@@ -891,8 +891,8 @@ namespace SnakeClub
             if (homeAvatar != null && homeAvatar.Texture != null) GUI.DrawTexture(new Rect(260, 465, 560, 540), homeAvatar.Texture, ScaleMode.ScaleToFit, true);
             if (Button(new Rect(120, 1035, 840, 142), busy ? "正在准备…" : "开始吞食试玩", new Color(.08f, .61f, .50f))) StartMain();
             if (Button(new Rect(120, 1205, 840, 130), !string.IsNullOrEmpty(friendDate) && friendDate == api.Date ? "旧版好友挑战  ·  60 秒" : "旧版每日挑战  ·  60 秒", new Color(.20f, .38f, .69f))) RequestDaily();
-            if (SmallButton(new Rect(90, 1390, 205, 108), "皮肤", new Color(.26f, .36f, .54f), 30)) { frontPage = "skins"; previewSkin = p.selectedSkin; }
-            if (SmallButton(new Rect(320, 1390, 205, 108), "天赋", new Color(.30f, .30f, .56f), 30)) frontPage = "talents";
+            if (SmallButton(new Rect(90, 1390, 205, 108), "皮肤", new Color(.26f, .36f, .54f), 30)) { OpenPage("skins"); previewSkin = p.selectedSkin; }
+            if (SmallButton(new Rect(320, 1390, 205, 108), "天赋", new Color(.30f, .30f, .56f), 30)) OpenPage("talents");
             if (SmallButton(new Rect(550, 1390, 205, 108), "探洞", new Color(.19f, .42f, .47f), 30)) OpenCaves();
             if (SmallButton(new Rect(780, 1390, 205, 108), "排行", new Color(.40f, .32f, .47f), 30)) OpenBoard();
             Panel(new Rect(120, 1560, 840, 156), new Color(.025f, .07f, .12f, .82f));
@@ -903,10 +903,19 @@ namespace SnakeClub
             if (SmallButton(new Rect(790, 1760, 200, 70), feedback.Enabled ? "音效：开" : "音效：关", new Color(.12f, .24f, .31f), 22)) feedback.Enabled = !feedback.Enabled;
         }
 
+        private void OpenPage(string page)
+        {
+            // Notices are per-page feedback ("试玩版暂不开放排行榜", "已按推荐方案分配"), so
+            // switching pages has to drop the previous line: the next page used to inherit
+            // it and read as if the player's new screen was the broken one.
+            if (page != frontPage) frontNotice = "";
+            frontPage = page;
+        }
+
         private void FrontHeader(string title, string subtitle, string back = "home")
         {
             Panel(new Rect(55, 65, 970, 215), new Color(.025f, .065f, .12f, .91f));
-            if (SmallButton(new Rect(80, 102, 130, 76), "返回", new Color(.15f, .25f, .33f), 24)) { frontPage = back; arenaRenderer.SelectedSkin = EffectiveSkin; }
+            if (SmallButton(new Rect(80, 102, 130, 76), "返回", new Color(.15f, .25f, .33f), 24)) { OpenPage(back); arenaRenderer.SelectedSkin = EffectiveSkin; }
             Label(new Rect(225, 91, 610, 82), title, 48, Color.white, TextAnchor.MiddleCenter, true);
             Label(new Rect(100, 185, 880, 55), subtitle, 25, new Color(.68f, .84f, .87f), TextAnchor.MiddleCenter);
         }
@@ -952,7 +961,7 @@ namespace SnakeClub
                 !string.IsNullOrEmpty(friendDate) && friendDate == api.Date ? "旧版好友挑战  ·  60 秒" : "旧版每日挑战  ·  60 秒";
             if (Button(new Rect(130, 570, 820, 140), dailyLabel, new Color(.20f, .38f, .69f))) RequestDaily();
             if (Button(new Rect(130, 750, 820, 140), "旧版每日排行榜", new Color(.34f, .31f, .62f))) OpenBoard();
-            if (Button(new Rect(130, 930, 820, 140), "灵蛇天赋", new Color(.30f, .30f, .56f))) frontPage = "talents";
+            if (Button(new Rect(130, 930, 820, 140), "灵蛇天赋", new Color(.30f, .30f, .56f))) OpenPage("talents");
             int completed = DepthChallenge.CompletedMatches(CurrentProfile);
             if (Button(new Rect(130, 1110, 820, 140), completed >= 3 ? "秘境深潜  ·  三重挑战" : "秘境深潜  ·  " + completed + "/3 场", new Color(.42f, .28f, .57f))) StartDepth();
             // The rule/notice block used to float straight on the bright pedestal art,
@@ -1002,13 +1011,16 @@ namespace SnakeClub
             {
                 if (api.Connected) Mutate("talent/reset", new ApiRequest()); else practiceProfile.talents = new int[9];
             }
-            Label(new Rect(80, 1560, 920, 80), string.IsNullOrEmpty(frontNotice) ? (api.Connected ? "推荐加点会分配全部可用点数，可随时免费重置" : "离线天赋仅供练习，不会写入账号") : frontNotice, 23, new Color(.75f, .88f, .88f), TextAnchor.MiddleCenter);
+            // This hint used to sit straight on the bright pond art and washed out at 320
+            // wide, so it gets the same dark plate as the other front pages.
+            Panel(new Rect(90, 1552, 900, 96), new Color(.02f, .07f, .12f, .80f));
+            Label(new Rect(110, 1564, 860, 72), string.IsNullOrEmpty(frontNotice) ? (api.Connected ? "推荐加点会分配全部可用点数，可随时免费重置" : "离线天赋仅供练习，不会写入账号") : frontNotice, 23, new Color(.75f, .88f, .88f), TextAnchor.MiddleCenter);
         }
 
         private void OpenCaves()
         {
             caveSync.Invalidate();
-            frontPage = "caves";
+            OpenPage("caves");
         }
 
         private void PumpCaveSync()
@@ -1094,7 +1106,7 @@ namespace SnakeClub
                             if (reply.ok) { caveStory = "我出发啦，稍后见！"; caveStoryUntil = Time.unscaledTime + 4f; }
                         });
                 }
-                if (SmallButton(new Rect(260, 1140, 560, 90), "查看碎片图鉴", new Color(.24f, .36f, .48f), 26)) frontPage = "cave-album";
+                if (SmallButton(new Rect(260, 1140, 560, 90), "查看碎片图鉴", new Color(.24f, .36f, .48f), 26)) OpenPage("cave-album");
                 Label(new Rect(100, 1240, 880, 90), "同时仅可探索一个洞穴，最多累计 8 小时。\n每日探洞经验剩余 " + Progression.ExpeditionRemainingExperience(p.dailyExpeditionXp), 24, new Color(.77f, .88f, .88f), TextAnchor.MiddleCenter);
                 DrawRewardOffer(new Rect(200, 1340, 680, 95));
             }
@@ -1129,7 +1141,7 @@ namespace SnakeClub
 
         private void OpenBoard()
         {
-            frontPage = "leaderboard"; board = null;
+            OpenPage("leaderboard"); board = null;
             int generation = ++boardGeneration;
             if (!api.Connected) { frontNotice = AccountServiceAvailable ? "连接后可查看真人排行" : "试玩版暂不开放排行榜"; return; }
             api.Get("challenge/leaderboard?rules=" + DailyMatch.RulesVersion, reply =>
@@ -1144,8 +1156,16 @@ namespace SnakeClub
         private void DrawLeaderboard()
         {
             FrontHeader("每日挑战榜", board != null ? board.date + " · " + DailyMatch.RulesVersion + " · 真实玩家" : "真实玩家 · 统一规则 · 成绩经回放验证");
-            Panel(new Rect(80, 315, 920, 1110), new Color(.025f, .08f, .14f, .94f));
-            if (board == null) Label(new Rect(120, 600, 840, 100), string.IsNullOrEmpty(frontNotice) ? "正在加载…" : frontNotice, 31, Color.white, TextAnchor.MiddleCenter);
+            // An empty board used to keep the full 1110 high card and print one lonely line in
+            // the middle of it, so the page read as a broken table. The card now shrinks to the
+            // size of the explanation it actually has.
+            Panel(new Rect(80, 315, 920, board == null ? 620 : 1110), new Color(.025f, .08f, .14f, .94f));
+            if (board == null)
+            {
+                bool loading = string.IsNullOrEmpty(frontNotice);
+                Label(new Rect(120, 470, 840, 90), loading ? "正在加载今日榜单…" : frontNotice, 31, Color.white, TextAnchor.MiddleCenter, true);
+                Label(new Rect(140, 590, 800, 280), loading ? "成绩上传后经回放验证\n统一规则下和真人比较" : "每日挑战成绩上传后经回放验证，\n统一规则下和真人比较排名。\n连接账号后可刷新真人榜单。", 25, new Color(.68f, .84f, .87f), TextAnchor.MiddleCenter);
+            }
             else
             {
                 string position = board.rank > 0 ? "今日最佳第 " + board.rank + " 名 / " + board.total + " 人" : "完成挑战后参与排名";

@@ -247,6 +247,22 @@ async function main() {
     index = events.length; await tap(88, 58);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the offline ranking');
   }
+  if (process.env.SNAKE_TOUCH_TALENTS_SCREENSHOT) {
+    await delay(300);
+    let index = events.length;
+    await tap(425, 759);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT more'), 'open the more page for the talents');
+    index = events.length; await tap(270, 500);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT talents'), 'open the talent page');
+    await delay(300);
+    const talentsShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_TALENTS_SCREENSHOT, Buffer.from(talentsShot.data, 'base64'));
+    console.log('PASS talent page captured at this viewport');
+    // The talent page is reachable from both the home tiles and the more page, so its
+    // back button always lands on the home hub instead of unwinding one page at a time.
+    index = events.length; await tap(88, 58);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the talent page');
+  }
   if (process.env.SNAKE_TOUCH_HOME_SCREENSHOT) {
     await delay(300);
     const homeShot = await call('Page.captureScreenshot', { format: 'png' });

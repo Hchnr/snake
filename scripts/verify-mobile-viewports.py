@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'more.png', 'board.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
+FRAMES = ('home.png', 'caves.png', 'more.png', 'board.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -77,6 +77,9 @@ def run(viewport, keep, reduced=False):
         # The offline ranking page shares that IMGUI family and repeats the
         # unavailable state under its title, so it needs the same pixels.
         'SNAKE_TOUCH_BOARD_SCREENSHOT': os.path.join(capture, 'board.png'),
+        # The talent page carries the longest conditional subtitles and one row
+        # per talent, so it is the tightest IMGUI layout left untested.
+        'SNAKE_TOUCH_TALENTS_SCREENSHOT': os.path.join(capture, 'talents.png'),
         # The matrix rebuilds and replays the whole probe three times in a row on
         # the same machine, so allow the browser run a wider ceiling than default.
         'SNAKE_TOUCH_PROBE_TIMEOUT': '300',
