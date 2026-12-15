@@ -477,7 +477,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_RESULT_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
-        code = inject_once(code, before, '        private int diagnosticMatchCount;\n        private bool diagnosticFinishMatch;\n        private bool diagnosticWinMatch;\n        private PveFixedWorld diagnosticLastWorld;\n' + before)
+        code = inject_once(code, before, '        private int diagnosticMatchCount;\n        private bool diagnosticFinishMatch;\n        private bool diagnosticWinMatch;\n        private bool diagnosticRecordMatch;\n        private PveFixedWorld diagnosticLastWorld;\n' + before)
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
         after = '''                        {
                             // Report the retry button's screen centre: the probe needs it to
@@ -611,6 +611,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         shield_override += '''            if (!ReferenceEquals(diagnosticLastWorld, fixedPve)) { diagnosticLastWorld = fixedPve; diagnosticMatchCount++; }
             diagnosticFinishMatch = diagnosticMatchCount >= 2;
             diagnosticWinMatch = diagnosticMatchCount == 3;
+            diagnosticRecordMatch = diagnosticMatchCount == 5;
 '''
     if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
         shield_override += '''            var diagnosticThreatFighters = (PveFixedFighter[])fixedPve.Fighters;
@@ -701,9 +702,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         after = after.replace('                runInputs.Add(heading);', '''                if (diagnosticFinishMatch && fixedPve.Tick == 2)
                 {
                     // Match 2 loses (the loss layout), match 3 wins (the victory layout
-                    // with its record line and confetti). Only the elimination is forced:
-                    // the world settles the round itself, so the winner, the title and the
-                    // advice still come from the production rules.
+                    // with its record line and confetti), match 5 eats (the "new record"
+                    // line, which the local best note only prints above the stored best).
+                    // Only state is injected: the elimination, the winner, the title and
+                    // the advice still come from the production rules.
+                    if (diagnosticRecordMatch)
+                        typeof(PveFixedWorld).GetProperty("PlayerSegmentsEaten").SetValue(fixedPve, 7);
                     if (diagnosticWinMatch)
                         for (int i = 1; i < fixedPve.Fighters.Count; i++) fixedPve.Fighters[i].alive = false;
                     else

@@ -775,6 +775,16 @@ async function main() {
       fs.writeFileSync(process.env.SNAKE_TOUCH_RESULT_SHARE_SCREENSHOT, Buffer.from(shareScreenshot.data, 'base64'));
       console.log('PASS result page with share and ad rows captured at this viewport');
     }
+    if (process.env.SNAKE_TOUCH_RESULT_RECORD_SCREENSHOT) {
+      // The "新纪录" line is printed by the local best note only when the match beats the
+      // stored best, so the fixture lets match 5 eat seven segments before the elimination.
+      const recordScreenshot = await replayResultMatch('fifth match');
+      const recordReport = events.filter(e => e.includes('SNAKE_TOUCH_RESULT ')).pop() || '';
+      if (!recordReport.includes('新纪录'))
+        throw new Error('the new record line did not show on the result page: ' + recordReport);
+      fs.writeFileSync(process.env.SNAKE_TOUCH_RESULT_RECORD_SCREENSHOT, Buffer.from(recordScreenshot.data, 'base64'));
+      console.log('PASS result page with the new record line captured at this viewport');
+    }
   }
 }
 main().then(() => {

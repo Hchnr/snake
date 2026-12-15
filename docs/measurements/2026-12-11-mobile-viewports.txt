@@ -251,3 +251,10 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 证据：`python3 scripts/verify-mobile-viewports.py --keep /tmp/vp-veil` → 320×568 / 393×852 / 540×960 = PASS 70 / 70 / 62、`exit=0`、每档 19 帧（含 `pause.png`、`result.png`、`result-win.png`、`result-share.png`），三份 `run.log` 无 `FAIL`、`Timed out`、`note:`；增长相机 20 → 24.615/24.623/24.373 → 21.103/20.75/20.5，与上一轮同视口一致（渲染层改动不影响模拟）。对照 `/tmp/vp-share2/{393x852,320x568}/result-share.png`：新帧的 `再来一局`、`返回大厅`+`挑战好友`、`看广告再得 120 金币` 三行位置与卡片内边距不变，`result-win.png` 的撒花仍在卡内、未压文字。
 - 回归：`PASS Unity result veil reaches the screen edges instead of the letterboxed layout`——父物体必须是 `Safe area`、anchor 与 offset 必须拉伸、世界矩形与安全区一致（±1）、`siblingIndex == 0` 且第 1 个子物体是 `Portrait layout`、主页与衣橱页隐藏、回到结算页时重新出现；`test-unity` 101 → 102 项全绿，`check-unity-compile` 0 警告 0 错误，`npm test` 4 + 43 + 43 全绿。
 - 局限：断言在编辑模式 canvas 下比较「遮罩矩形 == 安全区矩形」，真机刘海/安全区 inset、DPR 与 WebGL 侧的实际出血仍未验；带子的宽度由 `min(safeW/1080, safeH/1920)` 的留白决定，本次只覆盖三档竖屏。
+
+结算页「新纪录」高亮行进闸门（2026-12-11 补）
+- 触发条件（`unity/Assets/Snake/SnakeGameFront.cs` 的 `SaveStrengthPracticeBest`）：必须同时满足 `offline && !first && actions > 0 && world.Finished && PlayerSegmentsEaten > PlayerPrefs 里该规则版本的本机最高`。此前所有门禁帧都在第 2 tick 以 0 节被淘汰，函数在 `best == 0` 处提前返回空串，所以「新纪录 · …」这行富文本从来没有被画过一次——门禁看似覆盖了结算页，实际漏掉了这条分支。
+- 取法（只注入状态，不改绘制）：门禁结算流程从 4 局扩到 5 局；第 5 局在 `fixedPve.Tick == 2`、淘汰玩家之前用反射把 `PlayerSegmentsEaten` 置 7（与既有 `SNAKE_TOUCH_LOCAL_BEST` 夹具同款写法），历史最高由空 `PlayerPrefs` 提供 0，于是 `新纪录 · 四向开局本机最高吞食 7 节` 由生产代码自己拼出，`HomeScreen` 再把「新纪录」与「吃到 7 节 · 被吃 0 节」包成金色加粗富文本。探针抓帧前先断言结算日志里确实出现「新纪录」，不出现直接判失败，避免抓一张「看起来有行、其实是别的行」的图。
+- 版式证据：`/tmp/vp-record/{320x568,393x852,540x960}/result-record.png`——三档都能看到金色「吃到 7 节 · 被吃 0 节」、金色「新纪录」行、其后 `再来一局` / `返回大厅` 三个块自上而下不重叠；393×852 的浮层此时仍然整屏出血（与上一节修复叠加验证），卡片没有因为多出一行而顶出安全区。
+- 计数与稳定性：帧清单由 19 帧增至 20 帧，`PASS` 由 70 / 70 / 62 变为 72 / 72 / 64（每档 +1 抓帧 +1 断言），三档 `exit=0`，三份 `run.log` 无 `FAIL`、`Timed out`、`note:`；增长相机未受影响（320 20 → 24.373 → 20.731，393 20 → 24.498 → 20.625，540 20 → 24.373 → 20.375）。`npm test` 4 + 43 + 43 全绿，夹具改动只落在 `scripts/`。
+- 局限：7 节、「被吃 0 节」都是注入值，真实操控吃到 7 节的路径仍未在门禁内复现；第 5 局是离线试玩局，note 里的规则措辞（「四向开局」/「本机普通局」）会随规则版本变化，所以断言只锁「新纪录」三个字而不锁整句；`PlayerPrefs` 为空是探针干净配置的前提，若将来复用用户目录需要先清存档。
