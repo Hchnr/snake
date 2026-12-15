@@ -20,7 +20,7 @@ if (!Number.isInteger(viewportWidth) || !Number.isInteger(viewportHeight) ||
 const viewportScale = Math.min(viewportWidth / 540, viewportHeight / 960);
 const viewportLeft = (viewportWidth - 540 * viewportScale) / 2;
 const viewportTop = (viewportHeight - 960 * viewportScale) / 2;
-let ws, sequence = 0, pending = new Map(), events = [], failure;
+let ws, sequence = 0, pending = new Map(), events = [], failure, consoleErrors = [];
 function call(method, params = {}) {
   const id = ++sequence;
   return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); });
@@ -74,6 +74,7 @@ async function main() {
     if (message.method === 'Runtime.consoleAPICalled') {
       const text = message.params.args.map(a => a.value || a.description || '').join(' ');
       if (text.includes('SNAKE_TOUCH_')) events.push(text);
+      if (message.params.type === 'error') consoleErrors.push(text);
     }
   };
   await call('Page.enable'); await call('Runtime.enable');
@@ -595,9 +596,22 @@ async function main() {
   await drag('minimap', 450, 175, 450, 235, 192);
   await drag('pause button', 115, 160, 55, 160, 128);
   let index = events.length;
-  await touch('touchStart', [point(200, 500, 1)]); await delay(150);
-  await touch('touchStart', [point(200, 500, 1), point(80, 160, 2)]);
-  await waitFor(() => events.slice(index).some(e => /SNAKE_TOUCH_TICK \d+ \d+ 1(?:\s|$)/.test(e)), 'second finger boosts');
+  const boosted = () => events.slice(index).some(e => /SNAKE_TOUCH_TICK \d+ \d+ 1(?:\s|$)/.test(e));
+  // Unity's WebGL touch list occasionally misses the second point of a synthetic
+  // touchstart (one 393 run kept reporting a single finger), so the sequence nudges the
+  // finger once and retries instead of blaming the game for a dropped synthetic event.
+  for (let attempt = 0; attempt < 3 && !boosted(); attempt++)
+  {
+    if (attempt > 0) { await touch('touchEnd', []); await delay(250); index = events.length; }
+    await touch('touchStart', [point(200, 500, 1)]); await delay(150);
+    await touch('touchStart', [point(200, 500, 1), point(80, 160, 2)]);
+    await touch('touchMove', [point(200, 500, 1), point(80, 164, 2)]);
+    try { await waitFor(boosted, 'second finger boosts', 3000); }
+    catch (error) {
+      if (attempt === 2) throw error;
+      console.log('note: second finger was not registered on attempt ' + (attempt + 1) + ', retrying');
+    }
+  }
   if (process.env.SNAKE_TOUCH_ACTIVE_SCREENSHOT) {
     await delay(150);
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
@@ -704,7 +718,19 @@ async function main() {
     console.log('PASS held second finger for at least 165 boosted simulation steps');
   }
 }
-main().then(() => { ws.close(); chrome.kill('SIGTERM'); }).catch(async error => {
+main().then(() => {
+  ws.close(); chrome.kill('SIGTERM');
+  // Unity surfaces runtime problems through the browser console, and a green frame with a
+  // silent error behind it is not a passing gate. Resource load failures are expected in the
+  // offline fixture build, so they stay out of the assertion.
+  const fatal = consoleErrors.filter(text => !/Failed to load resource|net::|ERR_|Failed to fetch/.test(text));
+  if (fatal.length) {
+    console.error('Browser console errors: ' + fatal.slice(0, 8).join(' | '));
+    process.exitCode = 1;
+  } else {
+    console.log('PASS no browser console errors at this viewport');
+  }
+}).catch(async error => {
   console.error(error.message); process.exitCode = 1;
   if (process.env.SNAKE_TOUCH_TRACE === '1')
     console.error('Touch trace: ' + events.filter(e => e.includes('SNAKE_TOUCH_DOM') || e.includes('SNAKE_TOUCH_TRACE_')).slice(-70).join(' | '));

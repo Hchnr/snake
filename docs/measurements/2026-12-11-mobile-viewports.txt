@@ -213,3 +213,9 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 证据：`/tmp/vp-al/320x568/cave-album.png`（修前，说明行飘在水面）、`/tmp/vp-al2/{320x568,393x852,540x960}/cave-album.png`（修后三档；三张洞穴卡、每洞三章、已解锁青白 / 未解锁灰、底栏有底板）。
 - 闸门：`check-unity-compile` 0 警告 0 错误；`test-unity` 101 项全绿；`npm test` 4 + 43 v3 + 43 Python 全绿；三视口门禁 62/62/54 全 PASS。
 - 局限：底栏文案走的是离屏分支（「连接账号后查看已解锁的图鉴」），有账号分支那句「图鉴根据账号碎片自动解锁，不消耗碎片」仍只有代码路径；碎片数为注入值，不验证服务端下发。
+门禁稳定性：双指加速偶尔只注册一根手指（2026-12-11 补）
+- 现象：图鉴入闸门后的那次全矩阵里，393×852 单独失败：`Timed out: second finger boosts; recent events: SNAKE_TOUCH_DOM touchstart 1 1 | SNAKE_TOUCH_TICK 665..674 128 0 | SNAKE_TOUCH_DOM touchstart 2 1,2`，即浏览器侧确实收到了两个触点（`touchstart 2 1,2`），但游戏每帧回传的仍然是 `... 128 0`（只有 1 个手指），同目录因此缺 `pause.png`；同一批次的 320×568 与 540×960 全绿。
+- 判断：这是合成事件在无头 Chrome + Unity WebGL 输入层被漏注册（第二点没进 `Input.touchCount`），不是产品逻辑问题——同一构建、同一坐标在另外两档通过，且失败前后游戏一直在正常出 tick 与转向。旧探针把「按下去」当成一次性动作，漏注册就只能等到超时。
+- 修法（只改探针，`scripts/fullscreen-touch-webgl-probe.cjs`）：把这段改成谓词 `boosted()` + 最多 3 次尝试——每次先 `touchStart` 单指、150 ms 后 `touchStart` 双指、再补一次 `touchMove`（第二指 y 从 160 抖到 164，逼 Unity 重建触摸列表）；单次等待从 12 s 降到 3 s，失败先 `touchEnd` 清空、等 250 ms、重置事件游标再重来，第 3 次仍失败才抛出原错误；重试时打印 `note: second finger was not registered on attempt N, retrying`（不以 `PASS`/`FAIL` 开头，不参与门禁判定，只用于日后判断补丁有没有真的被用到）。后续「松第二指→换指接管」「不误暂停」的断言与索引逻辑一行未改。
+- 证据：修后连续三轮全矩阵全绿 —— `/tmp/vp-err3`、`/tmp/vp-err4`（补丁版）、`/tmp/vp-err5`（补丁 + note 行版）：320/393/540 = PASS 64/64/56、每档 16 张帧齐全（含 `pause.png`、`board-rows.png`、`caves-{dispatched,idle}.png`、`cave-album.png`、`talents.png`、`wardrobe.png`）、日志无 `Timed out`/`FAIL`/`AssertionError`，增长相机 20 → 24.37～24.50 → 20.375～20.75 与既有证据一致；三轮 `notes=0`，说明那次的漏注册在后续 9 次视口运行里没有复现（补丁是兜底，不是已证实的必现缺陷修复）。
+- 局限：重试会掩盖一次真实的事件丢失，日志里除 `note:` 行外无法区分「一次成功」与「第 2 次成功」；它保护的是门禁的判定噪声，不改变「真机多点触控仍未验证」这条既有局限；若将来 `note:` 频繁出现，说明该退回去查 Unity WebGL 触摸注册而不是继续加重试。
