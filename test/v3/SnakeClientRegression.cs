@@ -89,6 +89,7 @@ namespace SnakeClub.Tests.Editor
                 TestBiteGuardPreviewFlow();
                 TestFrontNoticeScopedToPage();
                 TestLeaderboardRowNames();
+                TestCaveCountdownClamp();
                 TestOpportunitySpawnPreviewFlow();
                 TestMultiOpeningPreviewFlow();
                 TestLocalGrowthPreviewFlow(false);
@@ -5303,6 +5304,21 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity offline bite guard preview starts and retries without settlement");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestCaveCountdownClamp()
+        {
+            var clamp = typeof(SnakeGameApp).GetMethod("CaveRemainingMillis", BindingFlags.Static | BindingFlags.NonPublic);
+            Require(clamp != null, "the cave countdown has no clamp");
+            long Remaining(long startedAt, int minutes, long now) => (long)clamp.Invoke(null, new object[] { startedAt, minutes, now });
+            const long hour = 3600000L;
+            Require(Remaining(hour, 240, hour + hour) == 3 * hour, "a fresh expedition lost its remaining time");
+            Require(Remaining(hour, 240, hour + 5 * hour) == 0, "a finished expedition did not stop at zero");
+            // A device clock behind the server used to render "499254:31:24" on a four hour cave.
+            Require(Remaining(hour, 240, 0) == 4 * hour, "a behind clock was not clamped to the expedition length");
+            Require(Remaining(hour, 240, -90000000L) == 4 * hour, "a wildly behind clock was not clamped");
+            Require(Remaining(hour, 0, hour) == 0, "a zero minute expedition kept a countdown");
+            Debug.Log("PASS Unity cave countdown stays inside the expedition it started");
         }
 
         private static void TestLeaderboardRowNames()

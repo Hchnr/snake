@@ -241,6 +241,27 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); return; }'
         after = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); Debug.Log("SNAKE_TOUCH_OFFLINE_DAILY practice=" + (daily != null && activeRun == null) + " | " + resultNote); return; }'
         front_path.write_text(inject_once(front, before, after))
+    if os.environ.get('SNAKE_TOUCH_CAVES_STATE_SCREENSHOTS'):
+        # The connected cave page has two layouts that have never been rendered: a dispatched
+        # expedition and the cave list. Visit 1 keeps the offline card, visit 2 pretends a
+        # 240 minute expedition started an hour ago and visit 3 clears it, so one build can
+        # capture all three states through the real drawing code.
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '        private readonly PlayerProgress practiceProfile = new PlayerProgress();\n'
+        front = inject_once(front, before, before + '        [NonSerialized] private int diagnosticCaveVisits;\n')
+        before = '            OpenPage("caves");\n'
+        front = inject_once(front, before, '            OpenPage("caves"); ++diagnosticCaveVisits;\n')
+        before = '            PlayerProgress p = api.Profile ?? practiceProfile;\n'
+        after = before + '''            int caveFixture = diagnosticCaveVisits >= 2 ? (diagnosticCaveVisits == 2 ? 1 : 2) : 0;
+            if (caveFixture == 1) practiceProfile.expedition = new ExpeditionState { cave = 1, durationMinutes = 240, bonusPercent = 10, startedAt = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 3600000L };
+            else if (caveFixture == 2) practiceProfile.expedition = null;
+            if (caveFixture != 0) p = practiceProfile;
+'''
+        front = inject_once(front, before, after)
+        front = inject_once(front, '            ExpeditionState expedition = p.expedition;\n            if (!api.Connected)\n            {', '            ExpeditionState expedition = p.expedition;\n            if (!api.Connected && caveFixture == 0)\n            {')
+        front = inject_once(front, '            if (!caveSync.Ready)\n            {', '            if (!caveSync.Ready && caveFixture == 0)\n            {')
+        front_path.write_text(front)
     if os.environ.get('SNAKE_TOUCH_BOARD_ROWS') or os.environ.get('SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT'):
         # Synthetic ranking rows: the real table only exists for a connected account, so the
         # layout has never been rendered. Names are worst case on purpose (long Chinese name,
@@ -531,7 +552,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
-    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TALENTS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT'):
+    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TALENTS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_STATE_SCREENSHOTS'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private string touchDiagnosticFront;\n' + before)
         before = '            bool homeVisible = !inGame && (frontPage == "home" || frontPage == "skins") && !developerRooms;'

@@ -1049,6 +1049,14 @@ namespace SnakeClub
             });
         }
 
+        // Milliseconds left on an expedition, clamped to the run it actually asked for: a clock
+        // that lags behind the server must not turn a 4 hour cave into a five-digit hour count.
+        private static long CaveRemainingMillis(long startedAt, int durationMinutes, long now)
+        {
+            long duration = Math.Max(0, durationMinutes) * 60000L;
+            return Math.Clamp(startedAt + duration - now, 0, duration);
+        }
+
         private void DrawCaves()
         {
             PlayerProgress p = api.Profile ?? practiceProfile;
@@ -1077,8 +1085,10 @@ namespace SnakeClub
             }
             if (expedition != null && !expedition.claimed)
             {
-                long end = expedition.startedAt + expedition.durationMinutes * 60000L;
-                long remaining = Math.Max(0, end - api.EstimatedServerTime);
+                // A device whose clock is behind the server would print a remaining time far
+                // past the expedition length ("499254:31:24"), so the countdown is clamped to
+                // the run the player actually started.
+                long remaining = CaveRemainingMillis(expedition.startedAt, expedition.durationMinutes, api.EstimatedServerTime);
                 Panel(new Rect(100, 410, 880, 560), new Color(.025f, .08f, .14f, .94f));
                 Label(new Rect(150, 460, 780, 75), Progression.CaveNames[expedition.cave] + " · 梦游中", 40, Color.white, TextAnchor.MiddleCenter, true);
                 if (homeAvatar != null && homeAvatar.Texture != null)
@@ -1119,7 +1129,10 @@ namespace SnakeClub
                         });
                 }
                 if (SmallButton(new Rect(260, 1140, 560, 90), "查看碎片图鉴", new Color(.24f, .36f, .48f), 26)) OpenPage("cave-album");
-                Label(new Rect(100, 1240, 880, 90), "同时仅可探索一个洞穴，最多累计 8 小时。\n每日探洞经验剩余 " + Progression.ExpeditionRemainingExperience(p.dailyExpeditionXp), 24, new Color(.77f, .88f, .88f), TextAnchor.MiddleCenter);
+                // The rule line used to sit straight on the bright pedestal art and was cut by
+                // the crystal edge at 320 wide, so it gets the same dark plate as the rest.
+                Panel(new Rect(95, 1252, 890, 132), new Color(.02f, .07f, .12f, .80f));
+                Label(new Rect(115, 1264, 850, 108), "同时仅可探索一个洞穴，最多累计 8 小时。\n每日探洞经验剩余 " + Progression.ExpeditionRemainingExperience(p.dailyExpeditionXp), 24, new Color(.77f, .88f, .88f), TextAnchor.MiddleCenter);
                 DrawRewardOffer(new Rect(200, 1340, 680, 95));
             }
             if (Time.unscaledTime < caveStoryUntil && homeAvatar != null && homeAvatar.Texture != null)

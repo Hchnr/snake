@@ -197,3 +197,12 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 证据：修前 `/tmp/vp-rows2/{320x568,393x852,540x960}/board-rows.png`（393 上下蓝带、行无分隔、长名顶到分数列）；修后 `/tmp/vp-rows4/{320x568,393x852,540x960}/{board-rows.png,board.png,talents.png}`（表格三列对齐、长名 `…` 收在昵称列内、空态卡片只包住自己的说明、393 整屏出血）；中途单档对照 `/tmp/vp-rows3/393x852/{board-rows.png,talents.png}`。
 - 闸门：`check-unity-compile` 0 警告 0 错误；`test-unity` 99 → 100 项全绿；`npm test` 4 + 43 v3 + 43 Python 全绿；三视口门禁 56/56/48 全 PASS。
 - 局限：合成榜单只验证版式（名次/昵称/分数、8 行上限、截断），不验证服务端排序、自己的名次高亮（`PlayerProgress` 没有 playerId 字段，无法判断哪一行是自己）与刷新失败重试文案；这些要等可连后端夹具或真机。
+探洞两个「有账号」版式第一次被渲染：梦游中 + 洞穴列表（2026-12-11 补）
+- 起因：探洞页此前只有离屏那一帧。玩家连上账号后最先看到的其实是**洞穴列表**（三条洞穴卡 + 派遣）和**派遣中**卡片（倒计时、预计收益、提前带回），这两块从没被渲染过。
+- 做法：夹具新增 `SNAKE_TOUCH_CAVES_STATE_SCREENSHOTS`，只注入状态、不改绘制代码 —— 在 `OpenCaves` 里 `++diagnosticCaveVisits`，`DrawCaves` 开头按访问次数决定：第 1 次保持离屏卡（门禁原有帧），第 2 次塞一个 `new ExpeditionState { cave = 1, durationMinutes = 240, bonusPercent = 10, startedAt = now - 1h }`，第 3 次清空 expedition；同时把 `if (!api.Connected)`、`if (!caveSync.Ready)` 两个提前返回在夹具里旁路。探针新增两次抓帧（`caves-dispatched.png`、`caves-idle.png`，都在同一档构建里），`FRAMES` 与 env 同步。三视口 PASS 56/56/48 → 60/60/52。
+- 抓帧暴露两处（都只动 UI）：
+  1. **倒计时会印出五位数小时**：`DrawCaves` 原式 `remaining = max(0, startedAt + duration - EstimatedServerTime)`，只要本机时间/服务器时间没同步好（`EstimatedServerTime` 落后），240 分钟的洞穴会显示「剩余 499254:31:24」。改为 `CaveRemainingMillis(startedAt, durationMinutes, now)`，把结果夹在 `[0, duration]` —— 洞穴不可能比它自己的时长更久。回归第 101 项 `TestCaveCountdownClamp`（正常、已结束、时钟落后、极端落后、零分钟五种）。
+  2. **洞穴列表底部规则行压在亮台座上、320 下被水晶边缘切掉**：与更多玩法/天赋同款问题。加底板 `Panel(Rect(95,1252,890,132), α.80)` 并把文字内缩到 `Rect(115,1264,850,108)`。
+- 证据：修前 `/tmp/vp-cv/320x568/{caves-dispatched.png,caves-idle.png}`（倒计时 499254:31:24、规则行被切）；修后 `/tmp/vp-cv2/320x568/`（`剩余 04:00:00`、规则行有底板可读）；终版三档 `/tmp/vp-cv3/{320x568,393x852,540x960}/{caves-dispatched.png,caves-idle.png}`（393 也是整屏出血，卡片居中不压边）。
+- 闸门：`check-unity-compile` 0 警告 0 错误；`test-unity` 100 → 101 项全绿；`npm test` 4 + 43 v3 + 43 Python 全绿；三视口门禁 60/60/52 全 PASS。
+- 局限：夹具给的 `EstimatedServerTime` 在离屏构建里恒为 0，所以「梦游中」帧的倒计时被夹到满额 04:00:00，只验证版式与夹取逻辑、不验证真实递减；派遣/领取的按钮反馈、碎片里程碑与每日经验上限文案仍需可连后端夹具或真机。

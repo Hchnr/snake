@@ -247,6 +247,26 @@ async function main() {
     index = events.length; await tap(88, 58);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the offline ranking');
   }
+  if (process.env.SNAKE_TOUCH_CAVES_STATE_SCREENSHOTS) {
+    await delay(300);
+    let index = events.length;
+    await tap(270, 759);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT caves'), 'open the caves page for the dispatched frame');
+    await delay(300);
+    let shot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_CAVES_DISPATCHED_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+    console.log('PASS dispatched cave page captured at this viewport');
+    index = events.length; await tap(88, 58);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the dispatched cave page');
+    index = events.length; await tap(270, 759);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT caves'), 'open the caves page for the cave list');
+    await delay(300);
+    shot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_CAVES_IDLE_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+    console.log('PASS cave list page captured at this viewport');
+    index = events.length; await tap(88, 58);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the cave list');
+  }
   if (process.env.SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT) {
     await delay(300);
     let index = events.length;
