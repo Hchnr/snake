@@ -496,6 +496,24 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         after = '''                        if (diagnosticMatchCount == 4) { busy = false; share = true; adCoins = 120; }
 ''' + before
         code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_RESIZE_HOME_SCREENSHOT'):
+        # Address bars collapse mid-session, and the IMGUI front pages derive their scale
+        # from the safe area on every frame. Report that scale whenever the canvas size
+        # changes so the probe can prove the 1080x1920 box still fits the shrunken screen.
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '        private void DrawFront()\n        {\n'
+        after = '        private Vector2Int diagnosticFrontSize = new Vector2Int(-1, -1);\n\n' + before + '''            if (diagnosticFrontSize.x != Screen.width || diagnosticFrontSize.y != Screen.height)
+            {
+                diagnosticFrontSize = new Vector2Int(Screen.width, Screen.height);
+                SafeUiMetrics(out float diagnosticFrontScale, out float diagnosticFrontLeft, out float diagnosticFrontTop);
+                Debug.Log("SNAKE_TOUCH_FRONT_LAYOUT " + Screen.width + " " + Screen.height + " " +
+                    diagnosticFrontScale.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " +
+                    diagnosticFrontLeft.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " +
+                    diagnosticFrontTop.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+'''
+        front_path.write_text(inject_once(front, before, after))
     if os.environ.get('SNAKE_TOUCH_RESIZE_SCREENSHOT'):
         # Mobile browsers resize the canvas whenever the URL bar collapses or the
         # window is split, so the safe area has to re-fit the portrait layout at

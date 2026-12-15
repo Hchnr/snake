@@ -265,3 +265,10 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 探针：第 5 局结算页抓完 `result-record.png` 后，把视口高度改成原来的 0.82 倍（320×568 → 320×466、393×852 → 393×699、540×960 → 540×787），等新的 `SNAKE_TOUCH_RESIZE` 行，然后断言 `屏幕宽高 == 新视口`（证明 resize 真的传进了 Unity，而不是只改了浏览器窗口）且 `page` 四边都落在 `safe` 内（±1 px），再抓 `resized.png`。
 - 证据：`/tmp/vp-resize-all/{320x568,393x852,540x960}/resized.png` 三档新帧里卡片按新高度整体缩小、上下留白对称、遮罩仍整屏出血、`再来一局`/`返回大厅` 与「新纪录」行不重叠；`run.log` 里的断言分别是 `PASS result page still fits the safe area after the canvas shrinks to 320x466 / 393x699 / 540x787`。矩阵计数从 PASS 72 / 72 / 64 变成 74 / 74 / 66，帧数 20 → 21，三档 `exit=0`，三份 `run.log` 无 `FAIL`、`Timed out`、`note:`，增长相机未受影响（20 → ~24.5 → ~20.6）。
 - 局限：只在结果页验证了「变矮 18%」这一种运行时变化，主页与 IMGUI 前端页的重排、横屏切换、`devicePixelRatio` 变化、真实 URL 栏收起动画都没覆盖；摄像头/画布的 resize 是在桌面无头 Chrome 上模拟的，抖音真机仍待验。
+
+前端首页在画布变矮后重新排布（2026-12-11 补）
+- 动机：IMGUI 前端页每帧用 `SafeUiMetrics` 从安全区推 `scale = min((w-2left)/1080, (h-2top)/1920)`，会话中途缩小画布时如果它沿用旧 scale，首页会出现裁切或空白带；上一节只验了 uGUI 结算页，前端页这一侧还没有运行时证据。
+- 夹具：在 `DrawFront()` 开头维护一个「上一帧屏幕尺寸」，尺寸变了才用 `SafeUiMetrics` 打印 `SNAKE_TOUCH_FRONT_LAYOUT <屏幕宽> <屏幕高> <scale> <left> <top>`（`InvariantCulture` 打印，避免小数点跟随区域设置）；首帧与每一次 resize 各打一行，不随帧刷屏。
+- 探针：首页抓完 `home.png` 后把视口高度改成 0.82 倍（320×466 / 393×699 / 540×787），等新尺寸的布局行，断言 `scale` 与公式一致（±0.002）且 `1080*scale ≤ 屏宽-2left`、`1920*scale ≤ 屏高-2top`，抓 `resized-home.png`；随后把视口恢复成原尺寸并再断言一次恢复后的布局，确保后续点击仍按原视口坐标走。
+- 证据：`/tmp/vp-resize-home-all/{320x568,393x852,540x960}/resized-home.png` 三档里「试玩模式 / 不计奖励」条、标题、主视觉、`开始吞食`、`装扮 / 洞窟 / 更多`、页脚都在框内，无裁切、无上下突变；`run.log` 断言为 `PASS front page still fits the safe area after the canvas shrinks to 320x466 / 393x699 / 540x787`。恢复后的后续流程（设置弹窗、榜单、暂停、四次结算、`resized.png`）仍全绿，说明恢复动作没有把后续坐标搞乱。矩阵计数 PASS 74 / 74 / 66 → 76 / 76 / 68，帧数 21 → 22，三档 `exit=0`，`run.log` 无 `FAIL`、`Timed out`、`note:`。
+- 局限：断言只作用于 `DrawFront` 所在的首页帧；衣橱、榜单、洞窟等其他 IMGUI 页共用同一套 scale 但本轮没有单独抓变矮帧；横屏切换、`devicePixelRatio` 变化与真机 URL 栏收起动画仍未覆盖。

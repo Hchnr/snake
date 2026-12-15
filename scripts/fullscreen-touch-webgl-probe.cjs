@@ -312,6 +312,35 @@ async function main() {
     fs.writeFileSync(process.env.SNAKE_TOUCH_HOME_SCREENSHOT, Buffer.from(homeShot.data, 'base64'));
     console.log('PASS home page captured at this viewport');
   }
+  const readFrontLayout = (width, height) => {
+    const line = events.filter(e => e.includes('SNAKE_TOUCH_FRONT_LAYOUT ')).pop() || '';
+    const numbers = (line.match(/-?[0-9.]+/g) || []).map(Number);
+    if (numbers.length !== 5 || numbers[0] !== width || numbers[1] !== height)
+      throw new Error('the front page did not re-fit ' + width + 'x' + height + ': ' + line);
+    const [w, h, scale, left, top] = numbers;
+    const expected = Math.min((w - 2 * left) / 1080, (h - 2 * top) / 1920);
+    if (Math.abs(scale - expected) > 0.002 || 1080 * scale > w - 2 * left + 1 || 1920 * scale > h - 2 * top + 1)
+      throw new Error('the front page layout no longer fits the safe area: ' + line);
+    return line;
+  };
+  if (process.env.SNAKE_TOUCH_RESIZE_HOME_SCREENSHOT) {
+    // Mobile browsers shrink the canvas when the address bar collapses, so the IMGUI front
+    // pages have to re-derive their 1080x1920 box from the new safe area.
+    let resizeIndex = events.length;
+    const shrunkenHeight = Math.round(viewportHeight * 0.82);
+    await call('Emulation.setDeviceMetricsOverride', { width: viewportWidth, height: shrunkenHeight, deviceScaleFactor: 1, mobile: true });
+    await waitFor(() => events.slice(resizeIndex).some(e => e.includes('SNAKE_TOUCH_FRONT_LAYOUT ' + viewportWidth + ' ' + shrunkenHeight + ' ')), 'front page re-fits after the canvas resize');
+    readFrontLayout(viewportWidth, shrunkenHeight);
+    await delay(400);
+    const resizedHomeShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_RESIZE_HOME_SCREENSHOT, Buffer.from(resizedHomeShot.data, 'base64'));
+    console.log('PASS front page still fits the safe area after the canvas shrinks to ' + viewportWidth + 'x' + shrunkenHeight);
+    resizeIndex = events.length;
+    await call('Emulation.setDeviceMetricsOverride', { width: viewportWidth, height: viewportHeight, deviceScaleFactor: 1, mobile: true });
+    await waitFor(() => events.slice(resizeIndex).some(e => e.includes('SNAKE_TOUCH_FRONT_LAYOUT ' + viewportWidth + ' ' + viewportHeight + ' ')), 'front page re-fits after the canvas is restored');
+    readFrontLayout(viewportWidth, viewportHeight);
+    await delay(400);
+  }
   await delay(600); await tap(270, 910); await delay(300);
   if (process.env.SNAKE_TOUCH_SETTINGS_SCREENSHOT) {
     await delay(250);
