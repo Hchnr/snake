@@ -235,12 +235,37 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '            if (Button(new Rect(130, 570, 820, 140), dailyLabel, new Color(.20f, .38f, .69f))) RequestDaily();'
         after = '            if (!api.Connected && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_MORE " + dailyLabel);\n' + before
         front = inject_once(front, before, after)
-        before = '            Panel(new Rect(80, 315, 920, board == null ? 620 : 1110), new Color(.025f, .08f, .14f, .94f));'
+        before = '            Panel(new Rect(80, 315, 920, board == null ? 620 : 250 + shownRows * 102), new Color(.025f, .08f, .14f, .94f));'
         after = '            if (!AccountServiceAvailable && Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_OFFLINE_BOARD " + frontNotice);\n' + before
         front = inject_once(front, before, after)
         before = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); return; }'
         after = '            if (!api.Connected || ReadPending() == null) { BeginDaily(null); resultNote = PendingStorageNotice(); Debug.Log("SNAKE_TOUCH_OFFLINE_DAILY practice=" + (daily != null && activeRun == null) + " | " + resultNote); return; }'
         front_path.write_text(inject_once(front, before, after))
+    if os.environ.get('SNAKE_TOUCH_BOARD_ROWS') or os.environ.get('SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT'):
+        # Synthetic ranking rows: the real table only exists for a connected account, so the
+        # layout has never been rendered. Names are worst case on purpose (long Chinese name,
+        # ASCII handle) to show whether the row still keeps three readable columns.
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '            int generation = ++boardGeneration;\n'
+        rows = [('蛇皮走位', 4210), ('青山不改', 4188), ('铃兰', 4102), ('打不过就绕后', 3990),
+                ('阿岚', 3955), ('SNAKE_PRO_99', 3801), ('老张的蛇', 3764), ('背刺之王不服就干一整天绝不后退', 3702)]
+        adds = ''.join('\n                new LeaderboardRow { rank = %d, name = "%s", score = %d },' % (i + 1, name, score)
+                       for i, (name, score) in enumerate(rows))
+        # The gate visits the ranking twice: once for the offline explanation and once for the
+        # populated table, so the synthetic board only replaces the second visit.
+        after = before + '''            if (++diagnosticBoardOpens >= 2)
+            {
+                board = new ApiReply { ok = true, date = "2026-12-11", rules = DailyMatch.RulesVersion, rank = 3, total = 128, gap = 108 };
+                board.rows = new System.Collections.Generic.List<LeaderboardRow> {''' + adds + '''
+                };
+                return;
+            }
+'''
+        front = inject_once(front, before, after)
+        before = '        private void OpenBoard()\n        {'
+        front = inject_once(front, before, '        [NonSerialized] private int diagnosticBoardOpens;\n' + before)
+        front_path.write_text(front)
     if comparison_capture:
         front_path = project / 'Assets/Snake/SnakeGameFront.cs'
         front = front_path.read_text()
@@ -506,7 +531,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
-    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TALENTS_SCREENSHOT'):
+    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TALENTS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private string touchDiagnosticFront;\n' + before)
         before = '            bool homeVisible = !inGame && (frontPage == "home" || frontPage == "skins") && !developerRooms;'

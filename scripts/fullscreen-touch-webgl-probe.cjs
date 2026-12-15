@@ -247,6 +247,20 @@ async function main() {
     index = events.length; await tap(88, 58);
     await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the offline ranking');
   }
+  if (process.env.SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT) {
+    await delay(300);
+    let index = events.length;
+    await tap(425, 759);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT more'), 'open the more page for the populated ranking');
+    index = events.length; await tap(270, 410);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT leaderboard'), 'open the populated ranking');
+    await delay(300);
+    const rowsShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT, Buffer.from(rowsShot.data, 'base64'));
+    console.log('PASS populated ranking page captured at this viewport');
+    index = events.length; await tap(88, 58);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'return from the populated ranking');
+  }
   if (process.env.SNAKE_TOUCH_TALENTS_SCREENSHOT) {
     await delay(300);
     let index = events.length;

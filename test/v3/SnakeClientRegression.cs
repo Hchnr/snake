@@ -88,6 +88,7 @@ namespace SnakeClub.Tests.Editor
                 TestFixedPvePreviewFlow();
                 TestBiteGuardPreviewFlow();
                 TestFrontNoticeScopedToPage();
+                TestLeaderboardRowNames();
                 TestOpportunitySpawnPreviewFlow();
                 TestMultiOpeningPreviewFlow();
                 TestLocalGrowthPreviewFlow(false);
@@ -5302,6 +5303,25 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity offline bite guard preview starts and retries without settlement");
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestLeaderboardRowNames()
+        {
+            var fit = typeof(SnakeGameApp).GetMethod("FitRowName", BindingFlags.Static | BindingFlags.NonPublic);
+            Require(fit != null, "the ranking has no row-name fitter");
+            string Fit(string name) => (string)fit.Invoke(null, new object[] { name, 28, 400f });
+            Require(Fit("铃兰") == "铃兰", "a short ranking name was altered");
+            Require(Fit("") == "", "an empty ranking name was not empty");
+            foreach (var longName in new[] { "背刺之王不服就干一整天绝不后退的挑战者", "SNAKE_PRO_CHAMPION_2026_DAILY_RUN", "打不过就绕后打不过就绕后打不过就绕后打不过就绕后" })
+            {
+                string fitted = Fit(longName);
+                Require(fitted.EndsWith("…") && fitted.Length < longName.Length,
+                    "a long ranking name was not cut: " + longName);
+                float width = 0f;
+                foreach (char c in fitted) width += c <= 0x7f ? 28f * (c == ' ' ? .32f : .56f) : 28f * 1.02f;
+                Require(width <= 400f, "a fitted ranking name still overflows its column: " + fitted);
+            }
+            Debug.Log("PASS Unity long ranking names stay inside their column");
         }
 
         private static void TestFrontNoticeScopedToPage()

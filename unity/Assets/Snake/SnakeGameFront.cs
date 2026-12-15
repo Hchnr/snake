@@ -828,6 +828,18 @@ namespace SnakeClub
             });
         }
 
+        // The front screens are authored in a 1080x1920 box centred inside the safe area. On a
+        // 19.5:9 phone that box does not reach the screen edges, and the pool art used to stop
+        // at the box, so the player saw flat clear-colour bands above and below every front
+        // page. This returns the box grown to the whole screen in design units so the
+        // background can bleed into those bands.
+        private Rect FrontFullScreenRect()
+        {
+            SafeUiMetrics(out float uiScale, out float uiLeft, out float uiTop);
+            if (uiScale <= 0f) return new Rect(0, 0, 1080, 1920);
+            return new Rect(-uiLeft / uiScale, -uiTop / uiScale, Screen.width / uiScale, Screen.height / uiScale);
+        }
+
         private void DrawFront()
         {
             if (Event.current.type == EventType.KeyDown && frontPage == "home")
@@ -841,8 +853,8 @@ namespace SnakeClub
             if (developerRooms) { if (homeAvatar != null) homeAvatar.Visible = false; DrawLegacyMenu(); return; }
             if (frontPage == "home" || frontPage == "skins") return;
             if (homeAvatar != null) { homeAvatar.Visible = frontPage == "caves"; homeAvatar.Skin = EffectiveSkin; }
-            if (caveBackground != null) GUI.DrawTexture(new Rect(0, 0, 1080, 1920), caveBackground, ScaleMode.ScaleAndCrop);
-            Color old = GUI.color; GUI.color = new Color(.015f, .035f, .065f, .28f); GUI.DrawTexture(new Rect(0, 0, 1080, 1920), Texture2D.whiteTexture); GUI.color = old;
+            if (caveBackground != null) GUI.DrawTexture(FrontFullScreenRect(), caveBackground, ScaleMode.ScaleAndCrop);
+            Color old = GUI.color; GUI.color = new Color(.015f, .035f, .065f, .28f); GUI.DrawTexture(FrontFullScreenRect(), Texture2D.whiteTexture); GUI.color = old;
             if (frontPage == "home") DrawHome();
             else if (frontPage == "skins") DrawSkins();
             else if (frontPage == "talents") DrawTalents();
@@ -1158,8 +1170,9 @@ namespace SnakeClub
             FrontHeader("每日挑战榜", board != null ? board.date + " · " + DailyMatch.RulesVersion + " · 真实玩家" : "真实玩家 · 统一规则 · 成绩经回放验证");
             // An empty board used to keep the full 1110 high card and print one lonely line in
             // the middle of it, so the page read as a broken table. The card now shrinks to the
-            // size of the explanation it actually has.
-            Panel(new Rect(80, 315, 920, board == null ? 620 : 1110), new Color(.025f, .08f, .14f, .94f));
+            // size of the explanation or the rows it actually has.
+            int shownRows = board == null || board.rows == null ? 0 : Math.Min(8, board.rows.Count);
+            Panel(new Rect(80, 315, 920, board == null ? 620 : 250 + shownRows * 102), new Color(.025f, .08f, .14f, .94f));
             if (board == null)
             {
                 bool loading = string.IsNullOrEmpty(frontNotice);
@@ -1171,11 +1184,15 @@ namespace SnakeClub
                 string position = board.rank > 0 ? "今日最佳第 " + board.rank + " 名 / " + board.total + " 人" : "完成挑战后参与排名";
                 if (board.rank > 1) position += board.gap == 0 ? " · 同分先达到者领先" : " · 距上一名 " + board.gap + " 分";
                 Label(new Rect(115, 345, 850, 90), position, 28, new Color(.71f, .96f, .84f), TextAnchor.MiddleCenter, true);
-                if (board.rows != null) for (int i = 0; i < Math.Min(8, board.rows.Count); i++)
+                // Alternating bands keep the eye on one row: rank, name and score are far apart
+                // and eight unbroken lines used to read as one block of text.
+                for (int i = 0; i < shownRows; i++)
+                    Panel(new Rect(125, 458 + i * 102, 830, 92), new Color(1f, 1f, 1f, i % 2 == 0 ? .05f : .015f));
+                for (int i = 0; i < shownRows; i++)
                 {
                     var row = board.rows[i];
                     Label(new Rect(140, 470 + i * 102, 160, 70), "#" + row.rank, 32, new Color(1f, .82f, .43f), TextAnchor.MiddleLeft, true);
-                    Label(new Rect(290, 470 + i * 102, 430, 70), row.name, 28, Color.white, TextAnchor.MiddleLeft);
+                    Label(new Rect(290, 470 + i * 102, 430, 70), FitRowName(row.name, 28, 400f), 28, Color.white, TextAnchor.MiddleLeft);
                     Label(new Rect(700, 470 + i * 102, 180, 70), row.score.ToString(), 30, Color.white, TextAnchor.MiddleRight, true);
                 }
             }
@@ -1196,6 +1213,27 @@ namespace SnakeClub
             if (busy) return;
             busy = true;
             api.Post(route, request, reply => { busy = false; frontNotice = reply.ok ? "已保存" : reply.error; after?.Invoke(reply); });
+        }
+
+        // Ranking names come from other players. A long one used to shrink only its own row
+        // through the font floor, so the table mixed sizes; cutting it once keeps eight rows
+        // on one size and the score column aligned.
+        private static string FitRowName(string name, int size, float width)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            float Advance(char c) => c <= 0x7f ? size * (c == ' ' ? .32f : .56f) : size * 1.02f;
+            float total = 0f;
+            foreach (char c in name) total += Advance(c);
+            if (total <= width) return name;
+            var kept = new System.Text.StringBuilder();
+            float used = 0f, limit = width - Advance('…');
+            foreach (char c in name)
+            {
+                float advance = Advance(c);
+                if (used + advance > limit) break;
+                kept.Append(c); used += advance;
+            }
+            return kept.Length == 0 ? "…" : kept + "…";
         }
 
         private void DrawRewardOffer(Rect rect)
