@@ -243,3 +243,11 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 证据：`/tmp/vp-share/540x960/result-share.png`（首轮单档）、`/tmp/vp-share2/{320x568,393x852,540x960}/result-share.png`（三档：`再来一局` 独占一行，`返回大厅`+`挑战好友` 成对，`看广告再得 120 金币` 第三行，320 下仍未压边、未溢出卡片）。三视口 PASS 68/68/60 → 70/70/62，每档 19 张帧（新增 `result-share.png`）。
 - 局限：`share` / `adCoins` 是夹具直接赋的局部值，验证的是「按钮存在时的版式」，不验证分享令牌与广告奖励的真实链路；同帧仍带「开局候选试玩」提示（离屏文案），说明它是一次合成状态而非真实账号结算。
 - 同批次发现但未在本节修复：393×852 与 320×568 的结算浮层在屏幕上下各留一条可见战场的带子（uGUI 遮罩没有整屏出血，和先前 IMGUI 前端页那类问题同源），下一节处理。
+
+结算浮层整屏出血（2026-12-11 补）
+- 问题：393×852（19.5:9）与 320×568 的结算页在屏幕最上、最下各留一条可见战场。uGUI 的 `Portrait layout` 固定 1080×1920 居中，而遮罩 `Result veil` 原先是 `resultPage` 的子物体、跟着 layout 一起缩放，安全区（全屏拉伸）比 layout 高出来的部分就没有遮罩，露出正在跑的对局底色。
+- 量化（393×852，中间列与左侧 x=10 两处取样）：修复前 y=0～78 与 y=781～851 分别是 ≈(65,112,155) / (65,100,145) 的亮蓝战场，y=90～760 才是 ≈(15,26,43) 的遮罩色；修复后 y=0 起就是 (15,27,45)，y 到 851 仍是 (15,26,43)，上下不再有分界。320×568 是 16:9，layout 与安全区同高，修复前后逐像素一致（本来就没有带子），540×960 同理。
+- 修法（只改 UI，`unity/Assets/Snake/HomeScreen.cs`）：把 `resultVeil` 从 `resultPage` 移到 `safe` 下，`anchorMin=0 / anchorMax=1 / offsetMin=offsetMax=0` 拉伸到整屏，`SetSiblingIndex(0)` 让它排在 `Portrait layout` 之前（卡片、文字、撒花仍在遮罩之上），`raycastTarget = true` 使落在遮罩上的点击不会穿透到战场；`BuildResultPage` 末尾与 `SetPage(...)` 里 `results` 的开关同步切换遮罩显隐。卡片几何、文案、结算规则与胜负判定一行未改。
+- 证据：`python3 scripts/verify-mobile-viewports.py --keep /tmp/vp-veil` → 320×568 / 393×852 / 540×960 = PASS 70 / 70 / 62、`exit=0`、每档 19 帧（含 `pause.png`、`result.png`、`result-win.png`、`result-share.png`），三份 `run.log` 无 `FAIL`、`Timed out`、`note:`；增长相机 20 → 24.615/24.623/24.373 → 21.103/20.75/20.5，与上一轮同视口一致（渲染层改动不影响模拟）。对照 `/tmp/vp-share2/{393x852,320x568}/result-share.png`：新帧的 `再来一局`、`返回大厅`+`挑战好友`、`看广告再得 120 金币` 三行位置与卡片内边距不变，`result-win.png` 的撒花仍在卡内、未压文字。
+- 回归：`PASS Unity result veil reaches the screen edges instead of the letterboxed layout`——父物体必须是 `Safe area`、anchor 与 offset 必须拉伸、世界矩形与安全区一致（±1）、`siblingIndex == 0` 且第 1 个子物体是 `Portrait layout`、主页与衣橱页隐藏、回到结算页时重新出现；`test-unity` 101 → 102 项全绿，`check-unity-compile` 0 警告 0 错误，`npm test` 4 + 43 + 43 全绿。
+- 局限：断言在编辑模式 canvas 下比较「遮罩矩形 == 安全区矩形」，真机刘海/安全区 inset、DPR 与 WebGL 侧的实际出血仍未验；带子的宽度由 `min(safeW/1080, safeH/1920)` 的留白决定，本次只覆盖三档竖屏。

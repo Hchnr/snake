@@ -16,6 +16,7 @@ namespace SnakeClub
         private readonly List<Vector2> resultSparkOrigins = new List<Vector2>();
         private Canvas canvas;
         private RectTransform safe, layout, homePage, skinPage, resultPage, resultCard, resultRetryRect, resultMenuRect, settingsModal;
+        private Image resultVeil;
         private RawImage background, portrait, skinPortrait, skinArenaPreview, resultPortrait;
         private Text skinPreviewModeText, skinPreviewNotice;
         private bool skinArenaMode;
@@ -167,6 +168,7 @@ namespace SnakeClub
             if (resultPage.gameObject.activeSelf != results)
             {
                 resultPage.gameObject.SetActive(results);
+                resultVeil.gameObject.SetActive(results);
                 if (results) { resultOpenedAt = Time.unscaledTime; resultWon = false; }
             }
             if (background.enabled == results) background.enabled = !results;
@@ -351,8 +353,16 @@ namespace SnakeClub
         private void BuildResultPage()
         {
             resultPage = NewRect("Result page", layout); Position(resultPage, new Rect(0, 0, 1080, 1920));
-            var veil = Panel("Result veil", resultPage, new Rect(0, 0, 1080, 1920), new Color(.015f, .035f, .08f, .82f));
-            veil.raycastTarget = true;
+            // The veil has to reach the screen edges: the portrait layout is letterboxed on
+            // tall phones (19.5:9) and a veil sized with it left strips of the live match
+            // visible above and below the result card. Stretch it to the safe area instead
+            // and keep it behind the layout so the card still draws on top.
+            resultVeil = Panel("Result veil", safe, new Rect(0, 0, 1080, 1920), new Color(.015f, .035f, .08f, .82f));
+            resultVeil.rectTransform.anchorMin = Vector2.zero;
+            resultVeil.rectTransform.anchorMax = Vector2.one;
+            resultVeil.rectTransform.offsetMin = resultVeil.rectTransform.offsetMax = Vector2.zero;
+            resultVeil.transform.SetSiblingIndex(0);
+            resultVeil.raycastTarget = true;
             resultCard = NewRect("Result card", resultPage); Position(resultCard, new Rect(75, 270, 930, 1370));
             Panel("Result glow", resultCard, new Rect(0, 0, 930, 1370), new Color(.045f, .15f, .22f, .96f));
             Panel("Result accent", resultCard, new Rect(95, 120, 740, 660), new Color(.11f, .42f, .43f, .28f));
@@ -387,6 +397,7 @@ namespace SnakeClub
             resultAd = MakeButton("Result ad", resultCard, new Rect(170, 1275, 590, 80), new Color(.32f, .42f, .53f, .96f), () => onResultAd?.Invoke());
             resultAdText = MakeText("Ad label", resultAd.transform, new Rect(0, 0, 590, 80), "", 23, Color.white, TextAnchor.MiddleCenter, true);
             resultPage.gameObject.SetActive(false);
+            resultVeil.gameObject.SetActive(false);
         }
 
         private void BuildSkinPage()

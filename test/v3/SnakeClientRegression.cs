@@ -695,6 +695,25 @@ namespace SnakeClub.Tests.Editor
                     !menuBounds.Overlaps(adBounds) && !shareBounds.Overlaps(adBounds) &&
                     cardBounds.Contains(adBounds.min) && cardBounds.Contains(adBounds.max),
                     "result controls overlapped or the ad action exceeded the card");
+                var resultVeilImage = Array.Find(owner.GetComponentsInChildren<Image>(true), i => i.name == "Result veil");
+                if (resultVeilImage == null) throw new Exception("the result page lost its full screen veil");
+                var veilRect = resultVeilImage.rectTransform;
+                var veilBounds = Bounds(veilRect);
+                var safeBounds = Bounds((RectTransform)veilRect.parent);
+                var cardBoundsAfter = Bounds((RectTransform)FindText("Result title").transform.parent);
+                // Tall phones letterbox the 1080 x 1920 portrait layout, so a veil parented
+                // to the layout left strips of the live match visible above and below the
+                // card. It must stretch over the safe area (the whole screen) and stay the
+                // first sibling so the card, its text and the confetti still draw on top.
+                Require(veilRect.parent.name == "Safe area" && veilRect.anchorMin == Vector2.zero && veilRect.anchorMax == Vector2.one &&
+                    veilRect.offsetMin == Vector2.zero && veilRect.offsetMax == Vector2.zero &&
+                    Mathf.Abs(veilBounds.width - safeBounds.width) <= 1f && Mathf.Abs(veilBounds.height - safeBounds.height) <= 1f &&
+                    veilRect.GetSiblingIndex() == 0 && ((RectTransform)veilRect.parent).GetChild(1).name == "Portrait layout",
+                    "the result veil must reach the screen edges instead of the letterboxed layout: veil=" + veilBounds +
+                    " safe=" + safeBounds + " card=" + cardBoundsAfter);
+                screen.SetPage(false); Require(!resultVeilImage.gameObject.activeSelf, "the result veil stayed visible on the home page");
+                screen.SetPage(false, true); Require(resultVeilImage.gameObject.activeSelf, "the result veil did not come back with the result page");
+                Debug.Log("PASS Unity result veil reaches the screen edges instead of the letterboxed layout");
                 screen.SetResult("挑战结束", "得分 100", "", "正在结算…", false, true, 0);
                 FindButton("Result retry").onClick.Invoke();
                 Require(retried == 1 && FindButton("Result share").gameObject.activeSelf, "result actions are not wired");
