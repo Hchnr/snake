@@ -496,6 +496,28 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         after = '''                        if (diagnosticMatchCount == 4) { busy = false; share = true; adCoins = 120; }
 ''' + before
         code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_RESIZE_SCREENSHOT'):
+        # Mobile browsers resize the canvas whenever the URL bar collapses or the
+        # window is split, so the safe area has to re-fit the portrait layout at
+        # runtime. Report the screen, the safe area and the visible page in screen
+        # pixels so the probe can prove the layout still fits after a resize.
+        home_path = project / 'Assets/Snake/HomeScreen.cs'
+        home = home_path.read_text()
+        before = '            lastSafe = bounds; lastSize = new Vector2Int(Screen.width, Screen.height);'
+        after = before + '''
+            if (resultPage != null && resultPage.gameObject.activeSelf)
+            {
+                var diagnosticSafeCorners = new Vector3[4];
+                safe.GetWorldCorners(diagnosticSafeCorners);
+                var diagnosticPageCorners = new Vector3[4];
+                resultPage.GetWorldCorners(diagnosticPageCorners);
+                Debug.Log("SNAKE_TOUCH_RESIZE " + Screen.width + " " + Screen.height + " | safe " +
+                    (int)diagnosticSafeCorners[0].x + " " + (int)diagnosticSafeCorners[0].y + " " +
+                    (int)diagnosticSafeCorners[2].x + " " + (int)diagnosticSafeCorners[2].y + " | page " +
+                    (int)diagnosticPageCorners[0].x + " " + (int)diagnosticPageCorners[0].y + " " +
+                    (int)diagnosticPageCorners[2].x + " " + (int)diagnosticPageCorners[2].y);
+            }'''
+        home_path.write_text(inject_once(home, before, after))
     if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private bool diagnosticGrowthHome;\n' + before)

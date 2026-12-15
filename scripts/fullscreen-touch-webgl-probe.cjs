@@ -785,6 +785,26 @@ async function main() {
       fs.writeFileSync(process.env.SNAKE_TOUCH_RESULT_RECORD_SCREENSHOT, Buffer.from(recordScreenshot.data, 'base64'));
       console.log('PASS result page with the new record line captured at this viewport');
     }
+    if (process.env.SNAKE_TOUCH_RESIZE_SCREENSHOT) {
+      // Mobile browsers shrink the canvas when the URL bar collapses, so the portrait
+      // layout has to re-fit the new safe area instead of keeping its old scale. The page
+      // reports the screen, the safe area and its own page rect in screen pixels.
+      index = events.length;
+      const shrunkenHeight = Math.round(viewportHeight * 0.82);
+      await call('Emulation.setDeviceMetricsOverride', { width: viewportWidth, height: shrunkenHeight, deviceScaleFactor: 1, mobile: true });
+      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_RESIZE ')), 'layout re-fits after the canvas resize');
+      const resizeReport = events.filter(e => e.includes('SNAKE_TOUCH_RESIZE ')).pop() || '';
+      const numbers = (resizeReport.match(/-?\d+/g) || []).map(Number);
+      const [width, height, safeLeft, safeBottom, safeRight, safeTop, pageLeft, pageBottom, pageRight, pageTop] = numbers;
+      if (numbers.length !== 10 || width !== viewportWidth || height !== shrunkenHeight)
+        throw new Error('the canvas resize did not reach the game: ' + resizeReport);
+      if (pageLeft < safeLeft - 1 || pageBottom < safeBottom - 1 || pageRight > safeRight + 1 || pageTop > safeTop + 1)
+        throw new Error('the portrait layout no longer fits the safe area after the resize: ' + resizeReport);
+      await delay(500);
+      const resizedScreenshot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_RESIZE_SCREENSHOT, Buffer.from(resizedScreenshot.data, 'base64'));
+      console.log('PASS result page still fits the safe area after the canvas shrinks to ' + viewportWidth + 'x' + shrunkenHeight);
+    }
   }
 }
 main().then(() => {

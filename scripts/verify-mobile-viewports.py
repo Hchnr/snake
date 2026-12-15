@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'settings.png', 'wardrobe.png')
+FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized.png', 'settings.png', 'wardrobe.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -103,6 +103,9 @@ def run(viewport, keep, reduced=False):
         # The "新纪录" line only prints above the stored local best, so a fifth match
         # eats before it is eliminated.
         'SNAKE_TOUCH_RESULT_RECORD_SCREENSHOT': os.path.join(capture, 'result-record.png'),
+        # Mobile browsers resize the canvas when the URL bar collapses, so the last frame
+        # shrinks the viewport and proves the portrait layout re-fits the safe area.
+        'SNAKE_TOUCH_RESIZE_SCREENSHOT': os.path.join(capture, 'resized.png'),
         # The matrix rebuilds and replays the whole probe three times in a row on
         # the same machine, so allow the browser run a wider ceiling than default.
         'SNAKE_TOUCH_PROBE_TIMEOUT': '300',
