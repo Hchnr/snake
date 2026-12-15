@@ -477,9 +477,18 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_RESULT_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
-        code = inject_once(code, before, '        private int diagnosticMatchCount;\n        private bool diagnosticFinishMatch;\n        private PveFixedWorld diagnosticLastWorld;\n' + before)
+        code = inject_once(code, before, '        private int diagnosticMatchCount;\n        private bool diagnosticFinishMatch;\n        private bool diagnosticWinMatch;\n        private PveFixedWorld diagnosticLastWorld;\n' + before)
         before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
-        after = '                        Debug.Log("SNAKE_TOUCH_RESULT " + outcome + " | " + details.Replace("\\n", " | "));\n' + before
+        after = '''                        {
+                            // Report the retry button's screen centre: the probe needs it to
+                            // replay a second result layout, and guessing canvas scale per
+                            // viewport is exactly the kind of fragility a gate cannot carry.
+                            var diagnosticRetryField = typeof(HomeScreen).GetField("resultRetryRect", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                            var diagnosticRetry = diagnosticRetryField == null ? null : (RectTransform)diagnosticRetryField.GetValue(homeScreen);
+                            Vector2 diagnosticRetryCenter = diagnosticRetry == null ? Vector2.zero : diagnosticRetry.TransformPoint(diagnosticRetry.rect.center);
+                            Debug.Log("SNAKE_TOUCH_RESULT " + outcome + " | " + details.Replace("\\n", " | ") + " | " + (int)diagnosticRetryCenter.x + " " + (int)diagnosticRetryCenter.y);
+                        }
+''' + before
         code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
@@ -595,6 +604,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         # counter keys off the world instance because this hook runs every frame.
         shield_override += '''            if (!ReferenceEquals(diagnosticLastWorld, fixedPve)) { diagnosticLastWorld = fixedPve; diagnosticMatchCount++; }
             diagnosticFinishMatch = diagnosticMatchCount >= 2;
+            diagnosticWinMatch = diagnosticMatchCount >= 3;
 '''
     if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
         shield_override += '''            var diagnosticThreatFighters = (PveFixedFighter[])fixedPve.Fighters;
@@ -684,8 +694,14 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_RESULT_SCREENSHOT'):
         after = after.replace('                runInputs.Add(heading);', '''                if (diagnosticFinishMatch && fixedPve.Tick == 2)
                 {
-                    fixedPve.Fighters[0].alive = false;
-                    typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
+                    // Match 2 loses (the loss layout), match 3 wins (the victory layout
+                    // with its record line and confetti). Only the elimination is forced:
+                    // the world settles the round itself, so the winner, the title and the
+                    // advice still come from the production rules.
+                    if (diagnosticWinMatch)
+                        for (int i = 1; i < fixedPve.Fighters.Count; i++) fixedPve.Fighters[i].alive = false;
+                    else
+                        fixedPve.Fighters[0].alive = false;
                 }
                 runInputs.Add(heading);''')
     if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):

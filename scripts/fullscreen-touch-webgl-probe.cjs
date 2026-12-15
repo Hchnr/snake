@@ -740,6 +740,32 @@ async function main() {
     const resultScreenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_RESULT_SCREENSHOT, Buffer.from(resultScreenshot.data, 'base64'));
     console.log('PASS result page reached from the hub after leaving a match');
+    if (process.env.SNAKE_TOUCH_RESULT_WIN_SCREENSHOT) {
+      // The victory layout is the other half of the same page (record line, confetti over
+      // the stats), so replay it from the result page's own retry button: the fixture
+      // ends match 3 with the opponents down instead of the player. The button centre is
+      // reported by the page itself, because the uGUI canvas does not scale like the
+      // IMGUI overlay these taps otherwise use.
+      const resultReport = events.filter(e => e.includes('SNAKE_TOUCH_RESULT ')).pop() || '';
+      const retryReport = resultReport.match(/\| (\d+) (\d+)\s*$/);
+      if (!retryReport) throw new Error('result page did not report its retry button: ' + resultReport);
+      index = events.length;
+      // The page reports screen pixels (origin at the bottom-left); every other tap in
+      // this probe speaks the 540x960 reference frame, so convert instead of assuming
+      // they coincide.
+      await tap((Number(retryReport[1]) - viewportLeft) / viewportScale,
+        (viewportHeight - Number(retryReport[2]) - viewportTop) / viewportScale);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_READY'), 'third match starts from the result page');
+      await touch('touchStart', [point(200, 500, 1)]); await delay(100);
+      await touch('touchMove', [point(200, 460, 1)]);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_TICK'), 'third match steps');
+      await touch('touchEnd', []);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_RESULT '), 'victory result page');
+      await delay(500);
+      const winScreenshot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_RESULT_WIN_SCREENSHOT, Buffer.from(winScreenshot.data, 'base64'));
+      console.log('PASS victory result page captured at this viewport');
+    }
   }
 }
 main().then(() => {
