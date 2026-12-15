@@ -670,11 +670,13 @@ async function main() {
   // centres Unity reports for the live layout instead of a fixed reference spot.
   // Unity reports design-space points; this probe works in 540 x 960, so halve.
   const reported = events.filter(e => e.includes('SNAKE_TOUCH_PAUSE_BUTTONS ')).pop();
-  const reportedMatch = reported && reported.match(/SNAKE_TOUCH_PAUSE_BUTTONS (\d+) (\d+) (\d+) (\d+)/);
+  const reportedMatch = reported && reported.match(/SNAKE_TOUCH_PAUSE_BUTTONS (\d+) (\d+) (\d+) (\d+)(?: (\d+) (\d+))?/);
   const pauseResumePoint = reportedMatch
     ? [Number(reportedMatch[1]) / 2, Number(reportedMatch[2]) / 2] : [270, 525];
   const pauseViewPoint = reportedMatch
     ? [Number(reportedMatch[3]) / 2, Number(reportedMatch[4]) / 2] : [350, 579];
+  const pauseMenuPoint = reportedMatch && reportedMatch[5]
+    ? [Number(reportedMatch[5]) / 2, Number(reportedMatch[6]) / 2] : [170, 591];
   const viewIndex = events.length; await tap(pauseViewPoint[0], pauseViewPoint[1]);
   await waitFor(() => hasSince(viewIndex, 'SNAKE_TOUCH_VIEW 1'), 'paused view preference');
   await delay(600);
@@ -716,6 +718,28 @@ async function main() {
     fs.writeFileSync(process.env.SNAKE_TOUCH_EXHAUSTED_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
     await touch('touchEnd', []);
     console.log('PASS held second finger for at least 165 boosted simulation steps');
+  }
+  if (process.env.SNAKE_TOUCH_RESULT_SCREENSHOT) {
+    // Every real run ends on the result page, so it deserves permanent frames at every
+    // viewport. Leave the first match through the pause menu (a path the gate otherwise
+    // never walks) and start the fixture's second match, which ends on its first tick.
+    index = events.length; await tap(80, 160);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_PAUSED 1'), 'pause before leaving the match');
+    index = events.length; await tap(pauseMenuPoint[0], pauseMenuPoint[1]);
+    await delay(800);
+    await tap(270, 710); await delay(300); await tap(270, 640);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_READY'), 'second match starts after leaving');
+    // A match only steps once the player gives the first drag, so the synthetic finish
+    // would never be reached by waiting alone.
+    await touch('touchStart', [point(200, 500, 1)]); await delay(100);
+    await touch('touchMove', [point(200, 460, 1)]);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_TICK'), 'second match steps');
+    await touch('touchEnd', []);
+    await waitFor(() => hasSince(index, 'SNAKE_TOUCH_RESULT '), 'result page of the finished match');
+    await delay(500);
+    const resultScreenshot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_RESULT_SCREENSHOT, Buffer.from(resultScreenshot.data, 'base64'));
+    console.log('PASS result page reached from the hub after leaving a match');
   }
 }
 main().then(() => {

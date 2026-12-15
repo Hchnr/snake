@@ -15,7 +15,7 @@ namespace SnakeClub
         private readonly List<Graphic> resultSparks = new List<Graphic>();
         private readonly List<Vector2> resultSparkOrigins = new List<Vector2>();
         private Canvas canvas;
-        private RectTransform safe, layout, homePage, skinPage, resultPage, resultCard, resultRetryRect, settingsModal;
+        private RectTransform safe, layout, homePage, skinPage, resultPage, resultCard, resultRetryRect, resultMenuRect, settingsModal;
         private RawImage background, portrait, skinPortrait, skinArenaPreview, resultPortrait;
         private Text skinPreviewModeText, skinPreviewNotice;
         private bool skinArenaMode;
@@ -338,6 +338,11 @@ namespace SnakeClub
             Set(resultOutcome, outcome ?? ""); Set(resultDetails, detailsText);
             resultRetry.interactable = !busy;
             if (resultShare.gameObject.activeSelf != canShare) resultShare.gameObject.SetActive(canShare);
+            // 返回大厅 is built as the left half of a two-button row. When 挑战好友 is
+            // unavailable (offline practice, no share target) the pair collapses and the
+            // lone button used to keep its left slot, leaving the row visibly lopsided.
+            if (resultMenuRect != null)
+                resultMenuRect.anchoredPosition = new Vector2(canShare ? 125 : 377, -1155);
             bool canAd = adCoins > 0;
             if (resultAd.gameObject.activeSelf != canAd) resultAd.gameObject.SetActive(canAd);
             Set(resultAdText, "看广告再得 " + adCoins + " 金币");
@@ -375,6 +380,7 @@ namespace SnakeClub
             resultRetryRect = resultRetry.GetComponent<RectTransform>();
             MakeText("Retry label", resultRetry.transform, new Rect(0, 0, 680, 120), "再来一局", 36, Color.white, TextAnchor.MiddleCenter, true);
             var menu = MakeButton("Result menu", resultCard, new Rect(125, 1155, 325, 100), new Color(.18f, .30f, .40f, .98f), () => onResultMenu?.Invoke());
+            resultMenuRect = menu.GetComponent<RectTransform>();
             MakeText("Menu label", menu.transform, new Rect(0, 0, 325, 100), "返回大厅", 28, Color.white, TextAnchor.MiddleCenter, true);
             resultShare = MakeButton("Result share", resultCard, new Rect(480, 1155, 325, 100), new Color(.26f, .38f, .65f, .98f), () => onResultShare?.Invoke());
             MakeText("Share label", resultShare.transform, new Rect(0, 0, 325, 100), "挑战好友", 28, Color.white, TextAnchor.MiddleCenter, true);

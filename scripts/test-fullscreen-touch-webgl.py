@@ -475,6 +475,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     before = '        [NonSerialized] private bool initializedInDomain;'
     after = '        private bool touchDiagnosticHome;\n' + before
     code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_RESULT_SCREENSHOT'):
+        before = '        [NonSerialized] private bool initializedInDomain;'
+        code = inject_once(code, before, '        private int diagnosticMatchCount;\n        private bool diagnosticFinishMatch;\n        private PveFixedWorld diagnosticLastWorld;\n' + before)
+        before = '                        homeScreen.SetResult(title, stats, outcome, details, busy, share, adCoins, highlight, resultWon);'
+        after = '                        Debug.Log("SNAKE_TOUCH_RESULT " + outcome + " | " + details.Replace("\\n", " | "));\n' + before
+        code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_GROWTH_HOME_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private bool diagnosticGrowthHome;\n' + before)
@@ -581,6 +587,15 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             for (int i = 1; i < boundaryFighters.Length; i++) boundaryFighters[i].alive = false;
             Debug.Log("SNAKE_TOUCH_BOUNDARY_FIXTURE");
 '''
+    if os.environ.get('SNAKE_TOUCH_RESULT_SCREENSHOT'):
+        # The result page is the screen every run ends on, but the only deterministic
+        # way to reach it without touching rules is a synthetic finish. Count matches
+        # instead of killing the first one, so the probe can run its whole flow and
+        # only the deliberate second match ends (on its second simulated tick). The
+        # counter keys off the world instance because this hook runs every frame.
+        shield_override += '''            if (!ReferenceEquals(diagnosticLastWorld, fixedPve)) { diagnosticLastWorld = fixedPve; diagnosticMatchCount++; }
+            diagnosticFinishMatch = diagnosticMatchCount >= 2;
+'''
     if os.environ.get('SNAKE_TOUCH_HEAD_THREAT_SCREENSHOT'):
         shield_override += '''            var diagnosticThreatFighters = (PveFixedFighter[])fixedPve.Fighters;
             diagnosticThreatFighters[0] = new PveFixedFighter("you", new PveFixedMotion(0, 0, 0, 16));
@@ -666,6 +681,13 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                 }
                 if (fixedPve.Tick == 2) diagnosticGuardFreezeUntil = Time.realtimeSinceStartup + 3f;
                 runInputs.Add(heading);''')
+    if os.environ.get('SNAKE_TOUCH_RESULT_SCREENSHOT'):
+        after = after.replace('                runInputs.Add(heading);', '''                if (diagnosticFinishMatch && fixedPve.Tick == 2)
+                {
+                    fixedPve.Fighters[0].alive = false;
+                    typeof(PveFixedWorld).GetProperty("Finished").SetValue(fixedPve, true);
+                }
+                runInputs.Add(heading);''')
     if os.environ.get('SNAKE_TOUCH_COACHING_SCREENSHOT'):
         after = after.replace('                runInputs.Add(heading);', '''                if (fixedPve.Tick == 2)
                 {
@@ -746,7 +768,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     # rects use top-left origin in the 1080 x 1920 design space.
     before = '                if (Button(strengthGuide ? pauseResume : new Rect(265, 825, 550, 90), "继续对战", new Color(.10f, .60f, .49f), strengthGuide ? pauseButtonFont : 36)) paused = false;'
     after = '''                if (strengthGuide)
-                    Debug.Log("SNAKE_TOUCH_PAUSE_BUTTONS " + (int)pauseResume.center.x + " " + (int)pauseResume.center.y + " " + (int)pauseView.center.x + " " + (int)pauseView.center.y);
+                    Debug.Log("SNAKE_TOUCH_PAUSE_BUTTONS " + (int)pauseResume.center.x + " " + (int)pauseResume.center.y + " " + (int)pauseView.center.x + " " + (int)pauseView.center.y + " " + (int)pauseMenu.center.x + " " + (int)pauseMenu.center.y);
 ''' + before
     code = inject_once(code, before, after)
     if os.environ.get('SNAKE_TOUCH_VARY_LABELS') == '1':

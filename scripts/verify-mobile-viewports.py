@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'settings.png', 'wardrobe.png')
+FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'settings.png', 'wardrobe.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -89,6 +89,11 @@ def run(viewport, keep, reduced=False):
         # The talent page carries the longest conditional subtitles and one row
         # per talent, so it is the tightest IMGUI layout left untested.
         'SNAKE_TOUCH_TALENTS_SCREENSHOT': os.path.join(capture, 'talents.png'),
+        # The result page is where every run ends, and it was only ever proven by
+        # one-off shots. The probe leaves the first match through the pause menu and
+        # lets a synthetic finish end the second match, so the layout is captured by
+        # the real drawing code at every viewport in the same build.
+        'SNAKE_TOUCH_RESULT_SCREENSHOT': os.path.join(capture, 'result.png'),
         # The matrix rebuilds and replays the whole probe three times in a row on
         # the same machine, so allow the browser run a wider ceiling than default.
         'SNAKE_TOUCH_PROBE_TIMEOUT': '300',
