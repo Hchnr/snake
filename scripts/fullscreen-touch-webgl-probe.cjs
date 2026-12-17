@@ -348,6 +348,46 @@ async function main() {
     fs.writeFileSync(process.env.SNAKE_TOUCH_SETTINGS_SCREENSHOT, Buffer.from(settingsShot.data, 'base64'));
     console.log('PASS home settings modal opened at this viewport');
   }
+  if (process.env.SNAKE_TOUCH_SETTINGS_MUTED_SCREENSHOT) {
+    // The sound row is the only settings control whose state leaves the modal, so tapping it and
+    // then re-opening the modal proves the label follows the stored preference instead of a
+    // freshly repainted string. The row reports its own screen centre, converted back into the
+    // 540x960 reference frame the rest of the probe taps in.
+    const readSettings = () => {
+      const line = events.filter(e => e.includes('SNAKE_TOUCH_SETTINGS ')).pop() || '';
+      const match = line.match(/sound=(\d) music=(\d) view=(-?\d+) stored=(\d) \| (\d+) (\d+)\s*$/);
+      if (!match) throw new Error('the settings modal did not report its sound state: ' + line);
+      return { line, sound: Number(match[1]), stored: Number(match[4]),
+        x: (Number(match[5]) - viewportLeft) / viewportScale,
+        y: (viewportHeight - Number(match[6]) - viewportTop) / viewportScale };
+    };
+    const expectSound = (label, sound, stored) => {
+      const state = readSettings();
+      if (state.sound !== sound || state.stored !== stored) throw new Error(label + ': ' + state.line);
+      return state;
+    };
+    await waitFor(() => events.some(e => /SNAKE_TOUCH_SETTINGS sound=1 music=\d view=-?\d stored=1 \| /.test(e)), 'settings modal reports the sound state');
+    const openedSettings = expectSound('initial settings state', 1, 1);
+    let settingsIndex = events.length;
+    await tap(openedSettings.x, openedSettings.y);
+    await waitFor(() => events.slice(settingsIndex).some(e => /SNAKE_TOUCH_SETTINGS sound=0 music=\d view=-?\d stored=0 \| /.test(e)), 'the sound row mutes and stores it');
+    const mutedSettings = expectSound('muted settings state', 0, 0);
+    await delay(250);
+    const mutedShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_SETTINGS_MUTED_SCREENSHOT, Buffer.from(mutedShot.data, 'base64'));
+    console.log('PASS settings sound row mutes and writes the preference');
+    // Re-opening the modal reads that preference again, so the muted state has to come back
+    // from storage instead of from the label that was just drawn.
+    await tap(270, 710); await delay(400);
+    settingsIndex = events.length;
+    await tap(270, 910); await delay(400);
+    expectSound('muted settings state after reopening', 0, 0);
+    console.log('PASS settings sound stays muted after the modal is reopened');
+    settingsIndex = events.length;
+    await tap(mutedSettings.x, mutedSettings.y);
+    await waitFor(() => events.slice(settingsIndex).some(e => /SNAKE_TOUCH_SETTINGS sound=1 music=\d view=-?\d stored=1 \| /.test(e)), 'the sound row unmutes again');
+    expectSound('restored settings state', 1, 1);
+  }
   let homeViewIndex = events.length;
   await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 1'), 'home view preference');
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW -1'), 'home view preference cycle');

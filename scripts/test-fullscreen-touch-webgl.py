@@ -932,6 +932,32 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     before = '            viewPreference = GrowthView.NextPreference(viewPreference);'
     after = before + '\n            Debug.Log("SNAKE_TOUCH_VIEW " + viewPreference);'
     front = inject_once(front, before, after)
+    if os.environ.get('SNAKE_TOUCH_SETTINGS_MUTED_SCREENSHOT'):
+        # The settings modal is captured, but nothing proves the sound row actually flips the
+        # stored preference. Report the live state together with the row's own screen centre,
+        # so the probe taps the real button and then reads the stored value back.
+        home_path = project / 'Assets/Snake/HomeScreen.cs'
+        home = home_path.read_text()
+        before = '        private void BuildSettings()'
+        home = inject_once(home, before, '        [NonSerialized] private string diagnosticSettingsKey;\n\n' + before)
+        before = '            Set(settingsView, "强弱试玩视野：" + GrowthView.PreferenceLabel(viewPreference));'
+        after = before + '''
+            if (settingsModal != null && settingsSound != null)
+            {
+                var diagnosticSettingsNow = sound + "|" + music + "|" + viewPreference;
+                // Closing the modal forgets the last report, so re-opening it logs the stored
+                // state again instead of staying silent on an unchanged label.
+                if (!settingsModal.gameObject.activeSelf) diagnosticSettingsKey = null;
+                else if (diagnosticSettingsNow != diagnosticSettingsKey)
+                {
+                    var diagnosticSoundRow = (RectTransform)settingsSound.transform.parent;
+                    var diagnosticSoundCentre = diagnosticSoundRow.TransformPoint(diagnosticSoundRow.rect.center);
+                    diagnosticSettingsKey = diagnosticSettingsNow;
+                    Debug.Log("SNAKE_TOUCH_SETTINGS sound=" + (sound ? 1 : 0) + " music=" + (music ? 1 : 0) + " view=" + viewPreference +
+                        " stored=" + PlayerPrefs.GetInt("snake.v3.sound", 1) + " | " + (int)diagnosticSoundCentre.x + " " + (int)diagnosticSoundCentre.y);
+                }
+            }'''
+        home_path.write_text(inject_once(home, before, after))
     if os.environ.get('SNAKE_TOUCH_REDUCED_EFFECTS') == '1':
         before = '            reducedEffects = PlayerPrefs.GetInt("snake.v031.reducedEffects", 0) != 0;'
         front = inject_once(front, before, before + '\n            reducedEffects = true; // disposable low-quality fixture')
