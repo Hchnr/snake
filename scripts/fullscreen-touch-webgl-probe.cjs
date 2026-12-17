@@ -886,22 +886,36 @@ async function main() {
       await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT more'), 'open the more page for the depth mode');
       index = events.length; await tap(270, 590);
       await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=1'), 'first depth room starts');
-      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=False room=1')),
+      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=False room=1 shield=0 rebound=0 growth=0')),
         'depth loss page after the first room');
       await delay(500);
       const depthScreenshot = await call('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(process.env.SNAKE_TOUCH_DEPTH_SCREENSHOT, Buffer.from(depthScreenshot.data, 'base64'));
       console.log('PASS depth loss page captured at this viewport');
-      // The page's own retry starts the second room from the same button the player taps.
+      // The page's own retry starts the run over from room 1, which the fixture then clears.
       index = events.length; await tap(270, 516);
-      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=1'), 'second depth room starts');
-      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=True room=1')),
-        'depth bonus page after the room goal');
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=1'), 'restarted depth room starts');
+      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=True room=1 shield=0 rebound=0 growth=0')),
+        'room complete page after the room goal');
       await delay(500);
       const depthBonusScreenshot = await call('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(process.env.SNAKE_TOUCH_DEPTH_BONUS_SCREENSHOT, Buffer.from(depthBonusScreenshot.data, 'base64'));
-      console.log('PASS depth bonus page captured at this viewport');
-      index = events.length; await tap(270, 661);
+      console.log('PASS depth room complete page captured at this viewport');
+      // Pick the first bonus and prove it rides into the next room's page instead of just
+      // trusting the picture: the counter shows up in the report of room 2.
+      index = events.length; await tap(270, 475);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=2'), 'second depth room starts');
+      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=True room=2 shield=1 rebound=0 growth=0')),
+        'the picked shield bonus reaches the second room');
+      index = events.length; await tap(270, 535);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=3'), 'third depth room starts');
+      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=True room=3 shield=1 rebound=1 growth=0')),
+        'depth complete page after the boss room');
+      await delay(500);
+      const depthCompleteScreenshot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_DEPTH_COMPLETE_SCREENSHOT, Buffer.from(depthCompleteScreenshot.data, 'base64'));
+      console.log('PASS depth complete page captured at this viewport');
+      index = events.length; await tap(270, 580);
       await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'leave the depth mode through its exit button');
     }
   }

@@ -504,17 +504,25 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     if os.environ.get('SNAKE_TOUCH_DEPTH_SCREENSHOT'):
         # 秘境深潜 runs on a real arena round instead of the fixed PvE fixture, and its
         # result page is drawn by the IMGUI overlay rather than the uGUI home screen, so
-        # nothing above renders it. Two rounds cover both layouts: room 1 ends with the
-        # player eliminated, room 2 with the room goal met (one kill). Only state is
-        # injected; the title, the failure reason, the bonus summary and every button
-        # still come from the production rules.
+        # nothing above renders it. Four rooms cover every layout the page has: room 1 ends
+        # with the player eliminated (本次深潜结束), room 1 again with the room goal met
+        # (房间完成), then room 2 (star core) and room 3 (boss) so the run reaches
+        # 深潜完成. Only state is injected; the titles, the failure reason, the bonus
+        # summary and every button still come from the production rules.
         code = inject_once(code, '        [NonSerialized] private bool initializedInDomain;', '        private int diagnosticDepthRounds;\n        [NonSerialized] private bool initializedInDomain;')
         before = '                    if (inGame && !online) LocalPveRound.EndIfPlayerEliminated(arena, playerId);'
         after = '''                    if (inGame && depthMode && arena.State.phase == "running" && arena.State.tick == 2)
                     {
                         var diagnosticDepthPlayer = arena.State.snakes.Find(s => s.id == playerId);
                         if (diagnosticDepthRounds == 0) diagnosticDepthPlayer.alive = false;
-                        else diagnosticDepthPlayer.kills = 1;
+                        else if (diagnosticDepthRounds == 1) diagnosticDepthPlayer.kills = 1;
+                        else if (diagnosticDepthRounds == 2) diagnosticDepthPlayer.starPoints = 1;
+                        else
+                        {
+                            var diagnosticDepthBoss = arena.State.snakes.Find(s => s.boss);
+                            diagnosticDepthBoss.alive = false;
+                            diagnosticDepthBoss.eliminatedBy = playerId;
+                        }
                         diagnosticDepthRounds++;
                     }
 ''' + before
@@ -529,8 +537,10 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '            // Depth uses different rules and cannot be settled as an ordinary PvE match.\n            BeginPve(null);'
         after = '            Debug.Log("SNAKE_TOUCH_DEPTH_START room=" + depthRoom);\n' + before
         front = inject_once(front, before, after)
+        # The bonus counters ride along so the probe can prove a picked bonus carries into
+        # the next room instead of only trusting the screenshot.
         before = '        private void DrawDepthResult(SnakeState me)\n        {\n'
-        after = before + '            if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_DEPTH_RESULT won=" + depthWon + " room=" + depthRoom);\n'
+        after = before + '            if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_DEPTH_RESULT won=" + depthWon + " room=" + depthRoom + " shield=" + depthShield + " rebound=" + depthRebound + " growth=" + depthGrowth);\n'
         front = inject_once(front, before, after)
         front_path.write_text(front)
     if os.environ.get('SNAKE_TOUCH_RESIZE_HOME_SCREENSHOT'):
