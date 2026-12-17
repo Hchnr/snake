@@ -301,3 +301,11 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 像素证据：`/tmp/vp-settings-rows-all/393x852/settings-muted.png` 里弹窗音效行显示「音效：关」，同一帧大厅底栏的 `soundText` 也变成「音效：关」——一处开关同步了两个位置；`settings-simple.png` 里「音效：关 / 音乐：关 / 画面特效：简洁 / 新手提示：关」四行同时处于非默认态，音量仍 100%。
 - 覆盖与稳定性：`FRAMES` 26 → 28（新增 `settings-muted.png`、`settings-simple.png`），`--keep /tmp/vp-settings-rows-all` 三档 = PASS 94 / 94 / 86、`exit=0`、每档 28 帧；新增四条 PASS 文案（音效静音并写入偏好、重开弹窗仍静音、四行同时关掉的截图、音量五档循环）每档各出现 2 次（探针每档跑两轮），无 `FAIL`、`Timed out`、`note:`；增长相机 20 → 24.373 / 24.375 / 24.373 → 20.584 / 20.499 / 20.5。计数从 86 / 86 / 78 涨到 94 / 94 / 86（两轮各多四条断言）。
 - 局限：持久化只验证到「关闭再打开弹窗从 `PlayerPrefs` 读回」，没有刷新页面/重启进程级别的持久化；静音、音量对真实音频输出（`output.mute`、增益复位、实际电平）只有代码路径与偏好值，没有波形或电平证据；「画面特效：简洁」「新手提示：关」在**局内**的渲染差异没有逐帧对照（本轮只证明开关与存储一致，局内省电/无提示的画面仍缺证据）；震动行在本平台显示「当前平台不可用」，没有可点的状态。
+
+首发对局的局内引导卡（2026-12-11 补）
+- 动机：矩阵里所有局内帧都是拖完第一段之后的画面（`before.png` 等），没有 tick 0 的局内帧；而首发试玩是强弱试玩/正面对抗的引导态，底部有一张 `StrengthGuidancePanel`（1080 空间 `Rect(100,1790,880,100)`）写着「拖动任意位置开始 · 保护计时未启动 / 全屏拖动转向 · 双指加速」。这张卡之前没有任何像素或日志证据。
+- 做法：夹具在 `DrawFront` 里追踪当帧实际画出的引导卡：`diagnosticCoachCard` 依次取 `none` / `guidance`（`StrengthGuidancePanel`）/ `first`（`FirstRunHints` 那条 `Rect(100,550,880,100)` 的卡），值变化时打印 `SNAKE_TOUCH_COACH visible=<0|1> card=<none|guidance|first> tick=<n> hints=<0|1> first=<0|1>`。因为报的是「这一帧画了哪张卡」，而不是「某个条件是否成立」，所以不会出现条件为真但实际没画出来的假阳性。
+- 断言：`SNAKE_TOUCH_READY` 之后等 `SNAKE_TOUCH_COACH visible=1 card=guidance`，并断言同一行带 `hints=1 first=1`（引导卡只在首局且新手提示开启时出现），抓 `coach.png`；不符时探针把所有 `SNAKE_TOUCH_COACH` 行打进错误信息。
+- 证据：`/tmp/vp-coach-all/{320x568,393x852,540x960}/coach.png` 都能看到底部引导卡；`card=guidance tick=0 hints=1 first=1` 说明抓到的是强弱试玩引导卡，而不是 `FirstRunHints` 的精简条。
+- 覆盖与稳定性：`FRAMES` 28 → 29（新增 `coach.png`），`--keep /tmp/vp-coach-all` 三档 = PASS 96 / 96 / 88、`exit=0`、每档 29 帧，无 `FAIL`、`Timed out`、`note:`；增长相机 20 → 24.373 / 24.375 / 24.502 → 20.5 / 20.375 / 20.625。计数从 94 / 94 / 86 涨到 96 / 96 / 88（两轮各多一条断言）。
+- 发现与局限：`FirstRunHints` 那张带「关闭提示」按钮的卡（`card=first`）在当前流程里不可达——它的条件是 `firstRun && tutorialHints && !StrengthPreview`，而本构建的「试玩模式」入口直接进强弱试玩（`BeginDefaultStrengthPractice`），先打完一局后 `firstRun` 又变 false；本轮三档日志里只出现过 `card=guidance`，从未出现 `card=first`。所以「局内点关闭提示把新手提示关掉」的这一跳仍缺证据，现有证据只到设置页的偏好写入（上一节）与 tick 0 的引导卡渲染。要补这条，需要一条非强弱试玩的首局路径（或在首局前先关掉新手提示，但那样 `first` 卡同样不会出现），属于流程改造而不是纯取证，未擅自实施。

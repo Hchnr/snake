@@ -448,6 +448,19 @@ async function main() {
   homeViewIndex = events.length; await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 0'), 'restore default view');
   await tap(270, 710); await delay(300); await tap(270, 640);
   await waitFor(() => hasSince(0, 'SNAKE_TOUCH_READY'), 'start match');
+  if (process.env.SNAKE_TOUCH_COACH_SCREENSHOT) {
+    // The first practice match opens on the strength-preview guidance card, and until now no frame
+    // in the matrix ever showed that in-match HUD. The card reports which one it drew, so the
+    // probe can prove the coaching panel (not the plain first-run strip) is what got captured.
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_COACH visible=1 card=guidance tick='), 'in-match coaching card');
+    if (!events.some(e => e.includes('SNAKE_TOUCH_COACH visible=1 card=guidance') && e.includes('hints=1 first=1')))
+      throw new Error('the coaching card was drawn without the first-run state: ' +
+        events.filter(e => e.includes('SNAKE_TOUCH_COACH')).join(' | '));
+    await delay(250);
+    const coachShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_COACH_SCREENSHOT, Buffer.from(coachShot.data, 'base64'));
+    console.log('PASS the first match opens on the strength guidance card');
+  }
   if (process.env.SNAKE_TOUCH_REFERENCE === '1') {
     await waitFor(() => hasSince(0, 'SNAKE_TOUCH_REFERENCE_READY'), 'reference character selected for match');
     console.log('PASS local reference character selected for match');

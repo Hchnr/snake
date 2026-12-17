@@ -914,6 +914,38 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
 ''' + before + '''
             if (traceButton) Debug.Log("SNAKE_TOUCH_TRACE_BUTTON_AFTER " + Time.frameCount + " " + Event.current.type + " hot=" + GUIUtility.hotControl + " pressed=" + pressed);'''
         code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_COACH_SCREENSHOT'):
+        # The first practice match carries a coaching card with its own 关闭提示 button, but
+        # nothing proved the card is really gone afterwards instead of merely repainted somewhere
+        # else. Track which card the frame actually drew so the probe can report it.
+        before = '        private bool firstRun, tutorialHints = true, hasSteered, tutorialClosedLoop, tutorialRebounded, tutorialBoosted;'
+        code = inject_once(code, before, '        [NonSerialized] private string diagnosticCoachCard = "none", diagnosticCoachReported = "";\n\n' + before)
+        before = '''            if (showGuidance)
+            {
+                Panel(StrengthGuidancePanel, new Color(.025f, .08f, .14f, .90f));'''
+        after = '''            diagnosticCoachCard = "none";
+            if (showGuidance)
+            {
+                diagnosticCoachCard = "guidance";
+                Panel(StrengthGuidancePanel, new Color(.025f, .08f, .14f, .90f));'''
+        code = inject_once(code, before, after)
+        before = '                    Panel(new Rect(100, 550, 880, 100), new Color(.025f, .08f, .14f, .90f));'
+        code = inject_once(code, before, '                    diagnosticCoachCard = "first";\n' + before)
+        before = '''            }
+            if (!string.IsNullOrEmpty(status))
+            {
+                Panel(new Rect(110, 680, 860, 260)'''
+        after = '''            }
+            if (diagnosticCoachCard != diagnosticCoachReported)
+            {
+                diagnosticCoachReported = diagnosticCoachCard;
+                Debug.Log("SNAKE_TOUCH_COACH visible=" + (diagnosticCoachCard == "none" ? 0 : 1) + " card=" + diagnosticCoachCard +
+                    " tick=" + (state == null ? -1 : state.tick) + " hints=" + (tutorialHints ? 1 : 0) + " first=" + (firstRun ? 1 : 0));
+            }
+            if (!string.IsNullOrEmpty(status))
+            {
+                Panel(new Rect(110, 680, 860, 260)'''
+        code = inject_once(code, before, after)
     app_path.write_text(code)
     front_path = project / 'Assets/Snake/SnakeGameFront.cs'
     front = front_path.read_text()
