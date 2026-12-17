@@ -933,28 +933,44 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
     after = before + '\n            Debug.Log("SNAKE_TOUCH_VIEW " + viewPreference);'
     front = inject_once(front, before, after)
     if os.environ.get('SNAKE_TOUCH_SETTINGS_MUTED_SCREENSHOT'):
-        # The settings modal is captured, but nothing proves the sound row actually flips the
-        # stored preference. Report the live state together with the row's own screen centre,
-        # so the probe taps the real button and then reads the stored value back.
+        # The settings modal is captured, but nothing proves its rows actually flip the stored
+        # preferences. Report the live state of every row together with their own screen centres,
+        # so the probe taps real buttons and then reads the stored values back.
         home_path = project / 'Assets/Snake/HomeScreen.cs'
         home = home_path.read_text()
         before = '        private void BuildSettings()'
-        home = inject_once(home, before, '        [NonSerialized] private string diagnosticSettingsKey;\n\n' + before)
+        home = inject_once(home, before, '''        [NonSerialized] private string diagnosticSettingsKey;
+
+        private static string DiagnosticRowCentre(Text label)
+        {
+            var row = (RectTransform)label.transform.parent;
+            var centre = row.TransformPoint(row.rect.center);
+            return (int)centre.x + " " + (int)centre.y;
+        }
+
+''' + before)
         before = '            Set(settingsView, "强弱试玩视野：" + GrowthView.PreferenceLabel(viewPreference));'
         after = before + '''
             if (settingsModal != null && settingsSound != null)
             {
-                var diagnosticSettingsNow = sound + "|" + music + "|" + viewPreference;
+                var diagnosticSettingsNow = sound + "|" + music + "|" + viewPreference + "|" + reducedEffects + "|" + tutorialHints + "|" + effectsVolume;
                 // Closing the modal forgets the last report, so re-opening it logs the stored
-                // state again instead of staying silent on an unchanged label.
+                // state again instead of staying silent on unchanged labels.
                 if (!settingsModal.gameObject.activeSelf) diagnosticSettingsKey = null;
                 else if (diagnosticSettingsNow != diagnosticSettingsKey)
                 {
-                    var diagnosticSoundRow = (RectTransform)settingsSound.transform.parent;
-                    var diagnosticSoundCentre = diagnosticSoundRow.TransformPoint(diagnosticSoundRow.rect.center);
+                    bool diagnosticFirstReport = diagnosticSettingsKey == null;
                     diagnosticSettingsKey = diagnosticSettingsNow;
+                    if (diagnosticFirstReport)
+                        Debug.Log("SNAKE_TOUCH_SETTINGS_ROWS " + DiagnosticRowCentre(settingsSound) + " " + DiagnosticRowCentre(settingsMusic) +
+                            " " + DiagnosticRowCentre(settingsEffects) + " " + DiagnosticRowCentre(settingsTutorial) + " " + DiagnosticRowCentre(settingsEffectsVolume));
                     Debug.Log("SNAKE_TOUCH_SETTINGS sound=" + (sound ? 1 : 0) + " music=" + (music ? 1 : 0) + " view=" + viewPreference +
-                        " stored=" + PlayerPrefs.GetInt("snake.v3.sound", 1) + " | " + (int)diagnosticSoundCentre.x + " " + (int)diagnosticSoundCentre.y);
+                        " effects=" + (reducedEffects ? 1 : 0) + " hints=" + (tutorialHints ? 1 : 0) + " fxVol=" + effectsVolume +
+                        " | storedSound=" + PlayerPrefs.GetInt("snake.v3.sound", 1) +
+                        " storedMusic=" + PlayerPrefs.GetInt("snake.v3.music", 1) +
+                        " storedEffects=" + PlayerPrefs.GetInt("snake.v031.reducedEffects", 0) +
+                        " storedHints=" + PlayerPrefs.GetInt("snake.v031.tutorialHints", 1) +
+                        " storedFxVol=" + PlayerPrefs.GetInt("snake.v3.effectsVolume", 100));
                 }
             }'''
         home_path.write_text(inject_once(home, before, after))

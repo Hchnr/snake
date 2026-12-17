@@ -349,44 +349,98 @@ async function main() {
     console.log('PASS home settings modal opened at this viewport');
   }
   if (process.env.SNAKE_TOUCH_SETTINGS_MUTED_SCREENSHOT) {
-    // The sound row is the only settings control whose state leaves the modal, so tapping it and
-    // then re-opening the modal proves the label follows the stored preference instead of a
-    // freshly repainted string. The row reports its own screen centre, converted back into the
-    // 540x960 reference frame the rest of the probe taps in.
+    // Every settings row writes a PlayerPrefs key, but nothing proved the labels follow that
+    // storage instead of a freshly repainted string. The modal reports its live state together
+    // with each row's own screen centre, converted back into the 540x960 reference frame.
+    const rowCentres = () => {
+      const line = events.filter(e => e.includes('SNAKE_TOUCH_SETTINGS_ROWS ')).pop() || '';
+      const numbers = (line.match(/\d+/g) || []).map(Number);
+      if (numbers.length !== 10) throw new Error('the settings modal did not report its row centres: ' + line);
+      const read = i => ({ x: (numbers[i] - viewportLeft) / viewportScale,
+        y: (viewportHeight - numbers[i + 1] - viewportTop) / viewportScale });
+      return { sound: read(0), music: read(2), effects: read(4), hints: read(6), fxVol: read(8) };
+    };
     const readSettings = () => {
       const line = events.filter(e => e.includes('SNAKE_TOUCH_SETTINGS ')).pop() || '';
-      const match = line.match(/sound=(\d) music=(\d) view=(-?\d+) stored=(\d) \| (\d+) (\d+)\s*$/);
-      if (!match) throw new Error('the settings modal did not report its sound state: ' + line);
-      return { line, sound: Number(match[1]), stored: Number(match[4]),
-        x: (Number(match[5]) - viewportLeft) / viewportScale,
-        y: (viewportHeight - Number(match[6]) - viewportTop) / viewportScale };
+      const match = line.match(/sound=(\d) music=(\d) view=(-?\d+) effects=(\d) hints=(\d) fxVol=(\d+) \| storedSound=(\d) storedMusic=(\d) storedEffects=(\d) storedHints=(\d) storedFxVol=(\d+)\s*$/);
+      if (!match) throw new Error('the settings modal did not report its state: ' + line);
+      return { line, sound: Number(match[1]), music: Number(match[2]), view: Number(match[3]),
+        effects: Number(match[4]), hints: Number(match[5]),
+        fxVol: Number(match[6]), storedSound: Number(match[7]), storedMusic: Number(match[8]),
+        storedEffects: Number(match[9]), storedHints: Number(match[10]), storedFxVol: Number(match[11]) };
     };
-    const expectSound = (label, sound, stored) => {
+    const expectSettings = (label, expected) => {
       const state = readSettings();
-      if (state.sound !== sound || state.stored !== stored) throw new Error(label + ': ' + state.line);
+      for (const key of Object.keys(expected))
+        if (state[key] !== expected[key]) throw new Error(label + ' expected ' + key + '=' + expected[key] + ': ' + state.line);
       return state;
     };
-    await waitFor(() => events.some(e => /SNAKE_TOUCH_SETTINGS sound=1 music=\d view=-?\d stored=1 \| /.test(e)), 'settings modal reports the sound state');
-    const openedSettings = expectSound('initial settings state', 1, 1);
+    const tapRow = async row => { await tap(row.x, row.y); await delay(350); };
+    // Field names repeat inside the stored block (storedEffects ends with effects), so the waits
+    // match the reported line with a pattern that pins the live fields to the "|" separator.
+    const waitState = (index, pattern, label) =>
+      waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_SETTINGS ') && pattern.test(e)), label);
+    const live = (fields, storedFields) => new RegExp('SNAKE_TOUCH_SETTINGS ' + fields + ' \\| ' + storedFields + '\\s*$');
+    await waitState(0, live('sound=1 music=1 view=-?\\d effects=0 hints=1 fxVol=100',
+      'storedSound=1 storedMusic=1 storedEffects=0 storedHints=1 storedFxVol=100'), 'settings modal reports its defaults');
+    const rows = rowCentres();
     let settingsIndex = events.length;
-    await tap(openedSettings.x, openedSettings.y);
-    await waitFor(() => events.slice(settingsIndex).some(e => /SNAKE_TOUCH_SETTINGS sound=0 music=\d view=-?\d stored=0 \| /.test(e)), 'the sound row mutes and stores it');
-    const mutedSettings = expectSound('muted settings state', 0, 0);
+    await tapRow(rows.sound);
+    await waitState(settingsIndex, live('sound=0 music=1 view=-?\\d effects=0 hints=1 fxVol=100',
+      'storedSound=0 storedMusic=1 storedEffects=0 storedHints=1 storedFxVol=100'), 'the sound row mutes');
+    expectSettings('muted settings state', { sound: 0, storedSound: 0 });
     await delay(250);
     const mutedShot = await call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.SNAKE_TOUCH_SETTINGS_MUTED_SCREENSHOT, Buffer.from(mutedShot.data, 'base64'));
     console.log('PASS settings sound row mutes and writes the preference');
-    // Re-opening the modal reads that preference again, so the muted state has to come back
-    // from storage instead of from the label that was just drawn.
+    // Re-opening the modal reads the preference again, so the muted state has to come back from
+    // storage instead of from the label that was drawn before the modal closed.
     await tap(270, 710); await delay(400);
     settingsIndex = events.length;
     await tap(270, 910); await delay(400);
-    expectSound('muted settings state after reopening', 0, 0);
+    expectSettings('muted settings state after reopening', { sound: 0, storedSound: 0 });
     console.log('PASS settings sound stays muted after the modal is reopened');
-    settingsIndex = events.length;
-    await tap(mutedSettings.x, mutedSettings.y);
-    await waitFor(() => events.slice(settingsIndex).some(e => /SNAKE_TOUCH_SETTINGS sound=1 music=\d view=-?\d stored=1 \| /.test(e)), 'the sound row unmutes again');
-    expectSound('restored settings state', 1, 1);
+    settingsIndex = events.length; await tapRow(rows.music);
+    await waitState(settingsIndex, live('sound=0 music=0 view=-?\\d effects=0 hints=1 fxVol=100',
+      'storedSound=0 storedMusic=0 storedEffects=0 storedHints=1 storedFxVol=100'), 'the music row turns music off');
+    expectSettings('music settings state', { music: 0, storedMusic: 0 });
+    settingsIndex = events.length; await tapRow(rows.effects);
+    await waitState(settingsIndex, live('sound=0 music=0 view=-?\\d effects=1 hints=1 fxVol=100',
+      'storedSound=0 storedMusic=0 storedEffects=1 storedHints=1 storedFxVol=100'), 'the effects row switches to the simple look');
+    expectSettings('effects settings state', { effects: 1, storedEffects: 1 });
+    settingsIndex = events.length; await tapRow(rows.hints);
+    await waitState(settingsIndex, live('sound=0 music=0 view=-?\\d effects=1 hints=0 fxVol=100',
+      'storedSound=0 storedMusic=0 storedEffects=1 storedHints=0 storedFxVol=100'), 'the hints row turns coaching off');
+    expectSettings('hint settings state', { hints: 0, storedHints: 0 });
+    await delay(250);
+    const simpleShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_SETTINGS_SIMPLE_SCREENSHOT, Buffer.from(simpleShot.data, 'base64'));
+    console.log('PASS settings captured with every visual row switched off');
+    // The volume row walks five explicit levels (100 -> 75 -> 50 -> 25 -> 0 -> 100), so one step
+    // proves the stored level follows the label and the remaining four return it to default.
+    for (const level of [75, 50, 25, 0, 100]) {
+      settingsIndex = events.length; await tapRow(rows.fxVol);
+      await waitState(settingsIndex, live('sound=0 music=0 view=-?\\d effects=1 hints=0 fxVol=' + level,
+        'storedSound=0 storedMusic=0 storedEffects=1 storedHints=0 storedFxVol=' + level), 'the volume row reaches ' + level);
+      expectSettings('volume level ' + level, { fxVol: level, storedFxVol: level });
+    }
+    console.log('PASS settings volume row cycles its levels and stores each one');
+    settingsIndex = events.length; await tapRow(rows.effects);
+    await waitState(settingsIndex, live('sound=0 music=0 view=-?\\d effects=0 hints=0 fxVol=100',
+      'storedSound=0 storedMusic=0 storedEffects=0 storedHints=0 storedFxVol=100'), 'the effects row returns to the rich look');
+    expectSettings('restored effects state', { effects: 0, storedEffects: 0 });
+    settingsIndex = events.length; await tapRow(rows.hints);
+    await waitState(settingsIndex, live('sound=0 music=0 view=-?\\d effects=0 hints=1 fxVol=100',
+      'storedSound=0 storedMusic=0 storedEffects=0 storedHints=1 storedFxVol=100'), 'the hints row turns coaching back on');
+    expectSettings('restored hint state', { hints: 1, storedHints: 1 });
+    settingsIndex = events.length; await tapRow(rows.music);
+    await waitState(settingsIndex, live('sound=0 music=1 view=-?\\d effects=0 hints=1 fxVol=100',
+      'storedSound=0 storedMusic=1 storedEffects=0 storedHints=1 storedFxVol=100'), 'the music row turns music back on');
+    expectSettings('restored music state', { music: 1, storedMusic: 1 });
+    settingsIndex = events.length; await tapRow(rows.sound);
+    await waitState(settingsIndex, live('sound=1 music=1 view=-?\\d effects=0 hints=1 fxVol=100',
+      'storedSound=1 storedMusic=1 storedEffects=0 storedHints=1 storedFxVol=100'), 'the sound row unmutes again');
+    expectSettings('restored settings state', { sound: 1, storedSound: 1, view: 0 });
   }
   let homeViewIndex = events.length;
   await tap(270, 600); await waitFor(() => hasSince(homeViewIndex, 'SNAKE_TOUCH_VIEW 1'), 'home view preference');

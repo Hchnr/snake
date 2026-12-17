@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'wardrobe.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png')
+FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'settings-simple.png', 'wardrobe.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -66,9 +66,10 @@ def run(viewport, keep, reduced=False):
         # The home settings modal is the other page whose labels sit at the small
         # font sizes raised by the readability floor, so capture it too.
         'SNAKE_TOUCH_SETTINGS_SCREENSHOT': os.path.join(capture, 'settings.png'),
-        # The sound row is the only settings control whose value leaves the modal, so the muted
-        # state is captured and the stored preference is read back after reopening the modal.
+        # Every settings row writes its own PlayerPrefs key, so the muted modal is captured and
+        # then a second frame shows all the visual rows switched off at once.
         'SNAKE_TOUCH_SETTINGS_MUTED_SCREENSHOT': os.path.join(capture, 'settings-muted.png'),
+        'SNAKE_TOUCH_SETTINGS_SIMPLE_SCREENSHOT': os.path.join(capture, 'settings-simple.png'),
         # The wardrobe is the densest small-label page (skin cards, prices,
         # equip hints) and is never entered by the match probe otherwise.
         'SNAKE_TOUCH_WARDROBE_SCREENSHOT': os.path.join(capture, 'wardrobe.png'),
