@@ -431,13 +431,17 @@ namespace SnakeClub
 
         private void DrawDepthResult(SnakeState me)
         {
-            Panel(new Rect(105, 490, 870, 970), new Color(.035f, .065f, .12f, .96f));
+            // The bonus page carries three rows of choices, the other two outcomes only a
+            // reason and two buttons, so the panel shrinks with its content instead of
+            // leaving a dark void under the last button.
+            bool choosingBonus = depthWon && depthRoom < 3;
+            Panel(new Rect(105, 490, 870, choosingBonus ? 970 : 760), new Color(.035f, .065f, .12f, .96f));
             string title = depthWon ? depthRoom == 3 ? "深潜完成！" : "房间完成！" : "本次深潜结束";
             Label(new Rect(140, 530, 800, 90), title, 49, Color.white, TextAnchor.MiddleCenter, true);
             Label(new Rect(150, 640, 780, 70), me == null ? "" : "淘汰 " + me.kills + "  ·  长度 " + me.segments.Count, 29, new Color(.75f, .92f, .88f), TextAnchor.MiddleCenter);
             Label(new Rect(150, 710, 780, 70), resultNote, 22, new Color(.75f, .88f, .91f), TextAnchor.MiddleCenter);
             Label(new Rect(140, 765, 800, 75), DepthChallenge.BonusSummary(depthShield, depthRebound, depthGrowth), 20, new Color(.68f, .84f, .86f), TextAnchor.MiddleCenter);
-            if (depthWon && depthRoom < 3)
+            if (choosingBonus)
             {
                 Label(new Rect(150, 835, 780, 55), busy ? "正在准备下一间…" : "选择一个本次深潜增益", 29, new Color(1f, .86f, .56f), TextAnchor.MiddleCenter, true);
                 if (Button(new Rect(175, 900, 730, 100), DepthChallenge.BonusChoice(0, depthShield, depthRebound, depthGrowth), new Color(.13f, .51f, .46f))) SelectDepthBonus(0);

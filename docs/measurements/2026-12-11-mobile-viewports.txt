@@ -280,3 +280,13 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 实测（三档各跑两轮，`run.log`）：320×568 `burst 19 / steady 25`、`burst 20 / steady 25`；393×852 `19 / 25`、`19 / 25`；540×960 `20 / 26`、`23 / 26`。对应失败阈值 70～72，而快进会是 ~80，留有余量。
 - 覆盖与稳定性：`FRAMES` 增至 23 帧（新增 `stalled.png`），`python3 scripts/verify-mobile-viewports.py --keep /tmp/vp-stall-all` 三档 = PASS 80 / 80 / 72、`exit=0`、每档 23 帧，三份 `run.log` 无 `FAIL`、`Timed out`、`note:`；增长相机 20 → 24.498 / 24.373 / 24.373 → 20.624 / 20.75 / 20.375，与上一轮同视口一致（卡顿是浏览器侧动作，不改变渲染与模拟基线）。`stalled.png` 三档里画面停在卡住那一帧、血条与计时未跳变，恢复后 `drag('after the stall', …)` 的方向输入仍被接受。
 - 局限：忙等卡的是渲染线程（同一帧内），不等同真机「切到后台再回来」——后者 rAF 会停、`performance.now()` 会跳、还可能整个上下文被挂起，`OnApplicationPause/Focus/Visibility` 那条路径由 v3 回归覆盖而不是这一帧；GC 抖动、省电节流这类只让单帧变长（但仍 < 3 s）的情形没有单独取样；`burst` 里混着 600 ms 等待期的常规 tick，所以它证明的是「没有一次性补上多秒模拟」，不是「只推进了 4 tick」。
+
+秘境深潜结算与增益页（2026-12-11 补）
+- 动机：秘境深潜是唯一还在用 IMGUI 覆层画结算的模式（普通结算在 `homeScreen` 存在时走 uGUI，深潜在 `DrawFront` 里走 `DrawResult` → `DrawDepthResult`），而此前 23 帧没有一帧触发过它——三种结局（房间完成、深潜完成、本次深潜结束）都没有像素证据。
+- 进入路径：结果页的「返回大厅」（`SNAKE_TOUCH_RESULT` 日志本轮起同时上报 `resultMenuRect` 的屏幕中心，格式从 `| retryX retryY` 变成 `| retryX retryY | hallX hallY`）→ 更多玩法 → 秘境深潜（`tap(270, 590)`）→ 只靠页面自己的按钮推进，不额外调产品方法。
+- 两间房覆盖两种布局：第 1 间把玩家判死，得到「本次深潜结束」+ `DepthChallenge.FailureReason` 的 `本局已出局，房间目标未完成`；第 2 间给玩家记 1 次淘汰（房间 1 的目标就是「淘汰 1 条对手」），`DepthChallenge.Evaluate` 自行判定 Won，得到「房间完成！」+ `BonusSummary` 与三个 `BonusChoice` 按钮。标题、失败原因、构筑摘要、按钮文案全部来自产品规则，夹具只注入状态。
+- 解锁的合成部分：正式解锁要求 `DepthChallenge.CompletedMatches(CurrentProfile) >= 3`，而本门禁的练习局走 `fixedPve`，`RecordResult` 在 `fixedPve != null` 时直接 `VerifyFixedPreview()` 返回，不会累加 `completedMatches`，所以夹具在 `StartDepth()` 里把 `completedMatches` 置 3。这一条是合成状态，不等于「真的打了三场已验证对局」。
+- 交互证据：第 1 间的「再次深潜」真的起了第 2 间（`SNAKE_TOUCH_DEPTH_START room=1` 再次出现），第 2 间的「退出深潜，返回大厅」真的回到大厅（`SNAKE_TOUCH_FRONT home`），说明这两个按钮在 320 宽下也可命中。
+- 门禁暴露并修掉的问题：结算面板高度是固定 970（设计像素），只有带三行增益的「房间完成」页填得满；「本次深潜结束」与「深潜完成」页内容到 `y=1210` 就结束，面板却伸到 1460，540×960 下底部空出 250 设计像素（屏幕 125 px）的一整块深色空洞。改成按分支取高（增益页 970、其余 760），空隙从 250 收到 40 设计像素（屏幕 125 → 20 px），内容位置一个字没动。
+- 覆盖与稳定性：`FRAMES` 增至 25 帧（`depth.png`、`depth-bonus.png`），`--keep /tmp/vp-depth-final` 三档 = PASS 84 / 84 / 76、`exit=0`、每档 25 帧，三份 `run.log` 无 `FAIL`、`Timed out`、`note:`；增长相机 20 → 24.623 / 24.373 / 24.373 → 20.625 / 20.375 / 20.625。修复面板后单独复跑 540×960 = 76 PASS、`20 → 24.373 → 20.489`。
+- 局限：没有覆盖「三间全部完成」（需要连赢 3 间，夹具只做 2 间）；选择增益后立刻重开下一间，所以增益数值真正影响第 2、3 间表现的那一段只有规则单测覆盖；深潜局用的是真实 arena 模拟（不是 fixedPve 夹具），但胜负仍由注入的淘汰/击杀触发，没有真人操作；三间里第 2、3 间的倒计时压力与镜头跟随没有单独取证。

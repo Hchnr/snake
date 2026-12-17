@@ -805,7 +805,7 @@ async function main() {
     // reference frame instead of assuming the two coincide.
     const replayResultMatch = async (description) => {
       const resultReport = events.filter(e => e.includes('SNAKE_TOUCH_RESULT ')).pop() || '';
-      const retryReport = resultReport.match(/\| (\d+) (\d+)\s*$/);
+      const retryReport = resultReport.match(/\| (\d+) (\d+) \| (\d+) (\d+)\s*$/);
       if (!retryReport) throw new Error('result page did not report its retry button: ' + resultReport);
       index = events.length;
       await tap((Number(retryReport[1]) - viewportLeft) / viewportScale,
@@ -863,6 +863,46 @@ async function main() {
       const resizedScreenshot = await call('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(process.env.SNAKE_TOUCH_RESIZE_SCREENSHOT, Buffer.from(resizedScreenshot.data, 'base64'));
       console.log('PASS result page still fits the safe area after the canvas shrinks to ' + viewportWidth + 'x' + shrunkenHeight);
+      // Restore the viewport before anything else runs, so the remaining taps keep speaking
+      // the same 540x960 reference frame the rest of the probe uses.
+      await call('Emulation.setDeviceMetricsOverride', { width: viewportWidth, height: viewportHeight, deviceScaleFactor: 1, mobile: true });
+      await delay(600);
+    }
+    if (process.env.SNAKE_TOUCH_DEPTH_SCREENSHOT) {
+      // 秘境深潜 is the only mode whose result page is drawn by the IMGUI overlay instead of
+      // the uGUI home screen, and nothing above reaches it. Leave the result page through its
+      // own hall button, open 更多玩法 and start the mode; the fixture ends room 1 with an
+      // elimination and room 2 with the room goal, so both layouts come from the real rules.
+      const depthReport = events.filter(e => e.includes('SNAKE_TOUCH_RESULT ')).pop() || '';
+      const hallReport = depthReport.match(/\| (\d+) (\d+) \| (\d+) (\d+)\s*$/);
+      if (!hallReport) throw new Error('result page did not report its hall button: ' + depthReport);
+      index = events.length;
+      await tap((Number(hallReport[3]) - viewportLeft) / viewportScale,
+        (viewportHeight - Number(hallReport[4]) - viewportTop) / viewportScale);
+      // The front log only fires when the page changes, and the hall page is already the
+      // last one it reported, so this step waits for the tap to settle instead.
+      await delay(900);
+      index = events.length; await tap(425, 759);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT more'), 'open the more page for the depth mode');
+      index = events.length; await tap(270, 590);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=1'), 'first depth room starts');
+      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=False room=1')),
+        'depth loss page after the first room');
+      await delay(500);
+      const depthScreenshot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_DEPTH_SCREENSHOT, Buffer.from(depthScreenshot.data, 'base64'));
+      console.log('PASS depth loss page captured at this viewport');
+      // The page's own retry starts the second room from the same button the player taps.
+      index = events.length; await tap(270, 516);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=1'), 'second depth room starts');
+      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=True room=1')),
+        'depth bonus page after the room goal');
+      await delay(500);
+      const depthBonusScreenshot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_DEPTH_BONUS_SCREENSHOT, Buffer.from(depthBonusScreenshot.data, 'base64'));
+      console.log('PASS depth bonus page captured at this viewport');
+      index = events.length; await tap(270, 661);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'leave the depth mode through its exit button');
     }
   }
 }

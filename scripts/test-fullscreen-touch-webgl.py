@@ -486,7 +486,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                             var diagnosticRetryField = typeof(HomeScreen).GetField("resultRetryRect", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                             var diagnosticRetry = diagnosticRetryField == null ? null : (RectTransform)diagnosticRetryField.GetValue(homeScreen);
                             Vector2 diagnosticRetryCenter = diagnosticRetry == null ? Vector2.zero : diagnosticRetry.TransformPoint(diagnosticRetry.rect.center);
-                            Debug.Log("SNAKE_TOUCH_RESULT " + outcome + " | " + details.Replace("\\n", " | ") + " | " + (int)diagnosticRetryCenter.x + " " + (int)diagnosticRetryCenter.y);
+                            // The hall button matters whenever the probe has to leave the page (the
+                            // depth section continues from here), so it is reported the same way.
+                            var diagnosticHallField = typeof(HomeScreen).GetField("resultMenuRect", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                            var diagnosticHall = diagnosticHallField == null ? null : (RectTransform)diagnosticHallField.GetValue(homeScreen);
+                            Vector2 diagnosticHallCenter = diagnosticHall == null ? Vector2.zero : diagnosticHall.TransformPoint(diagnosticHall.rect.center);
+                            Debug.Log("SNAKE_TOUCH_RESULT " + outcome + " | " + details.Replace("\\n", " | ") + " | " + (int)diagnosticRetryCenter.x + " " + (int)diagnosticRetryCenter.y + " | " + (int)diagnosticHallCenter.x + " " + (int)diagnosticHallCenter.y);
                         }
 ''' + before
         code = inject_once(code, before, after)
@@ -496,6 +501,38 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         after = '''                        if (diagnosticMatchCount == 4) { busy = false; share = true; adCoins = 120; }
 ''' + before
         code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_DEPTH_SCREENSHOT'):
+        # 秘境深潜 runs on a real arena round instead of the fixed PvE fixture, and its
+        # result page is drawn by the IMGUI overlay rather than the uGUI home screen, so
+        # nothing above renders it. Two rounds cover both layouts: room 1 ends with the
+        # player eliminated, room 2 with the room goal met (one kill). Only state is
+        # injected; the title, the failure reason, the bonus summary and every button
+        # still come from the production rules.
+        code = inject_once(code, '        [NonSerialized] private bool initializedInDomain;', '        private int diagnosticDepthRounds;\n        [NonSerialized] private bool initializedInDomain;')
+        before = '                    if (inGame && !online) LocalPveRound.EndIfPlayerEliminated(arena, playerId);'
+        after = '''                    if (inGame && depthMode && arena.State.phase == "running" && arena.State.tick == 2)
+                    {
+                        var diagnosticDepthPlayer = arena.State.snakes.Find(s => s.id == playerId);
+                        if (diagnosticDepthRounds == 0) diagnosticDepthPlayer.alive = false;
+                        else diagnosticDepthPlayer.kills = 1;
+                        diagnosticDepthRounds++;
+                    }
+''' + before
+        code = inject_once(code, before, after)
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        # Three verified matches are what unlocks the mode, and the practice flow in this
+        # build settles through the fixed PvE preview, which never raises that counter.
+        before = '        private void StartDepth()\n        {\n            if (busy) return;'
+        after = before + '\n            CurrentProfile.completedMatches = 3; // fixture: unlock the mode without three verified matches'
+        front = inject_once(front, before, after)
+        before = '            // Depth uses different rules and cannot be settled as an ordinary PvE match.\n            BeginPve(null);'
+        after = '            Debug.Log("SNAKE_TOUCH_DEPTH_START room=" + depthRoom);\n' + before
+        front = inject_once(front, before, after)
+        before = '        private void DrawDepthResult(SnakeState me)\n        {\n'
+        after = before + '            if (Event.current.type == EventType.Repaint) Debug.Log("SNAKE_TOUCH_DEPTH_RESULT won=" + depthWon + " room=" + depthRoom);\n'
+        front = inject_once(front, before, after)
+        front_path.write_text(front)
     if os.environ.get('SNAKE_TOUCH_RESIZE_HOME_SCREENSHOT'):
         # Address bars collapse mid-session, and the IMGUI front pages derive their scale
         # from the safe area on every frame. Report that scale whenever the canvas size
@@ -616,7 +653,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
-    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TALENTS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_STATE_SCREENSHOTS'):
+    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TALENTS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_STATE_SCREENSHOTS') or os.environ.get('SNAKE_TOUCH_DEPTH_SCREENSHOT'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private string touchDiagnosticFront;\n' + before)
         before = '            bool homeVisible = !inGame && (frontPage == "home" || frontPage == "skins") && !developerRooms;'
