@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 
 root = Path(__file__).resolve().parent.parent
@@ -118,7 +119,14 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
     code = replace_once(code,
         '                board = reply.ok && matches ? reply : null;\n',
         '                Debug.Log("SNAKE_E2E_BOARD ok=" + reply.ok + " rows=" + (reply.rows != null ? reply.rows.Count : -1) + " rank=" + reply.rank + " total=" + reply.total + " connected=" + api.Connected + " error=" + reply.error);\n'
-        '                board = reply.ok && matches ? reply : null;\n', 'leaderboard marker')
+        '                board = reply.ok && matches ? reply : null;\n'
+        '                if (board != null && board.rows != null)\n'
+        '                {\n'
+        '                    string diagnosticSelfId = CurrentProfile != null ? CurrentProfile.playerId : "";\n'
+        '                    int diagnosticSelfRank = 0;\n'
+        '                    for (int i = 0; i < board.rows.Count; i++) if (IsSelfBoardRow(board.rows[i].playerId, diagnosticSelfId)) diagnosticSelfRank = board.rows[i].rank;\n'
+        '                    Debug.Log("SNAKE_E2E_BOARD_SELF rows=" + board.rows.Count + " rank=" + board.rank + " selfRank=" + diagnosticSelfRank + " total=" + board.total + " gap=" + board.gap);\n'
+        '                }\n', 'leaderboard marker')
     front_path.write_text(code)
 
     output = temp / 'webgl'; stamp = temp / 'built'; buildlog = temp / 'build.log'
@@ -181,6 +189,56 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
         print(probe.stdout.strip(), flush=True)
         return probe.stdout
 
+    def api_request(route, method='GET', body=None, token=None):
+        raw = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(f'http://127.0.0.1:{api_port}/api/v3/{route}', data=raw, method=method)
+        if raw is not None: request.add_header('Content-Type', 'application/json')
+        if token: request.add_header('Authorization', 'Bearer ' + token)
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                payload = json.loads(response.read().decode())
+        except urllib.error.HTTPError as error:
+            sys.exit(f'API {route} failed ({error.code}): ' + error.read().decode(errors='replace'))
+        if not payload.get('ok'): sys.exit(f'API {route} rejected: ' + json.dumps(payload, ensure_ascii=False))
+        return payload
+
+    def add_rival(self_score, self_id):
+        login = api_request('auth/dev', 'POST', {'deviceId': 'e2e-second-player'})
+        token = login['session']; rival_id = login['profile']['playerId']
+        start = api_request('challenge/start?rules=daily-4', 'POST', {}, token)
+        core = root / 'test/v3/bin/Debug/net10.0/Snake.V3.Core.Tests.dll'
+        if not core.is_file():
+            subprocess.run(['dotnet', 'build', str(root / 'test/v3/Snake.V3.Core.Tests.csproj'), '--nologo', '--verbosity', 'quiet'],
+                           check=True, timeout=180)
+        recording = json.loads(subprocess.check_output(
+            ['dotnet', str(core), 'replay', str(start['seed']), '0', start['rules']], text=True))
+        wait_ms = start['serverTime'] + recording['ticks'] * 50 - 2000 + 400 - int(time.time() * 1000)
+        if wait_ms > 0:
+            print(f'  waiting {wait_ms / 1000:.0f}s for the rival replay to mature...', flush=True)
+            time.sleep(wait_ms / 1000)
+        submit = api_request('challenge/submit', 'POST', {
+            'runId': start['runId'], 'token': start['token'], 'inputs': recording['inputs'],
+            'score': recording['score'], 'actions': 10}, token)
+        if not submit.get('verified'):
+            sys.exit('Rival replay was not verified: ' + json.dumps(submit, ensure_ascii=False))
+        board = api_request('challenge/leaderboard?rules=daily-4', token=token)
+        rows = board.get('rows', [])
+        if len(rows) != 2 or board.get('total') != 2 or rows[0].get('score') < rows[1].get('score'):
+            sys.exit('Two player leaderboard was not ordered: ' + json.dumps(board, ensure_ascii=False))
+        expected_a = 1 if self_score >= recording['score'] else 2
+        by_id = {row.get('playerId'): row for row in rows}
+        a_row, b_row = by_id.get(self_id), by_id.get(rival_id)
+        if (not a_row or not b_row or a_row.get('rank') != expected_a or b_row.get('rank') != 3 - expected_a or
+                a_row.get('score') != self_score or b_row.get('score') != recording['score'] or
+                rows[0].get('playerId') != (self_id if expected_a == 1 else rival_id)):
+            sys.exit('Two player leaderboard rows do not match both verified scores: ' + json.dumps(board, ensure_ascii=False))
+        expected_gap = 0 if expected_a == 1 else recording['score'] - self_score
+        # gap on the rival session is only meaningful when the rival is second
+        if expected_a == 1 and board.get('rank') != 2 or expected_a == 1 and board.get('gap') != expected_gap:
+            sys.exit('Second place gap was wrong: ' + json.dumps(board, ensure_ascii=False))
+        return {'id': rival_id, 'name': login['profile'].get('displayName', ''), 'score': recording['score'],
+                'rank': expected_a, 'gap': expected_gap}
+
     profile = temp / 'chrome-profile'; shots = temp / 'shots'; shots.mkdir()
     try:
         start_backend()
@@ -207,7 +265,7 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
         print('Phase 2: reload, claim the settled expedition, read the empty leaderboard...', flush=True)
         run_probe('claim', {'SNAKE_E2E_EXPECT_PLAYER': player, 'SNAKE_E2E_EXPECT_COINS': '60',
                             'SNAKE_E2E_EXPECT_XP': '5', 'SNAKE_E2E_EXPECT_FRAGMENTS': '1'})
-        print('Phase 3: play and submit a real 60 second daily challenge, then reopen the populated board...', flush=True)
+        print('Phase 3: play and submit a real 60 second daily challenge and reopen the single-player board...', flush=True)
         daily = run_probe('daily', {'SNAKE_E2E_EXPECT_PLAYER': player})
         stop_backend()
 
@@ -221,8 +279,27 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
                 not settled.get('expedition', {}).get('claimed') or settled['expedition'].get('coins') != 60 or
                 score is None or len(daily_runs) != 1 or daily_runs[0].get('score') != int(score.group(1))):
             sys.exit('Server storage did not keep the settled claim and daily run: ' + json.dumps(settled, ensure_ascii=False) + ' runs=' + json.dumps(daily_runs, ensure_ascii=False))
-        print('PASS: default connected client login, cave dispatch, settled claim (+60 coins, +5 experience, +1 fragment), real daily challenge replay submission (score %s, +35 coins, +20 experience) and populated leaderboard all round-tripped through the real local server.' % score.group(1))
-        print('Scope: one loopback run with a backdated fixture clock; Douyin devices, real login, production rewards and anti-cheat remain unverified.')
+        self_score = int(score.group(1))
+
+        print('Phase 4: add a second verified player through the server API and reopen the two-row board...', flush=True)
+        start_backend()
+        rival = add_rival(self_score, player)
+        print(f"  second verified player {rival['id']} scored {rival['score']} -> our rank {rival['rank']}/2 gap {rival['gap']}", flush=True)
+        run_probe('board', {'SNAKE_E2E_EXPECT_PLAYER': player, 'SNAKE_E2E_EXPECT_RANK': str(rival['rank']),
+                            'SNAKE_E2E_EXPECT_ROWS': '2', 'SNAKE_E2E_EXPECT_TOTAL': '2',
+                            'SNAKE_E2E_EXPECT_GAP': str(rival['gap'])})
+        stop_backend()
+
+        state = json.loads(data.read_text())
+        settled = state['players'][player]
+        rival_profile = state['players'].get(rival['id'], {})
+        daily_runs = [run for run in state.get('runs', {}).values() if run.get('mode') == 'daily' and run.get('completed')]
+        if (len(state.get('players', {})) != 2 or rival_profile.get('coins') != 35 or rival_profile.get('experience') != 20 or
+                rival_profile.get('completedMatches') != 1 or len(daily_runs) != 2 or
+                sorted(run.get('score') for run in daily_runs) != sorted([self_score, rival['score']])):
+            sys.exit('Server storage did not keep both verified players: ' + json.dumps({'players': state.get('players'), 'runs': daily_runs}, ensure_ascii=False))
+        print('PASS: default connected client login, cave dispatch, settled claim (+60 coins, +5 experience, +1 fragment), real daily challenge replay submission (score %s, +35 coins, +20 experience), two verified players ranked on one real board and the current player row highlighted (rank %s/2).' % (self_score, rival['rank']))
+        print('Scope: one loopback run with a backdated fixture clock; the second player is submitted through the real API with a generated replay rather than a second browser play; Douyin devices, real login, production rewards and anti-cheat remain unverified.')
     finally:
         if os.environ.get('SNAKE_E2E_OUT'):
             shutil.copytree(shots, os.environ['SNAKE_E2E_OUT'], dirs_exist_ok=True)

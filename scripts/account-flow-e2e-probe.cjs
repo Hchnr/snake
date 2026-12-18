@@ -8,8 +8,8 @@ const { spawn } = require('node:child_process');
 const phase = process.argv[4];
 const shots = process.env.SNAKE_E2E_SHOTS;
 const profile = process.env.SNAKE_E2E_PROFILE;
-if (!['start', 'claim', 'daily'].includes(phase) || !profile || !shots) {
-  console.error('Usage: account-flow-e2e-probe.cjs <chrome> <url> <start|claim|daily> with SNAKE_E2E_PROFILE and SNAKE_E2E_SHOTS');
+if (!['start', 'claim', 'daily', 'board'].includes(phase) || !profile || !shots) {
+  console.error('Usage: account-flow-e2e-probe.cjs <chrome> <url> <start|claim|daily|board> with SNAKE_E2E_PROFILE and SNAKE_E2E_SHOTS');
   process.exit(2);
 }
 try { fs.unlinkSync(path.join(profile, 'DevToolsActivePort')); } catch { /* Fresh profile. */ }
@@ -241,6 +241,37 @@ async function runDaily() {
   await finish(0, `PASS daily phase: score=${submit.score} verified coins=${submit.coins} experience=${submit.experience} rank=1/1 rows=1`);
 }
 
+async function runBoard() {
+  const expectedPlayer = process.env.SNAKE_E2E_EXPECT_PLAYER;
+  const expectedRank = process.env.SNAKE_E2E_EXPECT_RANK;
+  const expectedRows = process.env.SNAKE_E2E_EXPECT_ROWS;
+  const expectedTotal = process.env.SNAKE_E2E_EXPECT_TOTAL;
+  const expectedGap = process.env.SNAKE_E2E_EXPECT_GAP;
+  await waitLine('SNAKE_E2E_LOGIN');
+  const login = parseLine(findLine('SNAKE_E2E_LOGIN'));
+  expect(login.ok === 'True' && login.connected === 'True' && login.player === expectedPlayer,
+    'Board phase did not reconnect the same account: ' + findLine('SNAKE_E2E_LOGIN'));
+  await waitFront('home');
+  await focusPage();
+  await pause(500);
+  await tap(425, 759);
+  await waitFront('more');
+  await pause(400);
+  await tap(270, 410);
+  await waitFront('leaderboard');
+  await waitLine('SNAKE_E2E_BOARD');
+  const board = parseLine(findLine('SNAKE_E2E_BOARD'));
+  expect(board.ok === 'True' && board.connected === 'True' && board.rows === expectedRows && board.total === expectedTotal && board.rank === expectedRank,
+    'Two-player board header did not match the verified server state: ' + findLine('SNAKE_E2E_BOARD'));
+  await waitLine('SNAKE_E2E_BOARD_SELF');
+  const self = parseLine(findLine('SNAKE_E2E_BOARD_SELF'));
+  expect(self.rows === expectedRows && self.rank === expectedRank && self.selfRank === expectedRank && self.total === expectedTotal && self.gap === expectedGap,
+    'The current player row was not matched on the two-player board: ' + findLine('SNAKE_E2E_BOARD_SELF'));
+  await pause(700);
+  await shot('e2e-board-two.png');
+  await finish(0, `PASS board phase: rows=${self.rows} rank=${self.rank} selfRank=${self.selfRank} total=${self.total} gap=${self.gap}`);
+}
+
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   let port;
@@ -283,5 +314,6 @@ async function runDaily() {
   await call('Page.navigate', { url: process.argv[3] });
   if (phase === 'start') await runStart();
   else if (phase === 'claim') await runClaim();
-  else await runDaily();
+  else if (phase === 'daily') await runDaily();
+  else await runBoard();
 })().catch(async e => { try { if (ws) await shot('e2e-failed.png'); } catch {} await fail(String(e && e.stack || e)); });

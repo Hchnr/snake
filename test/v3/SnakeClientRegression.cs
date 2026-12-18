@@ -89,6 +89,7 @@ namespace SnakeClub.Tests.Editor
                 TestBiteGuardPreviewFlow();
                 TestFrontNoticeScopedToPage();
                 TestLeaderboardRowNames();
+                TestLeaderboardSelfRow();
                 TestCaveCountdownClamp();
                 TestSyncedProfileClearsEmptyExpedition();
                 TestOpportunitySpawnPreviewFlow();
@@ -5367,6 +5368,19 @@ namespace SnakeClub.Tests.Editor
             Require(claimed.profile.expedition != null && claimed.profile.expedition.id == "e1" && claimed.profile.expedition.claimed &&
                 claimed.profile.expedition.coins == 60, "a claimed expedition record was cleared");
             Debug.Log("PASS Unity synced profile without an active expedition stays empty");
+        }
+
+        private static void TestLeaderboardSelfRow()
+        {
+            var selfRow = typeof(SnakeGameApp).GetMethod("IsSelfBoardRow", BindingFlags.Static | BindingFlags.NonPublic);
+            Require(selfRow != null, "the ranking has no self-row matcher");
+            bool IsSelf(string row, string self) => (bool)selfRow.Invoke(null, new object[] { row, self });
+            Require(IsSelf("p1", "p1"), "the current player's own ranking row was not matched");
+            Require(!IsSelf("p2", "p1"), "another player's ranking row was treated as mine");
+            Require(!IsSelf("", ""), "rows without player ids all matched as mine");
+            Require(!IsSelf("p1", ""), "an offline profile with no player id matched a real row");
+            Require(!IsSelf(null, "p1"), "a null row id matched a real player");
+            Debug.Log("PASS Unity leaderboard highlights only the matching non-empty player row");
         }
 
         private static void TestLeaderboardRowNames()

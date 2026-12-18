@@ -1206,14 +1206,22 @@ namespace SnakeClub
                 Label(new Rect(115, 345, 850, 90), position, 28, new Color(.71f, .96f, .84f), TextAnchor.MiddleCenter, true);
                 // Alternating bands keep the eye on one row: rank, name and score are far apart
                 // and eight unbroken lines used to read as one block of text.
+                string selfId = CurrentProfile != null ? CurrentProfile.playerId : "";
                 for (int i = 0; i < shownRows; i++)
-                    Panel(new Rect(125, 458 + i * 102, 830, 92), new Color(1f, 1f, 1f, i % 2 == 0 ? .05f : .015f));
+                {
+                    bool self = IsSelfBoardRow(board.rows[i].playerId, selfId);
+                    Panel(new Rect(125, 458 + i * 102, 830, 92),
+                        self ? new Color(1f, .82f, .43f, .16f) : new Color(1f, 1f, 1f, i % 2 == 0 ? .05f : .015f));
+                }
                 for (int i = 0; i < shownRows; i++)
                 {
                     var row = board.rows[i];
+                    bool self = IsSelfBoardRow(row.playerId, selfId);
+                    Color text = self ? new Color(1f, .95f, .82f) : Color.white;
                     Label(new Rect(140, 470 + i * 102, 160, 70), "#" + row.rank, 32, new Color(1f, .82f, .43f), TextAnchor.MiddleLeft, true);
-                    Label(new Rect(290, 470 + i * 102, 430, 70), FitRowName(row.name, 28, 400f), 28, Color.white, TextAnchor.MiddleLeft);
-                    Label(new Rect(700, 470 + i * 102, 180, 70), row.score.ToString(), 30, Color.white, TextAnchor.MiddleRight, true);
+                    string name = FitRowName(row.name, 28, self ? 320f : 400f);
+                    Label(new Rect(290, 470 + i * 102, 430, 70), self ? name + "（我）" : name, 28, text, TextAnchor.MiddleLeft, self);
+                    Label(new Rect(700, 470 + i * 102, 180, 70), row.score.ToString(), 30, text, TextAnchor.MiddleRight, true);
                 }
             }
             if (AccountServiceAvailable && SmallButton(new Rect(190, 1490, 700, 105), "挑战好友", new Color(.17f, .40f, .65f), 29))
@@ -1233,6 +1241,13 @@ namespace SnakeClub
             if (busy) return;
             busy = true;
             api.Post(route, request, reply => { busy = false; frontNotice = reply.ok ? "已保存" : reply.error; after?.Invoke(reply); });
+        }
+
+        // Empty ids mean an older payload or the offline practice profile; never treat those
+        // as "me", or a whole table of rows without ids would all light up.
+        private static bool IsSelfBoardRow(string rowPlayerId, string selfPlayerId)
+        {
+            return !string.IsNullOrEmpty(rowPlayerId) && !string.IsNullOrEmpty(selfPlayerId) && rowPlayerId == selfPlayerId;
         }
 
         // Ranking names come from other players. A long one used to shrink only its own row
