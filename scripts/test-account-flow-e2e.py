@@ -113,6 +113,9 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
         '                        verifiedShareScore = reply.score;\n'
         '                        Debug.Log("SNAKE_E2E_SUBMIT ok=" + reply.ok + " verified=" + reply.verified + " score=" + reply.score + " coins=" + reply.coins + " experience=" + reply.experience + " questCoins=" + reply.questCoins + " questExperience=" + reply.questExperience + " unlockedSkin=" + reply.unlockedSkin + " error=" + reply.error);\n', 'daily submit marker')
     code = replace_once(code,
+        '                    state != null && state.phase == "ended") shareNotice = message ?? "";\n',
+        '                    state != null && state.phase == "ended") { shareNotice = message ?? ""; Debug.Log("SNAKE_E2E_SHARE notice=" + shareNotice); }\n', 'share marker')
+    code = replace_once(code,
         '                                string position = ranking.rank > 0 ? BoardPositionText(ranking.rank, ranking.total, ranking.gap) : "成绩已记录";\n',
         '                                Debug.Log("SNAKE_E2E_RANK ok=" + ranking.ok + " rank=" + ranking.rank + " total=" + ranking.total + " gap=" + ranking.gap + " rows=" + (ranking.rows != null ? ranking.rows.Count : -1) + " rules=" + ranking.rules + " date=" + ranking.date + " error=" + ranking.error);\n'
         '                                string position = ranking.rank > 0 ? BoardPositionText(ranking.rank, ranking.total, ranking.gap) : "成绩已记录";\n', 'ranking marker')

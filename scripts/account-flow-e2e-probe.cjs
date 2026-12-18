@@ -228,7 +228,16 @@ async function runDaily(second = false) {
     }
     await pause(700);
     await shot('e2e-daily-result-second.png');
-    await finish(0, `PASS daily2 phase: score=${submit.score} verified coins=${submit.coins} experience=${submit.experience} questCoins=${submit.questCoins} questExperience=${submit.questExperience} unlockedSkin=${submit.unlockedSkin} rank=${rank.rank}/${rank.total}`);
+    // The WebGL build has no Douyin share target, so tapping 挑战好友 must still answer
+    // inside the result details instead of looking like a dead button.
+    // Share sits inside the result card: card at (75,270), button local (480,1155)+(325,100) -> (359,738).
+    await tap(359, 738);
+    await waitLine('SNAKE_E2E_SHARE', 'share feedback', 15000);
+    const share = parseLine(findLine('SNAKE_E2E_SHARE'));
+    expect(share.notice === '当前平台暂不支持分享', 'Tapping share gave no usable feedback: ' + findLine('SNAKE_E2E_SHARE'));
+    await pause(600);
+    await shot('e2e-daily-result-share.png');
+    await finish(0, `PASS daily2 phase: score=${submit.score} verified coins=${submit.coins} experience=${submit.experience} questCoins=${submit.questCoins} questExperience=${submit.questExperience} unlockedSkin=${submit.unlockedSkin} rank=${rank.rank}/${rank.total} share=unsupported`);
     return;
   }
   expect(rank.ok === 'True' && rank.rank === '1' && rank.total === '1' && rank.rows === '1' && rank.gap === '0',
