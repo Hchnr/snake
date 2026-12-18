@@ -91,6 +91,7 @@ namespace SnakeClub.Tests.Editor
                 TestLeaderboardRowNames();
                 TestLeaderboardSelfRow();
                 TestBoardPositionText();
+                TestDailyRewardSummary();
                 TestCaveCountdownClamp();
                 TestSyncedProfileClearsEmptyExpedition();
                 TestOpportunitySpawnPreviewFlow();
@@ -5393,6 +5394,20 @@ namespace SnakeClub.Tests.Editor
             Require(Text(2, 2, 210) == "今日最佳第 2 名 / 2 人 · 距上一名 210 分", "gap position text was wrong");
             Require(Text(2, 3, 0) == "今日最佳第 2 名 / 3 人 · 同分先达者领先", "tie position text was wrong or had a typo");
             Debug.Log("PASS Unity ranking position text shares one tie-break wording");
+        }
+
+        private static void TestDailyRewardSummary()
+        {
+            var summary = typeof(SnakeGameApp).GetMethod("DailyRewardSummary", BindingFlags.Static | BindingFlags.NonPublic);
+            Require(summary != null, "the daily result has no reward summary");
+            string Summary(int coins, int xp, int questCoins, int questXp) => (string)summary.Invoke(null, new object[] { coins, xp, questCoins, questXp });
+            Require(Summary(35, 20, 0, 0) == "金币 +35  经验 +20", "first daily reward wording changed");
+            Require(Summary(35, 20, 40, 20) == "金币 +75  经验 +40（含日常）", "second daily reward wording changed");
+            Require(Summary(0, 0, 40, 20) == "金币 +40  经验 +20（含日常）", "quest-only reward lost its coins or marker");
+            Require(Summary(35, 0, 0, 0) == "金币 +35", "a fourth daily run still claimed +0 experience");
+            Require(Summary(0, 20, 0, 0) == "经验 +20", "an experience-only reward showed +0 coins");
+            Require(Summary(0, 0, 0, 0) == "今日奖励已达上限 · 成绩仍计入排行榜", "a fully capped run showed an empty receipt");
+            Debug.Log("PASS Unity daily reward summary omits zero parts and explains capped runs");
         }
 
         private static void TestLeaderboardRowNames()

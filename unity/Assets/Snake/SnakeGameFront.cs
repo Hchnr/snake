@@ -781,7 +781,7 @@ namespace SnakeClub
                     if (!reply.ok && (activeRun == null || activeRun.runId != entry.runId)) frontNotice = "待结算对局未通过：" + reply.error;
                     if (activeRun != null && activeRun.runId == entry.runId)
                     {
-                        string rewards = "金币 +" + (reply.coins + reply.questCoins) + "  经验 +" + (reply.experience + reply.questExperience) + (reply.questExperience > 0 ? "（含日常）" : "");
+                        string rewards = DailyRewardSummary(reply.coins, reply.experience, reply.questCoins, reply.questExperience);
                         if (reply.unlockedSkin > 0 && SkinCatalog.IsOwnedSkin(reply.unlockedSkin)) rewards += "\n解锁皮肤：" + SkinCatalog.Get(reply.unlockedSkin).Name;
                         verifiedDaily = challenge && reply.ok && reply.verified;
                         verifiedShareToken = verifiedDaily ? reply.shareToken : "";
@@ -1239,6 +1239,21 @@ namespace SnakeClub
             if (busy) return;
             busy = true;
             api.Post(route, request, reply => { busy = false; frontNotice = reply.ok ? "已保存" : reply.error; after?.Invoke(reply); });
+        }
+
+        // Later daily runs stop granting experience after the third match and coins after
+        // the twentieth, so a fixed "金币 +0  经验 +0" read like a broken receipt. Keep the
+        // familiar first-run wording, omit empty parts and explain a fully capped run.
+        private static string DailyRewardSummary(int coins, int experience, int questCoins, int questExperience)
+        {
+            int totalCoins = coins + questCoins, totalExperience = experience + questExperience;
+            bool quest = questCoins > 0 || questExperience > 0;
+            if (totalCoins <= 0 && totalExperience <= 0) return "今日奖励已达上限 · 成绩仍计入排行榜";
+            string text = "";
+            if (totalCoins > 0) text += "金币 +" + totalCoins;
+            if (totalExperience > 0) text += (text.Length > 0 ? "  " : "") + "经验 +" + totalExperience;
+            if (quest) text += "（含日常）";
+            return text;
         }
 
         // Result page and board page used to drift (one had a typo), so both read the same
