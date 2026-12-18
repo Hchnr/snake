@@ -320,7 +320,8 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
                             'SNAKE_E2E_EXPECT_ROWS': '2', 'SNAKE_E2E_EXPECT_TOTAL': '2',
                             'SNAKE_E2E_EXPECT_GAP': str(rival['gap']),
                             'SNAKE_E2E_EXPECT_SAVED_COINS': '170', 'SNAKE_E2E_EXPECT_SAVED_XP': '65',
-                            'SNAKE_E2E_EXPECT_SAVED_COMPLETED': '2', 'SNAKE_E2E_EXPECT_SAVED_DAILY': '2'})
+                            'SNAKE_E2E_EXPECT_SAVED_COMPLETED': '2', 'SNAKE_E2E_EXPECT_SAVED_DAILY': '2',
+                            'SNAKE_E2E_HOME_SHOT': 'e2e-home-restarted.png'})
         stop_backend()
         print('PASS: default connected client login, cave dispatch, settled claim (+60 coins, +5 experience, +1 fragment), real daily challenge replay submission (score %s, +35 coins, +20 experience), two verified players ranked on one real board with the current player row highlighted (rank %s/2), a second real daily challenge granting the daily quest (+40 coins, +20 experience) plus skin unlock (totals %s coins, %s experience), tapping 挑战好友 showing 当前平台暂不支持分享 inside the result details and the board sharing guidance on the WebGL build, plus the restarted server restoring the saved account and two-row board.' % (self_score, rival['rank'], settled['coins'], settled['experience']))
         print('Scope: one loopback run with a backdated fixture clock; the second player is submitted through the real API with a generated replay rather than a second browser play; Douyin devices, real login, production rewards and anti-cheat remain unverified.')

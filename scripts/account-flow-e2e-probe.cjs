@@ -285,6 +285,7 @@ async function runBoard() {
   await waitFront('home');
   await focusPage();
   await pause(500);
+  if (process.env.SNAKE_E2E_HOME_SHOT) await shot(process.env.SNAKE_E2E_HOME_SHOT);
   await tap(425, 759);
   await waitFront('more');
   await pause(400);
