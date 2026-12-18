@@ -510,7 +510,8 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         # 深潜完成. Only state is injected; the titles, the failure reason, the bonus
         # summary and every button still come from the production rules.
         steal = bool(os.environ.get('SNAKE_TOUCH_DEPTH_STEAL_SCREENSHOT'))
-        code = inject_once(code, '        [NonSerialized] private bool initializedInDomain;', '        private int diagnosticDepthRounds;\n        [NonSerialized] private string diagnosticDepthReport = "";\n' + ('        private int diagnosticStealStage;\n        private int diagnosticStealMark = -1;\n        [NonSerialized] private string diagnosticStealHint = "";\n' if steal else '') + '        [NonSerialized] private bool initializedInDomain;')
+        rebound = bool(os.environ.get('SNAKE_TOUCH_REBOUND_SCREENSHOT'))
+        code = inject_once(code, '        [NonSerialized] private bool initializedInDomain;', '        private int diagnosticDepthRounds;\n        [NonSerialized] private string diagnosticDepthReport = "";\n' + ('        private int diagnosticStealStage;\n        private int diagnosticStealMark = -1;\n        [NonSerialized] private string diagnosticStealHint = "";\n' if steal else '') + ('        [NonSerialized] private string diagnosticReboundHintPrev = "";\n        private int diagnosticReboundStage;\n        private int diagnosticReboundMark = -1;\n' if rebound else '') + '        [NonSerialized] private bool initializedInDomain;')
         # Star-steal stages: 0 = waiting for the star to appear; 1 = a bot carries it; 2 = the
         # carrier was eliminated and the star dropped back on the field; 3 = the player carries.
         # Stage 1 and 2 cover the two HUD states the idle player can never reach: 对手携带星核 ·
@@ -552,6 +553,22 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                         if (diagnosticDepthPlayer != null)
                         {
                             diagnosticDepthPlayer.alive = true;
+                            if (depthRoom == 2)
+                            {
+                                // Synthetic: the star hunt kills bots fast, and an arena with one
+                                // survivor finishes the round as a loss before the hold countdown
+                                // ever runs out, so the fixture keeps four other snakes alive.
+                                int diagnosticAliveOthers = 0;
+                                foreach (var diagnosticOther in arena.State.snakes)
+                                    if (diagnosticOther.id != playerId && diagnosticOther.alive) diagnosticAliveOthers++;
+                                if (diagnosticAliveOthers < 4)
+                                    foreach (var diagnosticOther in arena.State.snakes)
+                                        if (diagnosticAliveOthers < 4 && diagnosticOther.id != playerId && !diagnosticOther.alive && diagnosticOther.id != arena.State.starHolder)
+                                        {
+                                            diagnosticOther.alive = true;
+                                            diagnosticAliveOthers++;
+                                        }
+                            }
 ''' + ('''                            if (depthRoom == 2 && arena.State.starVisible)
                             {
                                 if (diagnosticStealStage == 0 && string.IsNullOrEmpty(arena.State.starHolder))
@@ -598,7 +615,27 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                             diagnosticStealHint = diagnosticStealCurrent;
                             Debug.Log("SNAKE_TOUCH_DEPTH_STEAL stage=" + diagnosticStealStage + " hint=" + diagnosticStealCurrent + " tick=" + arena.State.tick);
                         }
-''' if steal else '') + '''                        string diagnosticDepthHolder = string.IsNullOrEmpty(arena.State.starHolder) ? "-" : arena.State.starHolder == playerId ? "me" : "other";
+''' if steal else '') + ('''                        // Synthetic: an idle hold-mode player never wins the natural wall-bounce
+                        // path, so the fixture re-asserts the banked/free flags after every Tick.
+                        // Arena copies them from Control each tick, so the write has to happen
+                        // here; the hint text itself still comes from ReboundBoostHint.
+                        if (depthRoom == 3)
+                        {
+                            if (diagnosticReboundStage == 0 && arena.State.tick >= 2) { diagnosticReboundStage = 1; diagnosticReboundMark = arena.State.tick; }
+                            else if (diagnosticReboundStage == 1 && arena.State.tick >= diagnosticReboundMark + 16) { diagnosticReboundStage = 2; diagnosticReboundMark = arena.State.tick; }
+                            else if (diagnosticReboundStage == 2 && arena.State.tick >= diagnosticReboundMark + 30) diagnosticReboundStage = 3;
+                            if (diagnosticDepthPlayer != null && diagnosticReboundStage == 1)
+                                diagnosticDepthPlayer.reboundBoostReady = true;
+                            else if (diagnosticDepthPlayer != null && diagnosticReboundStage == 2)
+                                diagnosticDepthPlayer.reboundBoostTime = 3f;
+                        }
+                        string diagnosticReboundHint = diagnosticDepthPlayer == null ? "" : DepthChallenge.ReboundBoostHint(diagnosticDepthPlayer);
+                        if (diagnosticReboundHint != diagnosticReboundHintPrev)
+                        {
+                            diagnosticReboundHintPrev = diagnosticReboundHint;
+                            Debug.Log("SNAKE_TOUCH_REBOUND hint=" + diagnosticReboundHint + " tick=" + arena.State.tick);
+                        }
+''' if rebound else '') + '''                        string diagnosticDepthHolder = string.IsNullOrEmpty(arena.State.starHolder) ? "-" : arena.State.starHolder == playerId ? "me" : "other";
                         string diagnosticDepthKey = depthRoom + "|" + (arena.State.starVisible ? 1 : 0) + "|" + diagnosticDepthHolder + "|" + (diagnosticBossWindup ? 1 : 0);
                         if (diagnosticDepthKey != diagnosticDepthReport)
                         {

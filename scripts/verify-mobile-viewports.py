@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'settings-simple.png', 'wardrobe.png', 'coach.png', 'coach-first.png', 'match-simple.png', 'depth-star.png', 'depth-steal.png', 'depth-dropped.png', 'depth-boss.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png')
+FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'settings-simple.png', 'wardrobe.png', 'coach.png', 'coach-first.png', 'match-simple.png', 'depth-star.png', 'depth-steal.png', 'depth-dropped.png', 'rebound-ready.png', 'rebound-free.png', 'depth-boss.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -134,6 +134,10 @@ def run(viewport, keep, reduced=False):
         # 状态都是规则文案，夹具只指派持有者并淘汰它。
         'SNAKE_TOUCH_DEPTH_STEAL_SCREENSHOT': os.path.join(capture, 'depth-steal.png'),
         'SNAKE_TOUCH_DEPTH_DROPPED_SCREENSHOT': os.path.join(capture, 'depth-dropped.png'),
+        # 反弹蓄能 HUD：蓄能态由规则产生（结算拿了反弹免费加速 + 撞墙反弹），免费加速窗口是夹具直开的合成态。
+        'SNAKE_TOUCH_REBOUND_SCREENSHOT': '1',
+        'SNAKE_TOUCH_REBOUND_READY_SCREENSHOT': os.path.join(capture, 'rebound-ready.png'),
+        'SNAKE_TOUCH_REBOUND_FREE_SCREENSHOT': os.path.join(capture, 'rebound-free.png'),
         # 切后台/失焦 must stop the round. This one has no frame of its own: a backgrounded page
         # hides the arena anyway, so the evidence is the tick standing still and then resuming.
         'SNAKE_TOUCH_FOCUS_SCREENSHOT': '1',

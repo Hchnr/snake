@@ -1060,6 +1060,23 @@ async function main() {
         'the picked shield bonus reaches the second room');
       index = events.length; await tap(270, 535);
       await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=3'), 'third depth room starts');
+      if (process.env.SNAKE_TOUCH_REBOUND_SCREENSHOT) {
+        // 反弹蓄能/免费加速中 both sit in the first seconds of room 3 (a fixture-opened window,
+        // labeled synthetic there), so they have to be captured before the boss block waits for
+        // the much later windup. The hint text itself still comes from ReboundBoostHint.
+        await waitFor(() => events.slice(index).some(e => e.startsWith('SNAKE_TOUCH_REBOUND hint=反弹蓄能 · 下次加速免消耗')),
+          'the banked free boost shows its hint in the boss room');
+        await delay(250);
+        const reboundReadyShot = await call('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.SNAKE_TOUCH_REBOUND_READY_SCREENSHOT, Buffer.from(reboundReadyShot.data, 'base64'));
+        console.log('PASS the 反弹蓄能 · 下次加速免消耗 hint is captured in the boss room');
+        await waitFor(() => events.slice(index).some(e => e.startsWith('SNAKE_TOUCH_REBOUND hint=免费加速中 · 3 秒')),
+          'the free-boost window shows its countdown');
+        await delay(250);
+        const reboundFreeShot = await call('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.SNAKE_TOUCH_REBOUND_FREE_SCREENSHOT, Buffer.from(reboundFreeShot.data, 'base64'));
+        console.log('PASS the 免费加速中 · 3 秒 hint is captured while the free boost is running');
+      }
       if (process.env.SNAKE_TOUCH_DEPTH_BOSS_SCREENSHOT) {
         // The boss windup is a 1.2 s window on a short cycle, so the probe waits for the frame the
         // rules actually raise it instead of poking the boss state itself.

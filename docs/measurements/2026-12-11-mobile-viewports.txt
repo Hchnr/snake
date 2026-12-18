@@ -343,3 +343,11 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 证据：三档 `exit=0`、PASS 114 / 114 / 106、每档 36 帧，无 `FAIL`、`Timed out`、`note:`；`FRAMES` 34 → 36。明细见 [数据](../measurements/2026-12-11-mobile-viewports.txt)。
 - 取证中踩过的坑：星核掉落窗口里机器人按规则 1.5 格内自动拾取，会把星核抢走导致房间判负（320x568 首跑 `won=False room=2`）；持星 bot 也会自然撞墙死亡（393 复跑 tick 111 提前掉落）；星核在玩家附近生成时玩家可能开局就被规则自动拾取（540 复跑）。状态机最终把「玩家已持星」作为各阶段的合法出口，掉落窗口内夹具清掉抢走的持有者保持「星核出现」稳定可截。
 - 局限：bot 持星、bot 被淘汰都是夹具注入，不覆盖玩家主动抢星的手感路径；掉落窗口的稳定性依赖夹具清场，不证明纯规则下掉落窗口的表现。
+
+反弹增益 HUD：反弹蓄能 / 免费加速中（2026-12-11 补）
+- 动机：房间 3 的 `ReboundBoostHint` 有两条此前零运行时证据的文案——「反弹蓄能 · 下次加速免消耗」（`reboundBoostReady`）与「免费加速中 · 3 秒」（`reboundBoostTime > 0`），画在 `Rect(220,1510,640,70)`（设计空间）。蓄能本应来自撞墙反弹 / 结算选中「反弹免费加速」，免费加速窗口来自实际加速消耗，空闲玩家在夹具里既不会撞墙也不会加速，所以两条都是**合成态**。
+- 做法（夹具）：`SNAKE_TOUCH_REBOUND_SCREENSHOT` 打开反弹状态机，只在 `depthRoom == 3` 生效：tick 2 起 16 tick 为蓄能（每 tick 在 `arena.Tick(.05f)` 之后重写 `reboundBoostReady = true`——`Arena` 每 tick 会把 `Control` 回写进蛇，写早了会被覆盖），接着 30 tick 为免费加速（重写 `reboundBoostTime = 3f`），窗口结束在首领 2.5 秒出现前 2 tick。每次 `DepthChallenge.ReboundBoostHint` 文本变化打印 `SNAKE_TOUCH_REBOUND hint=… tick=…`。
+- 做法（探针）：REBOUND 块放在 `SNAKE_TOUCH_DEPTH_START room=3` 之后、首领蓄力块之前（放在后面会落到合成窗口之外，首轮 `rebound-ready.png` 里只剩「首领蓄力…」、timer 已是 00:52/00:53，即此坑）。等 `hint=反弹蓄能 · 下次加速免消耗` → 延迟 250 ms 抓 `rebound-ready.png` → 等 `hint=免费加速中 · 3 秒` → 抓 `rebound-free.png`。PASS 文案：`PASS the 反弹蓄能 · 下次加速免消耗 hint is captured in the boss room`、`PASS the 免费加速中 · 3 秒 hint is captured while the free boost is running`。
+- 证据：`/tmp/vp-rebound-all/{320x568,393x852,540x960}/rebound-ready.png` 底部面板为「反弹蓄能 · 下次加速免消耗」，`rebound-free.png` 为「免费加速中 · 3 秒」（320 宽下文字完整未裁切）。三档 `exit=0`、PASS 118 / 118 / 110、每档 37 帧（`FRAMES` 36 → 38），`run.log` 无 `FAIL`、`Timed out`、`note:`，增长相机 20 → 24.373 / 24.498 / 24.498 → 20.375 / 20.625 / 20.875。明细目录含每档 `run.log`。
+- 夹具稳定性修复：星核守持窗口里机器人互撞很快只剩 1 条，`alive <= 1` 会按规则 `Finish()` 让房间以「房间结束，目标未完成」判负（393 第二轮连续复现 `won=False room=2`，失败帧 00:47），守持事件来不及出现。夹具在房间 2 每 tick 保证至少 4 条其他蛇存活（合成保活，不碰规则），之后单档与全矩阵均一次通过。这是夹具观测窗口的保活，不是产品行为。
+- 局限：两条 HUD 的触发（蓄能就绪与倒计时窗口）是夹具直写蛇字段的合成态，且只覆盖房间 3 这一处；「撞墙反弹后真的攒到一次免费加速」「加速消耗后进入 3 秒免费窗口」的规则链路仍只有规则单测覆盖；房间 2 的保活也意味着这一路径下不验证「只剩一人时房间立刻结算」的规则时序。
