@@ -113,6 +113,9 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
         '                        verifiedShareScore = reply.score;\n'
         '                        Debug.Log("SNAKE_E2E_SUBMIT ok=" + reply.ok + " verified=" + reply.verified + " score=" + reply.score + " coins=" + reply.coins + " experience=" + reply.experience + " questCoins=" + reply.questCoins + " questExperience=" + reply.questExperience + " unlockedSkin=" + reply.unlockedSkin + " error=" + reply.error);\n', 'daily submit marker')
     code = replace_once(code,
+        '                frontNotice = "请在已验证的每日挑战结果页分享";\n',
+        '                { frontNotice = "请在已验证的每日挑战结果页分享"; Debug.Log("SNAKE_E2E_BOARD_SHARE notice=" + frontNotice); }\n', 'board share marker')
+    code = replace_once(code,
         '                    state != null && state.phase == "ended") shareNotice = message ?? "";\n',
         '                    state != null && state.phase == "ended") { shareNotice = message ?? ""; Debug.Log("SNAKE_E2E_SHARE notice=" + shareNotice); }\n', 'share marker')
     code = replace_once(code,

@@ -294,7 +294,15 @@ async function runBoard() {
     'The current player row was not matched on the two-player board: ' + findLine('SNAKE_E2E_BOARD_SELF'));
   await pause(700);
   await shot('e2e-board-two.png');
-  await finish(0, `PASS board phase: rows=${self.rows} rank=${self.rank} selfRank=${self.selfRank} total=${self.total} gap=${self.gap}`);
+  // The board has no verified run token of its own; its share button must point the
+  // player back to a verified result instead of looking inert.
+  await tap(270, 772);
+  await waitLine('SNAKE_E2E_BOARD_SHARE', 'board share guidance', 15000);
+  const guidance = parseLine(findLine('SNAKE_E2E_BOARD_SHARE'));
+  expect(guidance.notice === '请在已验证的每日挑战结果页分享', 'Board share guidance missing: ' + findLine('SNAKE_E2E_BOARD_SHARE'));
+  await pause(600);
+  await shot('e2e-board-share-guidance.png');
+  await finish(0, `PASS board phase: rows=${self.rows} rank=${self.rank} selfRank=${self.selfRank} total=${self.total} gap=${self.gap} shareGuidance=ok`);
 }
 
 (async () => {
