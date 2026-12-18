@@ -358,3 +358,7 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 探针（在 `SNAKE_TOUCH_HOME` 之后）：抓 `account-home.png` → 点探洞 → 等 `SNAKE_TOUCH_FRONT caves` 抓 `account-caves.png` → 点返回 → 等 `SNAKE_TOUCH_FRONT home` 抓 `account-home-after.png`。PASS 文案：`PASS connected home shows the growth strip and the unlock progress`、`PASS connected caves page shows a finished expedition ready to claim`、`PASS connected home after caves shows the in-progress expedition line`。
 - 证据：`/tmp/vp-account-all/{320x568,393x852,540x960}` 每档 40 帧（`FRAMES` 38 → 40）。`account-home.png` 顶部「本机成长 1级 / 下级 0/50」、底部「完成 2 场旧版账号对局，免费解锁曜焰 1/2」；`account-caves.png` 为「风纹洞 · 梦游中 / 探索完成 / 预计完整收益 132 金币 + 10 经验 / 每日探洞经验剩余 20 / 领取收获」；`account-home-after.png` 底部变为「梦游探洞进行中，回来可领取奖励」。320×568 下三屏文字均完整未裁切。三档 `exit=0`、PASS 126 / 126 / 118、`run.log` 无 `FAIL`、`Timed out`、`note:`。
 - 说明：「已连接」是夹具注入的 `api.Connected` + 本地 profile，首页顶部显示「本机成长」是当前默认配置（`DefaultOfflineGrowth`）的真实行为；没有验证真实登录、账号同步失败重试，以及按「领取收获」后的服务端结算（手点领取仍走 `Mutate("expedition/claim")` 网络路径，不在本门禁内）。
+
+## 2026-12-18 320x568 复验（结算奖励摘要/榜单文案/分享引导改动后）
+命令：`python3 scripts/verify-mobile-viewports.py --viewports 320x568 --keep /tmp/snake-mobile-320`
+结果：`exit=0 passes=126 OK`，camera `20 -> 24.498 -> 20.5`；包含完整全屏触控、暂停、账号主页/探洞、榜单、衣橱、结算/分享、深潜等全部既有断言，截图保存在 `/tmp/snake-mobile-320/320x568`。仍属 headless 软件渲染与注入夹具，不含真机。
