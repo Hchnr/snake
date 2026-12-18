@@ -946,6 +946,21 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             {
                 Panel(new Rect(110, 680, 860, 260)'''
         code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_REDUCED_MATCH_SCREENSHOT'):
+        # 「画面特效：简洁」was only ever proven inside the settings modal. Report the flag the
+        # in-match frame actually used, read back off the live renderer instead of the preference,
+        # so a match screenshot can be backed by the render state that produced it.
+        before = '        private bool reducedEffects;'
+        code = inject_once(code, before, '        [NonSerialized] private int diagnosticReducedReported = -1;\n' + before)
+        before = '            arenaRenderer.ReducedEffects = reducedEffects;'
+        after = before + '''
+            if (inGame && diagnosticReducedReported != (reducedEffects ? 1 : 0))
+            {
+                diagnosticReducedReported = reducedEffects ? 1 : 0;
+                Debug.Log("SNAKE_TOUCH_REDUCED inMatch=1 renderer=" + (arenaRenderer.ReducedEffects ? 1 : 0) +
+                    " hud=" + (reducedEffects ? 1 : 0) + " tick=" + (state == null ? -1 : state.tick));
+            }'''
+        code = inject_once(code, before, after)
     app_path.write_text(code)
     front_path = project / 'Assets/Snake/SnakeGameFront.cs'
     front = front_path.read_text()

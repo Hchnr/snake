@@ -1025,6 +1025,31 @@ async function main() {
       index = events.length; await tap(270, 580);
       await waitFor(() => hasSince(index, 'SNAKE_TOUCH_FRONT home'), 'leave the depth mode through its exit button');
     }
+    if (process.env.SNAKE_TOUCH_REDUCED_MATCH_SCREENSHOT) {
+      // 画面特效：简洁 was only proven inside the settings modal, so walk the preference into a
+      // real match and read the flag back off the live renderer before keeping the frame.
+      index = events.length; await tap(270, 910);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_SETTINGS_ROWS '), 'settings rows for the simple look');
+      const simpleRowLine = events.filter(e => e.includes('SNAKE_TOUCH_SETTINGS_ROWS ')).pop() || '';
+      const simpleRowNumbers = (simpleRowLine.match(/\d+/g) || []).map(Number);
+      if (simpleRowNumbers.length !== 10)
+        throw new Error('the settings modal did not report its row centres: ' + simpleRowLine);
+      index = events.length;
+      await tap((simpleRowNumbers[4] - viewportLeft) / viewportScale,
+        (viewportHeight - simpleRowNumbers[5] - viewportTop) / viewportScale);
+      await delay(350);
+      await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_SETTINGS ') &&
+        /sound=\d music=\d view=-?\d effects=1 hints=1 fxVol=100 \| storedSound=\d storedMusic=\d storedEffects=1 storedHints=1 storedFxVol=100\s*$/.test(e)),
+        'the effects row switches to the simple look before a match');
+      index = events.length; await tap(270, 710); await delay(400);
+      await tap(270, 710); await delay(300); await tap(270, 640);
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_READY'), 'simple-look match starts');
+      await waitFor(() => hasSince(index, 'SNAKE_TOUCH_REDUCED inMatch=1 renderer=1 hud=1'), 'the simple look reaches the in-match renderer');
+      await delay(400);
+      const simpleMatchShot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(process.env.SNAKE_TOUCH_REDUCED_MATCH_SCREENSHOT, Buffer.from(simpleMatchShot.data, 'base64'));
+      console.log('PASS the simple-effects preference reaches the in-match renderer and is captured');
+    }
   }
 }
 main().then(() => {

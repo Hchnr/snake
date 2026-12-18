@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'settings-simple.png', 'wardrobe.png', 'coach.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png')
+FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'settings-simple.png', 'wardrobe.png', 'coach.png', 'match-simple.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -123,9 +123,12 @@ def run(viewport, keep, reduced=False):
         # The first practice match opens on the strength guidance card, an in-match HUD that no
         # other frame in the matrix shows.
         'SNAKE_TOUCH_COACH_SCREENSHOT': os.path.join(capture, 'coach.png'),
+        # 画面特效：简洁 only had a settings-modal frame; this one walks the preference into a
+        # match and keeps the frame the renderer actually drew with it.
+        'SNAKE_TOUCH_REDUCED_MATCH_SCREENSHOT': os.path.join(capture, 'match-simple.png'),
         # The matrix rebuilds and replays the whole probe three times in a row on
         # the same machine, so allow the browser run a wider ceiling than default.
-        'SNAKE_TOUCH_PROBE_TIMEOUT': '300',
+        'SNAKE_TOUCH_PROBE_TIMEOUT': '420',
     })
     if reduced:
         env['SNAKE_TOUCH_REDUCED_EFFECTS'] = '1'

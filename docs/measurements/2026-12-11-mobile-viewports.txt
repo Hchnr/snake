@@ -309,3 +309,12 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 证据：`/tmp/vp-coach-all/{320x568,393x852,540x960}/coach.png` 都能看到底部引导卡；`card=guidance tick=0 hints=1 first=1` 说明抓到的是强弱试玩引导卡，而不是 `FirstRunHints` 的精简条。
 - 覆盖与稳定性：`FRAMES` 28 → 29（新增 `coach.png`），`--keep /tmp/vp-coach-all` 三档 = PASS 96 / 96 / 88、`exit=0`、每档 29 帧，无 `FAIL`、`Timed out`、`note:`；增长相机 20 → 24.373 / 24.375 / 24.502 → 20.5 / 20.375 / 20.625。计数从 94 / 94 / 86 涨到 96 / 96 / 88（两轮各多一条断言）。
 - 发现与局限：`FirstRunHints` 那张带「关闭提示」按钮的卡（`card=first`）在当前流程里不可达——它的条件是 `firstRun && tutorialHints && !StrengthPreview`，而本构建的「试玩模式」入口直接进强弱试玩（`BeginDefaultStrengthPractice`），先打完一局后 `firstRun` 又变 false；本轮三档日志里只出现过 `card=guidance`，从未出现 `card=first`。所以「局内点关闭提示把新手提示关掉」的这一跳仍缺证据，现有证据只到设置页的偏好写入（上一节）与 tick 0 的引导卡渲染。要补这条，需要一条非强弱试玩的首局路径（或在首局前先关掉新手提示，但那样 `first` 卡同样不会出现），属于流程改造而不是纯取证，未擅自实施。
+
+「画面特效：简洁」走进局内（2026-12-11 补）
+- 动机：「画面特效」这一行此前只有设置弹窗里的像素证据（`settings-simple.png` 里写着「画面特效：简洁」），但没有任何证据说明这个偏好真的改变了局内渲染；`reducedEffects` 在局内驱动的是大量细节分支（拖尾、粒子浮动、首领警告脉冲、星核旋转、角色待机摆动等），偏好没接上就等于开关是装饰。
+- 做法：夹具在 `DrawFront` 里紧跟 `arenaRenderer.ReducedEffects = reducedEffects;` 之后，仅在 `inGame` 且取值变化时打印 `SNAKE_TOUCH_REDUCED inMatch=1 renderer=<0|1> hud=<0|1> tick=<n>`。`renderer` 读的是渲染器上的实时属性，`hud` 读的是 `DrawFront` 自己用的字段，两者分开上报，避免只证明「偏好字段变了」却没证明「渲染器吃到了」。
+- 断言：探针在首页打开设置 → 点「画面特效」行 → 等设置行报出 `effects=1 … | storedEffects=1 …`（标签 + 存储）→ 关闭弹窗 → 从首页进试玩 → 等 `SNAKE_TOUCH_READY` → 等 `SNAKE_TOUCH_REDUCED inMatch=1 renderer=1 hud=1`，再抓 `match-simple.png`。
+- 证据：`/tmp/vp-simple-all/{320x568,393x852,540x960}/match-simple.png` 是 tick 0 的对局画面，粒子/杂光明显少于同位置的 `coach.png`；日志链是「设置行写入存储 → 新开一局 → 渲染器读到 1」，中间没有任何人工注入的标志位。
+- 覆盖与稳定性：`FRAMES` 29 → 30（新增 `match-simple.png`），`--keep /tmp/vp-simple-all` 三档 = PASS 98 / 98 / 90、`exit=0`、每档 30 帧，无 `FAIL`、`Timed out`、`note:`；增长相机 20 → 24.373 / 24.461 / 24.373 → 20.375 / 20.5 / 20.375。计数从 96 / 96 / 88 涨到 98 / 98 / 90（两轮各多一条断言）。
+- 顺带调整：这一跳把每轮探针推到 300 s 上限之外（首轮直接 `exceeded 300 s`、0 帧），因此 `scripts/verify-mobile-viewports.py` 里的 `SNAKE_TOUCH_PROBE_TIMEOUT` 从 300 提到 420，给的是余量而不是掩盖慢速。
+- 局限：这证明的是「偏好 → 局内渲染器」的接线与画面观感差异，仍属像素+状态证据，不是逐帧特效清单；`-reduced` 档（`--reduced`）下 `arenaRenderer` 的 3D 预览分支会整体关闭，本节的帧不覆盖那条路径。
