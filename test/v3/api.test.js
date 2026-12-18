@@ -77,6 +77,8 @@ before(async () => {
   const expiredTrialId = idFor('v3-expired-catalog-trial');
   const futureCatalogId = idFor('v3-future-catalog');
   const activeTrialId = idFor('v3-active-catalog-trial');
+  const capCoinsId = idFor('v3-cap-coins');
+  const capNoneId = idFor('v3-cap-none');
   const legacy = { id: 'legacy-run', playerId: legacyId, mode: 'daily', date: chinaDay(), rules: 'daily-1', seed: 1,
     startedAt: Date.now() - 120000, expiresAt: Date.now() + 300000 };
   const current = { id: 'capture-run', playerId: newId, mode: 'daily', date: chinaDay(), rules: 'daily-3', seed: 1,
@@ -90,6 +92,8 @@ before(async () => {
       [trialCatalogId]: { playerId: trialCatalogId, tutorialComplete: true, coins: 0, ownedSkins: [0], selectedSkin: 0, dailyKey: chinaDay() },
       [expiredTrialId]: { playerId: expiredTrialId, ownedSkins: [0], selectedSkin: 0, dailyKey: '2000-01-01', trialSkin: 24 },
       [futureCatalogId]: { playerId: futureCatalogId, ownedSkins: [0, 25], selectedSkin: 25, dailyKey: chinaDay() },
+      [capCoinsId]: { playerId: capCoinsId, displayName: '金币边界', coins: 100, experience: 100, completedMatches: 5, ownedSkins: [0, 1], selectedSkin: 0, dailyKey: chinaDay(), dailyMatches: 3, dailyRewardedMatches: 19, dailyQuestClaimed: true },
+      [capNoneId]: { playerId: capNoneId, displayName: '奖励上限', coins: 100, experience: 100, completedMatches: 5, ownedSkins: [0, 1], selectedSkin: 0, dailyKey: chinaDay(), dailyMatches: 3, dailyRewardedMatches: 20, dailyQuestClaimed: true },
       [activeTrialId]: { playerId: activeTrialId, ownedSkins: [0], selectedSkin: 0, dailyKey: chinaDay(), trialSkin: 24 },
       [receiptId]: { playerId: receiptId, displayName: '回执测试', tutorialComplete: true, coins: 73, experience: 29, dailyKey: chinaDay() },
       [caveOvercapId]: { playerId: caveOvercapId, displayName: '旧探洞', dailyKey: chinaDay(), experience: 29, dailyExpeditionXp: 99, expedition: { id: 'overcap-cave', cave: 0, durationMinutes: 120, startedAt: Date.now() - 9 * 3600000, bonusPercent: 0 } },
@@ -101,7 +105,9 @@ before(async () => {
       'pursuit-run': { id: 'pursuit-run', playerId: pursuitId, mode: 'daily', date: chinaDay(), rules: 'daily-4', seed: 1, startedAt: Date.now() - 120000, expiresAt: Date.now() + 300000 },
       'receipt-pve': { id: 'receipt-pve', playerId: receiptId, mode: 'pve', date: chinaDay(), rules: 'daily-3', seed: 1, startedAt: Date.now() - 120000, expiresAt: Date.now() - 60000, completed: true, coins: 35, experience: 20 },
       'receipt-daily': { id: 'receipt-daily', playerId: receiptId, mode: 'daily', date: '2000-01-01', rules: 'daily-3', seed: 1, startedAt: Date.now() - 120000, expiresAt: Date.now() - 60000, completed: true, coins: 35, experience: 20, score: 123 },
-      'receipt-pending': { id: 'receipt-pending', playerId: receiptId, mode: 'pve', date: chinaDay(), rules: 'daily-3', seed: 1, startedAt: Date.now() - 120000, expiresAt: Date.now() - 60000, completed: false }
+      'receipt-pending': { id: 'receipt-pending', playerId: receiptId, mode: 'pve', date: chinaDay(), rules: 'daily-3', seed: 1, startedAt: Date.now() - 120000, expiresAt: Date.now() - 60000, completed: false },
+      'cap-coins-run': { id: 'cap-coins-run', playerId: capCoinsId, mode: 'daily', date: chinaDay(), rules: 'daily-4', seed: 1234, startedAt: Date.now() - 120000, expiresAt: Date.now() + 300000 },
+      'cap-none-run': { id: 'cap-none-run', playerId: capNoneId, mode: 'daily', date: chinaDay(), rules: 'daily-4', seed: 1234, startedAt: Date.now() - 120000, expiresAt: Date.now() + 300000 }
     }
   }));
   port = await new Promise((resolve, reject) => {
@@ -439,6 +445,33 @@ test('daily replay rejects tampering, records real users once and ranks equal sc
   const boardB = await request('challenge/leaderboard?rules=daily-2', { token: bob.session });
   assert.equal(boardA.data.total, 2); assert.equal(boardA.data.rank, 1); assert.equal(boardB.data.rank, 2); assert.equal(boardB.data.gap, 0);
   assert.equal(boardA.data.rows.length, 2); assert.equal(boardA.data.rows[0].score, recording.score);
+});
+
+test('daily rewards stop at the twentieth coin grant and third experience grant', async () => {
+  const coins = await login('v3-cap-coins');
+  const none = await login('v3-cap-none');
+  const stored = JSON.parse(fs.readFileSync(dataFile, 'utf8')).runs;
+  const run = replay(1234, 2, 'daily-4');
+  assert.ok(run.ticks < 100, 'cap fixture replay should finish quickly');
+  const submit = (player, record) => request('challenge/submit', { token: player.session, body: {
+    runId: record.id, token: legacyToken(record), inputs: run.inputs, score: run.score, actions: 10
+  }});
+  const lastCoins = await submit(coins, stored['cap-coins-run']);
+  assert.equal(lastCoins.status, 200); assert.equal(lastCoins.data.verified, true);
+  assert.equal(lastCoins.data.coins, 35); assert.equal(lastCoins.data.experience, 0);
+  assert.equal(lastCoins.data.questCoins, 0); assert.equal(lastCoins.data.questExperience, 0);
+  assert.equal(lastCoins.data.unlockedSkin, -1);
+  assert.equal(lastCoins.data.profile.coins, 135); assert.equal(lastCoins.data.profile.experience, 100);
+  assert.equal(lastCoins.data.profile.dailyRewardedMatches, 20); assert.equal(lastCoins.data.profile.dailyMatches, 3);
+  assert.equal(lastCoins.data.profile.completedMatches, 6);
+  const capped = await submit(none, stored['cap-none-run']);
+  assert.equal(capped.status, 200); assert.equal(capped.data.verified, true);
+  assert.equal(capped.data.coins, 0); assert.equal(capped.data.experience, 0);
+  assert.equal(capped.data.questCoins, 0); assert.equal(capped.data.questExperience, 0);
+  assert.equal(capped.data.unlockedSkin, -1);
+  assert.equal(capped.data.profile.coins, 100); assert.equal(capped.data.profile.experience, 100);
+  assert.equal(capped.data.profile.dailyRewardedMatches, 20); assert.equal(capped.data.profile.dailyMatches, 3);
+  assert.equal(JSON.parse(fs.readFileSync(dataFile, 'utf8')).rewards['cap-none-run'], undefined);
 });
 
 test('progress and signed session survive restart with a stable key', async () => {
