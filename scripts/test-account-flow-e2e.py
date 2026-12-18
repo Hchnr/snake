@@ -288,17 +288,26 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
         run_probe('board', {'SNAKE_E2E_EXPECT_PLAYER': player, 'SNAKE_E2E_EXPECT_RANK': str(rival['rank']),
                             'SNAKE_E2E_EXPECT_ROWS': '2', 'SNAKE_E2E_EXPECT_TOTAL': '2',
                             'SNAKE_E2E_EXPECT_GAP': str(rival['gap'])})
+
+        print('Phase 5: play a second real daily challenge for the daily quest and skin unlock...', flush=True)
+        second = run_probe('daily2', {'SNAKE_E2E_EXPECT_PLAYER': player, 'SNAKE_E2E_EXPECT_COINS': '35',
+                                      'SNAKE_E2E_EXPECT_XP': '20', 'SNAKE_E2E_EXPECT_QUEST_COINS': '40',
+                                      'SNAKE_E2E_EXPECT_QUEST_XP': '20', 'SNAKE_E2E_EXPECT_SKIN': '1'})
         stop_backend()
 
+        second_score = re.search(r'score=(\d+)', second)
         state = json.loads(data.read_text())
         settled = state['players'][player]
         rival_profile = state['players'].get(rival['id'], {})
         daily_runs = [run for run in state.get('runs', {}).values() if run.get('mode') == 'daily' and run.get('completed')]
         if (len(state.get('players', {})) != 2 or rival_profile.get('coins') != 35 or rival_profile.get('experience') != 20 or
-                rival_profile.get('completedMatches') != 1 or len(daily_runs) != 2 or
-                sorted(run.get('score') for run in daily_runs) != sorted([self_score, rival['score']])):
-            sys.exit('Server storage did not keep both verified players: ' + json.dumps({'players': state.get('players'), 'runs': daily_runs}, ensure_ascii=False))
-        print('PASS: default connected client login, cave dispatch, settled claim (+60 coins, +5 experience, +1 fragment), real daily challenge replay submission (score %s, +35 coins, +20 experience), two verified players ranked on one real board and the current player row highlighted (rank %s/2).' % (self_score, rival['rank']))
+                rival_profile.get('completedMatches') != 1 or len(daily_runs) != 3 or
+                sorted(run.get('score') for run in daily_runs) != sorted([self_score, rival['score'], int(second_score.group(1))]) or
+                settled.get('coins') != 170 or settled.get('experience') != 65 or settled.get('completedMatches') != 2 or
+                settled.get('dailyMatches') != 2 or not settled.get('dailyQuestClaimed') or 1 not in settled.get('ownedSkins', [])):
+            sys.exit('Server storage did not keep the second daily match quest and skin: ' + json.dumps(
+                {'players': state.get('players'), 'runs': daily_runs}, ensure_ascii=False))
+        print('PASS: default connected client login, cave dispatch, settled claim (+60 coins, +5 experience, +1 fragment), real daily challenge replay submission (score %s, +35 coins, +20 experience), two verified players ranked on one real board with the current player row highlighted (rank %s/2), and a second real daily challenge granting the daily quest (+40 coins, +20 experience) plus skin unlock (totals %s coins, %s experience).' % (self_score, rival['rank'], settled['coins'], settled['experience']))
         print('Scope: one loopback run with a backdated fixture clock; the second player is submitted through the real API with a generated replay rather than a second browser play; Douyin devices, real login, production rewards and anti-cheat remain unverified.')
     finally:
         if os.environ.get('SNAKE_E2E_OUT'):

@@ -8,8 +8,8 @@ const { spawn } = require('node:child_process');
 const phase = process.argv[4];
 const shots = process.env.SNAKE_E2E_SHOTS;
 const profile = process.env.SNAKE_E2E_PROFILE;
-if (!['start', 'claim', 'daily', 'board'].includes(phase) || !profile || !shots) {
-  console.error('Usage: account-flow-e2e-probe.cjs <chrome> <url> <start|claim|daily|board> with SNAKE_E2E_PROFILE and SNAKE_E2E_SHOTS');
+if (!['start', 'claim', 'daily', 'daily2', 'board'].includes(phase) || !profile || !shots) {
+  console.error('Usage: account-flow-e2e-probe.cjs <chrome> <url> <start|claim|daily|daily2|board> with SNAKE_E2E_PROFILE and SNAKE_E2E_SHOTS');
   process.exit(2);
 }
 try { fs.unlinkSync(path.join(profile, 'DevToolsActivePort')); } catch { /* Fresh profile. */ }
@@ -183,7 +183,7 @@ async function runClaim() {
   await finish(0, `PASS claim phase: claimed +${claim.coins} coins +${claim.experience} experience +${claim.fragments} fragment; empty board loaded`);
 }
 
-async function runDaily() {
+async function runDaily(second = false) {
   const expectedPlayer = process.env.SNAKE_E2E_EXPECT_PLAYER;
   await waitLine('SNAKE_E2E_LOGIN');
   const login = parseLine(findLine('SNAKE_E2E_LOGIN'));
@@ -215,6 +215,22 @@ async function runDaily() {
   expect(countResponses('/challenge/submit', 'POST', 200) === 1, 'No 200 response for challenge submit');
   await waitLine('SNAKE_E2E_RANK');
   const rank = parseLine(findLine('SNAKE_E2E_RANK'));
+  if (second) {
+    expect(rank.ok === 'True' && rank.total === '2' && rank.rows === '2' && ['1', '2'].includes(rank.rank) &&
+      (rank.rank === '1' ? rank.gap === '0' : /^\d+$/.test(rank.gap || '')),
+      'The second verified result did not see the two-player board: ' + findLine('SNAKE_E2E_RANK'));
+    for (const [key, envKey] of [['coins', 'SNAKE_E2E_EXPECT_COINS'], ['experience', 'SNAKE_E2E_EXPECT_XP'],
+      ['questCoins', 'SNAKE_E2E_EXPECT_QUEST_COINS'], ['questExperience', 'SNAKE_E2E_EXPECT_QUEST_XP'],
+      ['unlockedSkin', 'SNAKE_E2E_EXPECT_SKIN']]) {
+      const expected = process.env[envKey];
+      if (expected !== undefined) expect(submit[key] === expected,
+        `The second daily reward ${key} was ${submit[key]} instead of ${expected}: ` + findLine('SNAKE_E2E_SUBMIT'));
+    }
+    await pause(700);
+    await shot('e2e-daily-result-second.png');
+    await finish(0, `PASS daily2 phase: score=${submit.score} verified coins=${submit.coins} experience=${submit.experience} questCoins=${submit.questCoins} questExperience=${submit.questExperience} unlockedSkin=${submit.unlockedSkin} rank=${rank.rank}/${rank.total}`);
+    return;
+  }
   expect(rank.ok === 'True' && rank.rank === '1' && rank.total === '1' && rank.rows === '1' && rank.gap === '0',
     'The verified result did not see itself ranked alone on the fresh board: ' + findLine('SNAKE_E2E_RANK'));
   await pause(700);
@@ -315,5 +331,6 @@ async function runBoard() {
   if (phase === 'start') await runStart();
   else if (phase === 'claim') await runClaim();
   else if (phase === 'daily') await runDaily();
+  else if (phase === 'daily2') await runDaily(true);
   else await runBoard();
 })().catch(async e => { try { if (ws) await shot('e2e-failed.png'); } catch {} await fail(String(e && e.stack || e)); });
