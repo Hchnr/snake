@@ -94,6 +94,30 @@ async function main() {
     console.log('PASS home shows loaded local growth level and progress');
     return;
   }
+  if (process.env.SNAKE_TOUCH_ACCOUNT_SCREENSHOTS) {
+    // The fixture seeds a connected profile (no login/network); every label below is drawn by
+    // the production HomeScreen / DrawCaves code for a connected account.
+    await waitFor(() => hasSince(0, 'SNAKE_TOUCH_FRONT home'), 'connected home front log');
+    await delay(500);
+    let accountShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_ACCOUNT_HOME_SCREENSHOT, Buffer.from(accountShot.data, 'base64'));
+    console.log('PASS connected home shows the growth strip and the unlock progress');
+    let accountIndex = events.length;
+    await tap(270, 759);
+    await waitFor(() => hasSince(accountIndex, 'SNAKE_TOUCH_FRONT caves'), 'connected caves page');
+    await delay(400);
+    accountShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_ACCOUNT_CAVES_SCREENSHOT, Buffer.from(accountShot.data, 'base64'));
+    console.log('PASS connected caves page shows a finished expedition ready to claim');
+    accountIndex = events.length;
+    await tap(88, 58);
+    await waitFor(() => hasSince(accountIndex, 'SNAKE_TOUCH_FRONT home'), 'connected home after caves');
+    await delay(400);
+    accountShot = await call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(process.env.SNAKE_TOUCH_ACCOUNT_HOME_READY_SCREENSHOT, Buffer.from(accountShot.data, 'base64'));
+    console.log('PASS connected home after caves shows the in-progress expedition line');
+    return;
+  }
   if (process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT || process.env.SNAKE_TOUCH_BOOST_COMPARISON_SCREENSHOT) {
     const boostComparison = !!process.env.SNAKE_TOUCH_BOOST_COMPARISON_SCREENSHOT;
     const comparisonScreenshot = process.env.SNAKE_TOUCH_BOOST_COMPARISON_SCREENSHOT || process.env.SNAKE_TOUCH_GUARD_COMPARISON_SCREENSHOT;

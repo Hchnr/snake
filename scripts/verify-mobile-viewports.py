@@ -27,8 +27,13 @@ REQUIRED = (
     ('corner', 'PASS first-input physical top-left -> heading 192'),
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
+    # Rendered by a second isolated build of the same viewport, since the connected
+    # account is a compile-time fixture and cannot share the offline run's build.
+    ('accountHome', 'PASS connected home shows the growth strip and the unlock progress'),
+    ('accountCaves', 'PASS connected caves page shows a finished expedition ready to claim'),
+    ('accountHomeReady', 'PASS connected home after caves shows the in-progress expedition line'),
 )
-FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'settings-simple.png', 'wardrobe.png', 'coach.png', 'coach-first.png', 'match-simple.png', 'depth-star.png', 'depth-steal.png', 'depth-dropped.png', 'rebound-ready.png', 'rebound-free.png', 'depth-boss.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png')
+FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'settings-simple.png', 'wardrobe.png', 'coach.png', 'coach-first.png', 'match-simple.png', 'depth-star.png', 'depth-steal.png', 'depth-dropped.png', 'rebound-ready.png', 'rebound-free.png', 'depth-boss.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png', 'account-home.png', 'account-caves.png', 'account-home-after.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -153,14 +158,30 @@ def run(viewport, keep, reduced=False):
     print('--- %s (frames: %s)' % (label, capture), flush=True)
     done = subprocess.run([sys.executable, FIXTURE], cwd=ROOT, env=env,
                           capture_output=True, text=True)
-    output = done.stdout + done.stderr
+    # The connected-account front pages need their own build (the profile is a
+    # compile-time fixture), so each viewport runs the fixture a second time with a
+    # clean environment: connected home, a finished expedition waiting for 领取收获,
+    # and the tutorial-complete home line after returning from the caves page.
+    account_env = dict(os.environ)
+    account_env.update({
+        'SNAKE_TOUCH_VIEWPORT_WIDTH': width,
+        'SNAKE_TOUCH_VIEWPORT_HEIGHT': height,
+        'SNAKE_TOUCH_ACCOUNT_SCREENSHOTS': '1',
+        'SNAKE_TOUCH_ACCOUNT_HOME_SCREENSHOT': os.path.join(capture, 'account-home.png'),
+        'SNAKE_TOUCH_ACCOUNT_CAVES_SCREENSHOT': os.path.join(capture, 'account-caves.png'),
+        'SNAKE_TOUCH_ACCOUNT_HOME_READY_SCREENSHOT': os.path.join(capture, 'account-home-after.png'),
+        'SNAKE_TOUCH_PROBE_TIMEOUT': '200',
+    })
+    connected = subprocess.run([sys.executable, FIXTURE], cwd=ROOT, env=account_env,
+                               capture_output=True, text=True)
+    output = done.stdout + done.stderr + '\n--- connected account run ---\n' + connected.stdout + connected.stderr
     passes = len(re.findall(r'^PASS ', output, re.M))
     missing = [name for name, text in REQUIRED if text not in output]
     failed = [line for line in output.splitlines() if line.startswith('FAIL') or 'AssertionError' in line]
     thin = [name for name in FRAMES
             if not os.path.isfile(os.path.join(capture, name))
             or os.path.getsize(os.path.join(capture, name)) < MIN_FRAME_BYTES]
-    ok = done.returncode == 0 and not missing and not failed and not thin
+    ok = done.returncode == 0 and connected.returncode == 0 and not missing and not failed and not thin
     zoom = camera_series(output)
     camera = 'camera %s -> %s -> %s' % zoom
     print('    exit=%d passes=%d %s (%s)' % (done.returncode, passes, 'OK' if ok else 'PROBLEM', camera))

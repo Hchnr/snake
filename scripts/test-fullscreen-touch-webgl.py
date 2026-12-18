@@ -184,7 +184,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalBoostReserve=True, experimentalBoostComparison=True)
     if os.environ.get('SNAKE_TOUCH_BOOST_RESERVE_SCREENSHOT'):
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False, experimentalBoostReserve=True)
-    if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1':
+    if os.environ.get('SNAKE_TOUCH_CONNECTED_TRIAL') == '1' or os.environ.get('SNAKE_TOUCH_ACCOUNT_SCREENSHOTS'):
         config.update(experimentalFixedPve=False, experimentalStrengthPve=False, apiUrl='https://example.invalid')
         api_path = project / 'Assets/Snake/GameApiClient.cs'
         api = api_path.read_text()
@@ -290,6 +290,62 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         before = '        private void OpenBoard()\n        {'
         front = inject_once(front, before, '        [NonSerialized] private int diagnosticBoardOpens;\n' + before)
         front_path.write_text(front)
+    if os.environ.get('SNAKE_TOUCH_ACCOUNT_SCREENSHOTS'):
+        # Connected-account front states: the gate otherwise only photographs the offline
+        # fallback, while connected players get the account homepage (growth strip and
+        # unlock progress line) and the real cave expedition page. The profile is seeded by
+        # the fixture (no login or network), but every label still comes from the production
+        # drawing code. Visit 1 of home is a fresh account; after opening caves it has a
+        # finished expedition waiting to be claimed.
+        front_path = project / 'Assets/Snake/SnakeGameFront.cs'
+        front = front_path.read_text()
+        before = '        private readonly PlayerProgress practiceProfile = new PlayerProgress();\n'
+        front = inject_once(front, before, before + '        [NonSerialized] private int diagnosticAccountVisits;\n')
+        before = '        private void OpenCaves()\n        {\n            caveSync.Invalidate();\n'
+        front = inject_once(front, before, '        private void OpenCaves()\n        {\n            ++diagnosticAccountVisits;\n            caveSync.Invalidate();\n')
+        before = '        private void PumpCaveSync()\n        {\n'
+        front = inject_once(front, before, before + '            if (diagnosticAccountVisits >= 0) return; // fixture: no bootstrap network round trip\n')
+        before = '            PlayerProgress p = api.Profile ?? practiceProfile;\n'
+        front = inject_once(front, before, before + '''            if (p != practiceProfile)
+            {
+                p.expedition = new ExpeditionState { id = "fixture-expedition", cave = 1, durationMinutes = 240, bonusPercent = 10, startedAt = api.EstimatedServerTime - 14700000L, claimed = false };
+                p.dailyExpeditionXp = 0;
+                p.caveFragments = new[] { 3, 1, 0 };
+            }
+''')
+        before = '            if (!caveSync.Ready)\n            {'
+        front = inject_once(front, before, '            if (!caveSync.Ready && diagnosticAccountVisits < 0)\n            {')
+        before = '        private void ConnectProfile()\n        {\n            if (connecting) return;\n'
+        front = inject_once(front, before, before + '''            // Fixture: skip login, but keep the background/avatar setup a real start does.
+            caveBackground = Resources.Load<Texture2D>("HomeGarden");
+            if (caveBackground == null) caveBackground = Resources.Load<Texture2D>("MysticCave");
+            if (homeAvatar == null) homeAvatar = gameObject.AddComponent<HomeAvatar>();
+            previewSkin = EffectiveSkin;
+            arenaRenderer.SelectedSkin = previewSkin;
+            return;
+''')
+        front_path.write_text(front)
+    if os.environ.get('SNAKE_TOUCH_ACCOUNT_SCREENSHOTS'):
+        app_path = project / 'Assets/Snake/SnakeGameApp.cs'
+        code = app_path.read_text()
+        before = '            api = gameObject.AddComponent<GameApiClient>();\n            api.PlatformVisibilityChanged += OnPlatformVisibilityChanged;\n            LoadConfiguration();'
+        code = inject_once(code, before, before + '\n            api.DiagnosticConnectedTrial(); // fixture: connected account without a platform login')
+        before = '                    homeScreen.SetPage(frontPage == "skins", resultVisible);\n'
+        code = inject_once(code, before, before + '''                    if (frontPage == "home" && diagnosticAccountVisits >= 0)
+                    {
+                        PlayerProgress fixtureHome = CurrentProfile;
+                        bool diagnosticAfterCaves = diagnosticAccountVisits > 0;
+                        fixtureHome.experience = diagnosticAfterCaves ? 3420 : 2180;
+                        fixtureHome.coins = 1280;
+                        fixtureHome.ownedSkins = new List<int> { 0 };
+                        fixtureHome.completedMatches = diagnosticAfterCaves ? 2 : 1;
+                        fixtureHome.tutorialComplete = diagnosticAfterCaves;
+                        fixtureHome.caveFragments = new[] { 3, 1, 0 };
+                        fixtureHome.dailyExpeditionXp = 0;
+                        fixtureHome.expedition = diagnosticAfterCaves ? new ExpeditionState { id = "fixture-expedition", cave = 1, durationMinutes = 240, bonusPercent = 10, startedAt = api.EstimatedServerTime - 14700000L, claimed = false } : null;
+                    }
+''')
+        app_path.write_text(code)
     if comparison_capture:
         front_path = project / 'Assets/Snake/SnakeGameFront.cs'
         front = front_path.read_text()
@@ -788,7 +844,7 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
             }
 ''' + before
         code = inject_once(code, before, after)
-    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TALENTS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_STATE_SCREENSHOTS') or os.environ.get('SNAKE_TOUCH_DEPTH_SCREENSHOT'):
+    if os.environ.get('SNAKE_TOUCH_SKIN_CHECK') == '1' or os.environ.get('SNAKE_TOUCH_WARDROBE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_MORE_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_TALENTS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_BOARD_ROWS_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_CAVES_STATE_SCREENSHOTS') or os.environ.get('SNAKE_TOUCH_DEPTH_SCREENSHOT') or os.environ.get('SNAKE_TOUCH_ACCOUNT_SCREENSHOTS'):
         before = '        [NonSerialized] private bool initializedInDomain;'
         code = inject_once(code, before, '        private string touchDiagnosticFront;\n' + before)
         before = '            bool homeVisible = !inGame && (frontPage == "home" || frontPage == "skins") && !developerRooms;'
