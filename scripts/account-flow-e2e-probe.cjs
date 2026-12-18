@@ -276,6 +276,12 @@ async function runBoard() {
   const login = parseLine(findLine('SNAKE_E2E_LOGIN'));
   expect(login.ok === 'True' && login.connected === 'True' && login.player === expectedPlayer,
     'Board phase did not reconnect the same account: ' + findLine('SNAKE_E2E_LOGIN'));
+  if (process.env.SNAKE_E2E_EXPECT_SAVED_COINS) {
+    expect(login.coins === process.env.SNAKE_E2E_EXPECT_SAVED_COINS && login.experience === process.env.SNAKE_E2E_EXPECT_SAVED_XP &&
+      login.completed === process.env.SNAKE_E2E_EXPECT_SAVED_COMPLETED && login.daily === process.env.SNAKE_E2E_EXPECT_SAVED_DAILY &&
+      login.quest === 'True' && login.skin1 === 'True',
+      'Restarted server did not restore the saved profile on login: ' + findLine('SNAKE_E2E_LOGIN'));
+  }
   await waitFront('home');
   await focusPage();
   await pause(500);

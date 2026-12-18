@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
     code = replace_once(code,
         '                connecting = false;\n                // Without an account service this "login" can never succeed, so a\n',
         '                connecting = false;\n'
-        '                Debug.Log("SNAKE_E2E_LOGIN ok=" + reply.ok + " connected=" + api.Connected + " player=" + (api.Profile != null ? api.Profile.playerId : "") + " tutorial=" + (api.Profile != null && api.Profile.tutorialComplete) + " http=" + reply.httpStatus + " error=" + reply.error);\n'
+        '                Debug.Log("SNAKE_E2E_LOGIN ok=" + reply.ok + " connected=" + api.Connected + " player=" + (api.Profile != null ? api.Profile.playerId : "") + " tutorial=" + (api.Profile != null && api.Profile.tutorialComplete) + " coins=" + (api.Profile != null ? api.Profile.coins : -1) + " experience=" + (api.Profile != null ? api.Profile.experience : -1) + " completed=" + (api.Profile != null ? api.Profile.completedMatches : -1) + " daily=" + (api.Profile != null ? api.Profile.dailyMatches : -1) + " quest=" + (api.Profile != null && api.Profile.dailyQuestClaimed) + " skin1=" + (api.Profile != null && api.Profile.ownedSkins != null && api.Profile.ownedSkins.Contains(1)) + " http=" + reply.httpStatus + " error=" + reply.error);\n'
         '                // Without an account service this "login" can never succeed, so a\n', 'login marker')
     code = replace_once(code,
         '                            if (reply.ok) { caveStory = "我出发啦，稍后见！"; caveStoryUntil = Time.unscaledTime + 4f; }\n                        });\n',
@@ -238,12 +238,13 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
                 a_row.get('score') != self_score or b_row.get('score') != recording['score'] or
                 rows[0].get('playerId') != (self_id if expected_a == 1 else rival_id)):
             sys.exit('Two player leaderboard rows do not match both verified scores: ' + json.dumps(board, ensure_ascii=False))
-        expected_gap = 0 if expected_a == 1 else recording['score'] - self_score
-        # gap on the rival session is only meaningful when the rival is second
-        if expected_a == 1 and board.get('rank') != 2 or expected_a == 1 and board.get('gap') != expected_gap:
-            sys.exit('Second place gap was wrong: ' + json.dumps(board, ensure_ascii=False))
+        a_gap = 0 if expected_a == 1 else recording['score'] - self_score
+        rival_board_rank = 3 - expected_a
+        rival_board_gap = 0 if expected_a == 2 else self_score - recording['score']
+        if board.get('rank') != rival_board_rank or board.get('gap') != rival_board_gap:
+            sys.exit('Rival board rank or gap was wrong: ' + json.dumps(board, ensure_ascii=False))
         return {'id': rival_id, 'name': login['profile'].get('displayName', ''), 'score': recording['score'],
-                'rank': expected_a, 'gap': expected_gap}
+                'rank': expected_a, 'gap': a_gap}
 
     profile = temp / 'chrome-profile'; shots = temp / 'shots'; shots.mkdir()
     try:
@@ -313,7 +314,15 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
                 settled.get('dailyMatches') != 2 or not settled.get('dailyQuestClaimed') or 1 not in settled.get('ownedSkins', [])):
             sys.exit('Server storage did not keep the second daily match quest and skin: ' + json.dumps(
                 {'players': state.get('players'), 'runs': daily_runs}, ensure_ascii=False))
-        print('PASS: default connected client login, cave dispatch, settled claim (+60 coins, +5 experience, +1 fragment), real daily challenge replay submission (score %s, +35 coins, +20 experience), two verified players ranked on one real board with the current player row highlighted (rank %s/2), and a second real daily challenge granting the daily quest (+40 coins, +20 experience) plus skin unlock (totals %s coins, %s experience), and tapping 挑战好友 showing 当前平台暂不支持分享 inside the result details on the WebGL build.' % (self_score, rival['rank'], settled['coins'], settled['experience']))
+        print('Phase 6: restart the server and reopen the saved account and board...', flush=True)
+        start_backend()
+        run_probe('board', {'SNAKE_E2E_EXPECT_PLAYER': player, 'SNAKE_E2E_EXPECT_RANK': str(rival['rank']),
+                            'SNAKE_E2E_EXPECT_ROWS': '2', 'SNAKE_E2E_EXPECT_TOTAL': '2',
+                            'SNAKE_E2E_EXPECT_GAP': str(rival['gap']),
+                            'SNAKE_E2E_EXPECT_SAVED_COINS': '170', 'SNAKE_E2E_EXPECT_SAVED_XP': '65',
+                            'SNAKE_E2E_EXPECT_SAVED_COMPLETED': '2', 'SNAKE_E2E_EXPECT_SAVED_DAILY': '2'})
+        stop_backend()
+        print('PASS: default connected client login, cave dispatch, settled claim (+60 coins, +5 experience, +1 fragment), real daily challenge replay submission (score %s, +35 coins, +20 experience), two verified players ranked on one real board with the current player row highlighted (rank %s/2), a second real daily challenge granting the daily quest (+40 coins, +20 experience) plus skin unlock (totals %s coins, %s experience), tapping 挑战好友 showing 当前平台暂不支持分享 inside the result details and the board sharing guidance on the WebGL build, plus the restarted server restoring the saved account and two-row board.' % (self_score, rival['rank'], settled['coins'], settled['experience']))
         print('Scope: one loopback run with a backdated fixture clock; the second player is submitted through the real API with a generated replay rather than a second browser play; Douyin devices, real login, production rewards and anti-cheat remain unverified.')
     finally:
         if os.environ.get('SNAKE_E2E_OUT'):
