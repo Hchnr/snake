@@ -105,6 +105,17 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
         '                        Debug.Log("SNAKE_E2E_CLAIM ok=" + reply.ok + " coins=" + reply.coins + " experience=" + reply.experience + " fragments=" + reply.fragments + " base=" + reply.baseCoins + " claimed=" + (api.Profile != null && api.Profile.expedition != null && api.Profile.expedition.claimed) + " totalCoins=" + (api.Profile != null ? api.Profile.coins : -1) + " totalXp=" + (api.Profile != null ? api.Profile.experience : -1) + " error=" + reply.error);\n'
         '                        if (reply.ok)\n', 'expedition claim marker')
     code = replace_once(code,
+        '            api.Post("challenge/start?rules=" + requestedRules, new ApiRequest(), reply => { busy = false; BeginDaily(reply.ok ? reply : null); });\n',
+        '            api.Post("challenge/start?rules=" + requestedRules, new ApiRequest(), reply => { busy = false; Debug.Log("SNAKE_E2E_DAILY_START ok=" + reply.ok + " runId=" + (string.IsNullOrEmpty(reply.runId) ? "" : "set") + " rules=" + reply.rules + " error=" + reply.error); BeginDaily(reply.ok ? reply : null); });\n', 'daily start marker')
+    code = replace_once(code,
+        '                        verifiedShareScore = reply.score;\n',
+        '                        verifiedShareScore = reply.score;\n'
+        '                        Debug.Log("SNAKE_E2E_SUBMIT ok=" + reply.ok + " verified=" + reply.verified + " score=" + reply.score + " coins=" + reply.coins + " experience=" + reply.experience + " questCoins=" + reply.questCoins + " questExperience=" + reply.questExperience + " unlockedSkin=" + reply.unlockedSkin + " error=" + reply.error);\n', 'daily submit marker')
+    code = replace_once(code,
+        '                                string position = ranking.rank > 0 ? "今日最佳第 " + ranking.rank + " 名 / " + ranking.total + " 人" : "成绩已记录";\n',
+        '                                Debug.Log("SNAKE_E2E_RANK ok=" + ranking.ok + " rank=" + ranking.rank + " total=" + ranking.total + " gap=" + ranking.gap + " rows=" + (ranking.rows != null ? ranking.rows.Count : -1) + " rules=" + ranking.rules + " date=" + ranking.date + " error=" + ranking.error);\n'
+        '                                string position = ranking.rank > 0 ? "今日最佳第 " + ranking.rank + " 名 / " + ranking.total + " 人" : "成绩已记录";\n', 'ranking marker')
+    code = replace_once(code,
         '                board = reply.ok && matches ? reply : null;\n',
         '                Debug.Log("SNAKE_E2E_BOARD ok=" + reply.ok + " rows=" + (reply.rows != null ? reply.rows.Count : -1) + " rank=" + reply.rank + " total=" + reply.total + " connected=" + api.Connected + " error=" + reply.error);\n'
         '                board = reply.ok && matches ? reply : null;\n', 'leaderboard marker')
@@ -164,7 +175,7 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
         probe_env.pop('SNAKE_TOUCH_ACCOUNT_SCREENSHOTS', None)
         probe = subprocess.run(['node', str(root / 'scripts/account-flow-e2e-probe.cjs'), str(chrome),
                                 f'http://127.0.0.1:{web.server_port}/', phase], env=probe_env, text=True,
-                               capture_output=True, timeout=150, check=False)
+                               capture_output=True, timeout=360 if phase == 'daily' else 150, check=False)
         if probe.returncode:
             sys.exit(f'Account flow probe ({phase}) failed: ' + (probe.stderr or probe.stdout)[-2500:])
         print(probe.stdout.strip(), flush=True)
@@ -196,15 +207,21 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
         print('Phase 2: reload, claim the settled expedition, read the empty leaderboard...', flush=True)
         run_probe('claim', {'SNAKE_E2E_EXPECT_PLAYER': player, 'SNAKE_E2E_EXPECT_COINS': '60',
                             'SNAKE_E2E_EXPECT_XP': '5', 'SNAKE_E2E_EXPECT_FRAGMENTS': '1'})
+        print('Phase 3: play and submit a real 60 second daily challenge, then reopen the populated board...', flush=True)
+        daily = run_probe('daily', {'SNAKE_E2E_EXPECT_PLAYER': player})
         stop_backend()
 
         state = json.loads(data.read_text())
         settled = state['players'][player]
-        if (settled.get('coins') != 60 or settled.get('experience') != 5 or settled.get('completedMatches') != 0 or
-                settled.get('caveFragments', [0, 0, 0])[0] != 1 or
-                not settled.get('expedition', {}).get('claimed') or settled['expedition'].get('coins') != 60):
-            sys.exit('Server storage did not keep the settled claim rewards: ' + json.dumps(settled, ensure_ascii=False))
-        print('PASS: default connected client login, cave dispatch, settled claim (+60 coins, +5 experience, +1 fragment) and leaderboard load all round-tripped through the real local server.')
+        score = re.search(r'score=(\d+)', daily)
+        runs = state.get('runs', {})
+        daily_runs = [run for run in runs.values() if run.get('mode') == 'daily' and run.get('completed')]
+        if (settled.get('coins') != 95 or settled.get('experience') != 25 or settled.get('completedMatches') != 1 or
+                settled.get('dailyMatches') != 1 or settled.get('caveFragments', [0, 0, 0])[0] != 1 or
+                not settled.get('expedition', {}).get('claimed') or settled['expedition'].get('coins') != 60 or
+                score is None or len(daily_runs) != 1 or daily_runs[0].get('score') != int(score.group(1))):
+            sys.exit('Server storage did not keep the settled claim and daily run: ' + json.dumps(settled, ensure_ascii=False) + ' runs=' + json.dumps(daily_runs, ensure_ascii=False))
+        print('PASS: default connected client login, cave dispatch, settled claim (+60 coins, +5 experience, +1 fragment), real daily challenge replay submission (score %s, +35 coins, +20 experience) and populated leaderboard all round-tripped through the real local server.' % score.group(1))
         print('Scope: one loopback run with a backdated fixture clock; Douyin devices, real login, production rewards and anti-cheat remain unverified.')
     finally:
         if os.environ.get('SNAKE_E2E_OUT'):

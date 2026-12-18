@@ -8,8 +8,8 @@ const { spawn } = require('node:child_process');
 const phase = process.argv[4];
 const shots = process.env.SNAKE_E2E_SHOTS;
 const profile = process.env.SNAKE_E2E_PROFILE;
-if (!['start', 'claim'].includes(phase) || !profile || !shots) {
-  console.error('Usage: account-flow-e2e-probe.cjs <chrome> <url> <start|claim> with SNAKE_E2E_PROFILE and SNAKE_E2E_SHOTS');
+if (!['start', 'claim', 'daily'].includes(phase) || !profile || !shots) {
+  console.error('Usage: account-flow-e2e-probe.cjs <chrome> <url> <start|claim|daily> with SNAKE_E2E_PROFILE and SNAKE_E2E_SHOTS');
   process.exit(2);
 }
 try { fs.unlinkSync(path.join(profile, 'DevToolsActivePort')); } catch { /* Fresh profile. */ }
@@ -60,6 +60,15 @@ async function tap(x, y) {
   await pause(120);
   await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
+async function swipe(x, y, endX, endY) {
+  const point = (px, py) => [{ x: px, y: py, id: 1 }];
+  await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(x, y) });
+  for (let i = 1; i <= 8; i++) {
+    await pause(50);
+    await call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(x + (endX - x) * i / 8, y + (endY - y) * i / 8) });
+  }
+  await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
 async function shot(name) {
   const image = await call('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(path.join(shots, name), Buffer.from(image.data, 'base64'));
@@ -74,8 +83,8 @@ async function waitFor(predicate, label, timeout = 30000) {
   }
 }
 const findLine = prefix => lines.find(line => line.startsWith(prefix + ' '));
-function waitLine(prefix, label = prefix) {
-  return waitFor(() => findLine(prefix), label);
+function waitLine(prefix, label = prefix, timeout = 30000) {
+  return waitFor(() => findLine(prefix), label, timeout);
 }
 const waitFront = page => waitFor(() => lines.find(line => line === 'SNAKE_E2E_FRONT ' + page || line.startsWith('SNAKE_E2E_FRONT ' + page + ' ')), 'front ' + page);
 function parseLine(line) {
@@ -174,6 +183,64 @@ async function runClaim() {
   await finish(0, `PASS claim phase: claimed +${claim.coins} coins +${claim.experience} experience +${claim.fragments} fragment; empty board loaded`);
 }
 
+async function runDaily() {
+  const expectedPlayer = process.env.SNAKE_E2E_EXPECT_PLAYER;
+  await waitLine('SNAKE_E2E_LOGIN');
+  const login = parseLine(findLine('SNAKE_E2E_LOGIN'));
+  expect(login.ok === 'True' && login.connected === 'True' && login.player === expectedPlayer,
+    'Daily phase did not reconnect the same account: ' + findLine('SNAKE_E2E_LOGIN'));
+  await waitFront('home');
+  await focusPage();
+  await pause(500);
+
+  await tap(425, 759);
+  await waitFront('more');
+  await pause(400);
+  // Daily challenge button on the more page: design (540, 640) / 2.
+  await tap(270, 320);
+  await waitLine('SNAKE_E2E_DAILY_START');
+  const start = parseLine(findLine('SNAKE_E2E_DAILY_START'));
+  expect(start.ok === 'True' && start.runId === 'set' && start.rules && start.error === '',
+    'The real daily challenge did not start: ' + findLine('SNAKE_E2E_DAILY_START'));
+  expect(countResponses('/challenge/start', 'POST', 200) === 1, 'No 200 response for challenge start');
+
+  await pause(600);
+  await swipe(270, 620, 270, 800);
+  await pause(900);
+  await swipe(270, 620, 140, 620);
+  await waitLine('SNAKE_E2E_SUBMIT', 'daily replay verification', 260000);
+  const submit = parseLine(findLine('SNAKE_E2E_SUBMIT'));
+  expect(submit.ok === 'True' && submit.verified === 'True' && /^\d+$/.test(submit.score || '') && submit.error === '',
+    'The real server did not verify the daily replay: ' + findLine('SNAKE_E2E_SUBMIT'));
+  expect(countResponses('/challenge/submit', 'POST', 200) === 1, 'No 200 response for challenge submit');
+  await waitLine('SNAKE_E2E_RANK');
+  const rank = parseLine(findLine('SNAKE_E2E_RANK'));
+  expect(rank.ok === 'True' && rank.rank === '1' && rank.total === '1' && rank.rows === '1' && rank.gap === '0',
+    'The verified result did not see itself ranked alone on the fresh board: ' + findLine('SNAKE_E2E_RANK'));
+  await pause(700);
+  await shot('e2e-daily-result.png');
+
+  // Reload to prove the populated leaderboard is persisted server side and rendered again.
+  const base = lines.length;
+  await call('Page.navigate', { url: process.argv[3] });
+  await waitFor(() => lines.slice(base).some(l => l.startsWith('SNAKE_E2E_LOGIN ok=True connected=True')), 'login after reload');
+  await waitFor(() => lines.slice(base).includes('SNAKE_E2E_FRONT home'), 'home after reload');
+  await focusPage();
+  await pause(500);
+  await tap(425, 759);
+  await waitFor(() => lines.slice(base).includes('SNAKE_E2E_FRONT more'), 'more page after reload');
+  await pause(400);
+  await tap(270, 410);
+  await waitFor(() => lines.slice(base).includes('SNAKE_E2E_FRONT leaderboard'), 'leaderboard page after reload');
+  await waitFor(() => lines.slice(base).some(l => l.startsWith('SNAKE_E2E_BOARD ')), 'populated leaderboard reply');
+  const board = parseLine(lines.slice(base).find(l => l.startsWith('SNAKE_E2E_BOARD ')));
+  expect(board.ok === 'True' && board.connected === 'True' && board.rows === '1' && board.rank === '1' && board.total === '1',
+    'The reloaded leaderboard did not show the verified daily row: ' + lines.slice(base).find(l => l.startsWith('SNAKE_E2E_BOARD ')));
+  await pause(600);
+  await shot('e2e-board-one.png');
+  await finish(0, `PASS daily phase: score=${submit.score} verified coins=${submit.coins} experience=${submit.experience} rank=1/1 rows=1`);
+}
+
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   let port;
@@ -215,5 +282,6 @@ async function runClaim() {
   await call('Emulation.setDeviceMetricsOverride', { width: 540, height: 960, deviceScaleFactor: 1, mobile: true });
   await call('Page.navigate', { url: process.argv[3] });
   if (phase === 'start') await runStart();
-  else await runClaim();
+  else if (phase === 'claim') await runClaim();
+  else await runDaily();
 })().catch(async e => { try { if (ws) await shot('e2e-failed.png'); } catch {} await fail(String(e && e.stack || e)); });
