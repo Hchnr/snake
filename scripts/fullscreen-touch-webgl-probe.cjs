@@ -1012,10 +1012,46 @@ async function main() {
       // trusting the picture: the counter shows up in the report of room 2.
       index = events.length; await tap(270, 475);
       await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=2'), 'second depth room starts');
+      if (process.env.SNAKE_TOUCH_COACH_FIRST_SCREENSHOT) {
+        // 秘境深潜 starts a real PvE round with firstRun still set and no strength preview, which is
+        // the one path where the in-match card carries its own 关闭提示 button.
+        await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_COACH visible=1 card=first ') &&
+          e.includes('hints=1 first=1')), 'the depth room draws the first-run coaching card');
+        await delay(250);
+        const coachFirstShot = await call('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.SNAKE_TOUCH_COACH_FIRST_SCREENSHOT, Buffer.from(coachFirstShot.data, 'base64'));
+        console.log('PASS the first-run coaching card with its own 关闭提示 button is captured');
+        const coachOffIndex = events.length; await tap(438, 300); await delay(400);
+        await waitFor(() => events.slice(coachOffIndex).some(e => e.includes('SNAKE_TOUCH_COACH visible=0 card=none ') &&
+          e.includes('hints=0')), '关闭提示 turns the in-match hints off');
+        console.log('PASS the 关闭提示 button really switches the in-match hints off');
+      }
+      if (process.env.SNAKE_TOUCH_DEPTH_STAR_SCREENSHOT) {
+        // 星核守持 is a rule-driven countdown, so the frame is only worth keeping once the log says
+        // the player is the live holder and the hint still has seconds left on it.
+        await waitFor(() => events.slice(index).some(e => e.startsWith('SNAKE_TOUCH_DEPTH_HOLD room=2 ') &&
+          e.includes(' star=1 holder=me ') && / left=([1-9]|10) /.test(e)),
+          'the player picks up and carries the depth star');
+        await delay(250);
+        const depthStarShot = await call('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.SNAKE_TOUCH_DEPTH_STAR_SCREENSHOT, Buffer.from(depthStarShot.data, 'base64'));
+        console.log('PASS the depth star-holder countdown is captured while the star is still carried');
+      }
       await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=True room=2 shield=1 rebound=0 growth=0')),
         'the picked shield bonus reaches the second room');
       index = events.length; await tap(270, 535);
       await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=3'), 'third depth room starts');
+      if (process.env.SNAKE_TOUCH_DEPTH_BOSS_SCREENSHOT) {
+        // The boss windup is a 1.2 s window on a short cycle, so the probe waits for the frame the
+        // rules actually raise it instead of poking the boss state itself.
+        await waitFor(() => events.slice(index).some(e => e.startsWith('SNAKE_TOUCH_DEPTH_HOLD room=3 ') &&
+          e.includes(' windup=1 ') && !e.includes(' shield=0 ')),
+          'the depth boss winds up with its shield up');
+        await delay(120);
+        const depthBossShot = await call('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.SNAKE_TOUCH_DEPTH_BOSS_SCREENSHOT, Buffer.from(depthBossShot.data, 'base64'));
+        console.log('PASS the depth boss-windup warning is captured while the shield is up');
+      }
       await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_DEPTH_RESULT won=True room=3 shield=1 rebound=1 growth=0')),
         'depth complete page after the boss room');
       await delay(500);
@@ -1038,8 +1074,10 @@ async function main() {
       await tap((simpleRowNumbers[4] - viewportLeft) / viewportScale,
         (viewportHeight - simpleRowNumbers[5] - viewportTop) / viewportScale);
       await delay(350);
+      // 新手提示 may already be off because the depth room dismissed its coaching card, so the
+      // hint row is held to "label follows storage" instead of a hard-coded value.
       await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_SETTINGS ') &&
-        /sound=\d music=\d view=-?\d effects=1 hints=1 fxVol=100 \| storedSound=\d storedMusic=\d storedEffects=1 storedHints=1 storedFxVol=100\s*$/.test(e)),
+        /sound=\d music=\d view=-?\d effects=1 hints=(\d) fxVol=100 \| storedSound=\d storedMusic=\d storedEffects=1 storedHints=\1 storedFxVol=100\s*$/.test(e)),
         'the effects row switches to the simple look before a match');
       index = events.length; await tap(270, 710); await delay(400);
       await tap(270, 710); await delay(300); await tap(270, 640);

@@ -509,14 +509,23 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         # (房间完成), then room 2 (star core) and room 3 (boss) so the run reaches
         # 深潜完成. Only state is injected; the titles, the failure reason, the bonus
         # summary and every button still come from the production rules.
-        code = inject_once(code, '        [NonSerialized] private bool initializedInDomain;', '        private int diagnosticDepthRounds;\n        [NonSerialized] private bool initializedInDomain;')
+        code = inject_once(code, '        [NonSerialized] private bool initializedInDomain;', '        private int diagnosticDepthRounds;\n        [NonSerialized] private string diagnosticDepthReport = "";\n        [NonSerialized] private bool initializedInDomain;')
         before = '                    if (inGame && !online) LocalPveRound.EndIfPlayerEliminated(arena, playerId);'
+        hold = bool(os.environ.get('SNAKE_TOUCH_DEPTH_STAR_SCREENSHOT'))
+        # Hold mode keeps rooms 2 and 3 in progress so the star-holding and boss-windup HUD can be
+        # photographed. The only things injected are the fixture's own pranks on an idle player: it
+        # keeps that player alive and hands them the star so a bot does not walk off with it. The
+        # 10 second hold, the progress countdown, the boss windup cycle and every hint string stay
+        # rules code; only the proximity pickup is bypassed, and the log says who holds the star so
+        # the claim never rests on the frame alone.
         after = '''                    if (inGame && depthMode && arena.State.phase == "running" && arena.State.tick == 2)
                     {
                         var diagnosticDepthPlayer = arena.State.snakes.Find(s => s.id == playerId);
                         if (diagnosticDepthRounds == 0) diagnosticDepthPlayer.alive = false;
                         else if (diagnosticDepthRounds == 1) diagnosticDepthPlayer.kills = 1;
-                        else if (diagnosticDepthRounds == 2) diagnosticDepthPlayer.starPoints = 1;
+''' + ('''                        diagnosticDepthRounds++;
+                    }
+''' if hold else '''                        else if (diagnosticDepthRounds == 2) diagnosticDepthPlayer.starPoints = 1;
                         else
                         {
                             var diagnosticDepthBoss = arena.State.snakes.Find(s => s.boss);
@@ -525,8 +534,39 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                         }
                         diagnosticDepthRounds++;
                     }
-''' + before
+''') + before
         code = inject_once(code, before, after)
+        if hold:
+            before = '                    arena.Tick(.05f);'
+            after = before + '''
+                    if (inGame && depthMode && arena.State.phase == "running")
+                    {
+                        var diagnosticDepthPlayer = arena.State.snakes.Find(s => s.id == playerId);
+                        var diagnosticDepthBoss = arena.State.snakes.Find(s => s.boss);
+                        bool diagnosticBossWindup = diagnosticDepthBoss != null && diagnosticDepthBoss.alive && diagnosticDepthBoss.bossWindup > 0;
+                        if (diagnosticDepthPlayer != null)
+                        {
+                            diagnosticDepthPlayer.alive = true;
+                            if (depthRoom == 2 && arena.State.starVisible && arena.State.starHolder != playerId)
+                                arena.State.starHolder = playerId;
+                        }
+                        string diagnosticDepthHolder = string.IsNullOrEmpty(arena.State.starHolder) ? "-" : arena.State.starHolder == playerId ? "me" : "other";
+                        string diagnosticDepthKey = depthRoom + "|" + (arena.State.starVisible ? 1 : 0) + "|" + diagnosticDepthHolder + "|" + (diagnosticBossWindup ? 1 : 0);
+                        if (diagnosticDepthKey != diagnosticDepthReport)
+                        {
+                            diagnosticDepthReport = diagnosticDepthKey;
+                            Debug.Log("SNAKE_TOUCH_DEPTH_HOLD room=" + depthRoom + " star=" + (arena.State.starVisible ? 1 : 0) +
+                                " holder=" + diagnosticDepthHolder + " left=" + Mathf.CeilToInt((1f - arena.State.starProgress) * 10f) +
+                                " windup=" + (diagnosticBossWindup ? 1 : 0) + " shield=" + (diagnosticDepthBoss == null ? 0 : diagnosticDepthBoss.bossShield) +
+                                " tick=" + arena.State.tick);
+                        }
+                        if (depthRoom == 3 && arena.State.tick >= 140 && diagnosticDepthBoss != null && diagnosticDepthBoss.alive)
+                        {
+                            diagnosticDepthBoss.alive = false;
+                            diagnosticDepthBoss.eliminatedBy = playerId;
+                        }
+                    }'''
+            code = inject_once(code, before, after)
         front_path = project / 'Assets/Snake/SnakeGameFront.cs'
         front = front_path.read_text()
         # Three verified matches are what unlocks the mode, and the practice flow in this
