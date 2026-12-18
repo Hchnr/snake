@@ -113,9 +113,9 @@ with tempfile.TemporaryDirectory(prefix='snake-account-flow-e2e-') as directory:
         '                        verifiedShareScore = reply.score;\n'
         '                        Debug.Log("SNAKE_E2E_SUBMIT ok=" + reply.ok + " verified=" + reply.verified + " score=" + reply.score + " coins=" + reply.coins + " experience=" + reply.experience + " questCoins=" + reply.questCoins + " questExperience=" + reply.questExperience + " unlockedSkin=" + reply.unlockedSkin + " error=" + reply.error);\n', 'daily submit marker')
     code = replace_once(code,
-        '                                string position = ranking.rank > 0 ? "今日最佳第 " + ranking.rank + " 名 / " + ranking.total + " 人" : "成绩已记录";\n',
+        '                                string position = ranking.rank > 0 ? BoardPositionText(ranking.rank, ranking.total, ranking.gap) : "成绩已记录";\n',
         '                                Debug.Log("SNAKE_E2E_RANK ok=" + ranking.ok + " rank=" + ranking.rank + " total=" + ranking.total + " gap=" + ranking.gap + " rows=" + (ranking.rows != null ? ranking.rows.Count : -1) + " rules=" + ranking.rules + " date=" + ranking.date + " error=" + ranking.error);\n'
-        '                                string position = ranking.rank > 0 ? "今日最佳第 " + ranking.rank + " 名 / " + ranking.total + " 人" : "成绩已记录";\n', 'ranking marker')
+        '                                string position = ranking.rank > 0 ? BoardPositionText(ranking.rank, ranking.total, ranking.gap) : "成绩已记录";\n', 'ranking marker')
     code = replace_once(code,
         '                board = reply.ok && matches ? reply : null;\n',
         '                Debug.Log("SNAKE_E2E_BOARD ok=" + reply.ok + " rows=" + (reply.rows != null ? reply.rows.Count : -1) + " rank=" + reply.rank + " total=" + reply.total + " connected=" + api.Connected + " error=" + reply.error);\n'
