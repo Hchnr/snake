@@ -79,6 +79,7 @@ namespace SnakeClub.Tests.Editor
                 TestLocalStrengthServerPreview();
                 TestShareFailureIsolation();
                 TestShareResultIsolation();
+                TestIncomingFriendChallenge();
                 TestMusicLoadRecovery();
                 TestMusicPlaybackRecovery();
                 TestMusicDucking();
@@ -2649,6 +2650,40 @@ namespace SnakeClub.Tests.Editor
                 Debug.Log("PASS Unity music recovers transient errors with bounded independent retries");
             }
             finally { PlayerPrefs.SetInt("snake.v3.music", previous); UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        private static void TestIncomingFriendChallenge()
+        {
+            var incoming = new IncomingFriendChallenge();
+            Require(!incoming.Pending, "empty incoming challenge is pending");
+            incoming.Offer("");
+            incoming.Offer(null);
+            incoming.Offer(new string('x', 257));
+            Require(!incoming.Pending && !incoming.Begin(0, out _, out _), "malformed or oversized challenge token was accepted");
+            incoming.Offer(new string('x', 256));
+            bool startedLongest = incoming.Begin(1, out string longest, out int longestVersion);
+            Require(startedLongest && longest.Length == 256, "maximum-length challenge token was rejected");
+            Require(incoming.Complete(longestVersion, false, 1) && !incoming.Pending, "accepted challenge token was not cleared");
+
+            incoming.Offer("tok-a");
+            bool startedFirst = incoming.Begin(10, out string first, out int firstVersion);
+            Require(startedFirst && first == "tok-a", "fresh challenge token did not start");
+            Require(!incoming.Begin(11, out _, out _), "in-flight challenge token started twice");
+            incoming.Offer("tok-a");
+            Require(!incoming.Complete(firstVersion + 1, false, 11), "stale callback cleared a newer challenge generation");
+            Require(incoming.Complete(firstVersion, true, 12) && incoming.Pending,
+                "retryable failure discarded the pending challenge");
+            Require(!incoming.Begin(13, out _, out _), "retryable failure did not delay the next attempt");
+            Require(incoming.Begin(14, out string retried, out int retryVersion) && retried == "tok-a",
+                "challenge token did not retry once the backoff elapsed");
+            incoming.Offer("tok-b");
+            bool startedNewest = incoming.Begin(14, out string newest, out int newestVersion);
+            Require(startedNewest && newest == "tok-b" && newestVersion != retryVersion,
+                "newer incoming challenge did not supersede the old in-flight request");
+            Require(!incoming.Complete(retryVersion, false, 15), "old in-flight callback completed after a newer challenge arrived");
+            Require(incoming.Complete(newestVersion, false, 15) && !incoming.Pending,
+                "newest challenge was not cleared after a final failure");
+            Debug.Log("PASS Unity incoming friend challenge keeps newest token and retries after backoff");
         }
 
         private static void TestShareResultIsolation()
