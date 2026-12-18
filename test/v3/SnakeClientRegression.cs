@@ -90,6 +90,7 @@ namespace SnakeClub.Tests.Editor
                 TestFrontNoticeScopedToPage();
                 TestLeaderboardRowNames();
                 TestCaveCountdownClamp();
+                TestSyncedProfileClearsEmptyExpedition();
                 TestOpportunitySpawnPreviewFlow();
                 TestMultiOpeningPreviewFlow();
                 TestLocalGrowthPreviewFlow(false);
@@ -5346,6 +5347,26 @@ namespace SnakeClub.Tests.Editor
             Require(Remaining(hour, 240, -90000000L) == 4 * hour, "a wildly behind clock was not clamped");
             Require(Remaining(hour, 0, hour) == 0, "a zero minute expedition kept a countdown");
             Debug.Log("PASS Unity cave countdown stays inside the expedition it started");
+        }
+
+        private static void TestSyncedProfileClearsEmptyExpedition()
+        {
+            var normalize = typeof(GameApiClient).GetMethod("NormalizeApiReply", BindingFlags.Static | BindingFlags.NonPublic);
+            Require(normalize != null, "the API reply normalizer is missing");
+            ApiReply Normalize(string json) => (ApiReply)normalize.Invoke(null, new object[] { 200L, JsonUtility.FromJson<ApiReply>(json) });
+            // Every synced account without a running cave used to see a default zero reward
+            // expedition object here, which blocked dispatching a new cave.
+            var missing = Normalize("{\"ok\":true,\"serverTime\":1,\"profile\":{\"playerId\":\"p1\",\"coins\":12}}");
+            Require(missing.profile != null && missing.profile.expedition == null, "a missing expedition became a phantom running cave");
+            var explicitNull = Normalize("{\"ok\":true,\"serverTime\":1,\"profile\":{\"playerId\":\"p1\",\"expedition\":null}}");
+            Require(explicitNull.profile != null && explicitNull.profile.expedition == null, "a null expedition became a phantom running cave");
+            var running = Normalize("{\"ok\":true,\"serverTime\":1,\"profile\":{\"playerId\":\"p1\",\"expedition\":{\"id\":\"e1\",\"cave\":1,\"durationMinutes\":240,\"startedAt\":5,\"claimed\":false}}}");
+            Require(running.profile.expedition != null && running.profile.expedition.id == "e1" &&
+                running.profile.expedition.durationMinutes == 240 && !running.profile.expedition.claimed, "a real running expedition was cleared");
+            var claimed = Normalize("{\"ok\":true,\"serverTime\":1,\"profile\":{\"playerId\":\"p1\",\"expedition\":{\"id\":\"e1\",\"cave\":1,\"durationMinutes\":240,\"claimed\":true,\"coins\":60}}}");
+            Require(claimed.profile.expedition != null && claimed.profile.expedition.id == "e1" && claimed.profile.expedition.claimed &&
+                claimed.profile.expedition.coins == 60, "a claimed expedition record was cleared");
+            Debug.Log("PASS Unity synced profile without an active expedition stays empty");
         }
 
         private static void TestLeaderboardRowNames()

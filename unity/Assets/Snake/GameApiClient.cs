@@ -225,6 +225,11 @@ namespace SnakeClub
         {
             if (reply == null) reply = new ApiReply { error = "网络不可用，当前为离线练习" };
             reply.httpStatus = status;
+            // JsonUtility turns a null nested object into a default instance, which would
+            // show every synced account without a running cave as a finished zero reward
+            // expedition. The server always fills the id when a cave is dispatched.
+            if (reply.profile != null && reply.profile.expedition != null && string.IsNullOrEmpty(reply.profile.expedition.id))
+                reply.profile.expedition = null;
             // An error response must never be treated as a successful login,
             // purchase, or settlement merely because its body says ok=true.
             if (status < 200 || status >= 300) reply.ok = false;
