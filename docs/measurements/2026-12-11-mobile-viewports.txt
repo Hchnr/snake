@@ -336,3 +336,10 @@ P0#2 验收清单补齐「缩放平滑」（2026-12-11 补）
 - 证据：三档 `exit=0`、PASS 110 / 110 / 102、每档 34 帧，无 `FAIL`、`Timed out`、`note:`；`FRAMES` 33 → 34（本轮无新帧——失焦页会整体隐藏场地渲染，`arenaRenderer.Visible = appFocused && …`，失焦帧不适合做像素证据，所以这条面只有状态链没有画面）。
 - 局限：`flags` 里 `v`（平台可见性）在离线夹具恒为 1——`OnPlatformVisibilityChanged` 只在真机/抖音容器里由宿主触发，headless 浏览器模拟不到，这一条仍只有编辑模式回归覆盖；断言证明的是「失焦后模拟冻结、回焦后停在暂停面板、点继续能恢复」，不证明真实手机的进程冻结行为。证据：`/tmp/vp-focus-all`（320x568 全矩阵）、`/tmp/vp-focus-320`（320x568 重跑）、`/tmp/vp-focus-540b`（540x960 重跑），明细见 [数据](../measurements/2026-12-11-mobile-viewports.txt)。
 - 关于 `coach-first.png` 的可达性（结论已核对代码，别再改口）：本构建里唯一递增 `completedMatches` 的地方是 `SnakeGameFront.cs` 第 508 行 `if (controlActions > 0) { practiceProfile.tutorialComplete = true; practiceProfile.completedMatches++; }`，它在玩家真正操作过的练习局结束时**同时**把 `tutorialComplete` 置真；而 `SnakeGameApp.cs` 第 209 行 `firstRun = startConfig != null ? startConfig.firstRun : !CurrentProfile.tutorialComplete;`（深潜走 `BeginPve(null)`，`startConfig` 为 null）决定深潜的 `firstRun`。两者相乘的结论是：靠正常流程解锁秘境深潜的玩家，进深潜时 `firstRun` 必为假，这张带按钮的卡在真实流程里不可达。夹具为了解锁模式直接写了 `completedMatches = 3` 而没动 `tutorialComplete`（`SnakeGameFront.StartDepth` 的注入），才让这张卡出现。所以这张帧的有效用途是**卡片与按钮的排版、以及按钮联动提示偏好的交互证据**（点「关闭提示」后 `visible=0 card=none … hints=0`），不能用来说明真实玩家会看到它；要让它真实出现，得有一条不经过 `completedMatches` 的首局路径或者允许在强强试玩里显示这张卡，都属于产品行为改动，未擅自实施。
+
+星核被抢：持星者易主的两条 HUD（2026-12-11 补）
+- 新面：房间 2「对手携带星核 · 围猎后争夺」（bot 持星时）与「星核出现 · 靠近自动拾取」（持星者被淘汰后星核掉回场上）此前零运行时证据。
+- 做法（夹具）：`SNAKE_TOUCH_DEPTH_STEAL_SCREENSHOT` 开启星核易主状态机（stage 0-3）：星核出现→指派 bot 持星→40 tick 后淘汰持星者→星核掉回场上保持 30 tick→交还玩家。HUD 文案全部来自规则代码（`DepthChallenge.ObjectiveHint` 逐帧打 `SNAKE_TOUCH_DEPTH_STEAL stage=… hint=… tick=…`），夹具只改持有者与存活。
+- 证据：三档 `exit=0`、PASS 114 / 114 / 106、每档 36 帧，无 `FAIL`、`Timed out`、`note:`；`FRAMES` 34 → 36。明细见 [数据](../measurements/2026-12-11-mobile-viewports.txt)。
+- 取证中踩过的坑：星核掉落窗口里机器人按规则 1.5 格内自动拾取，会把星核抢走导致房间判负（320x568 首跑 `won=False room=2`）；持星 bot 也会自然撞墙死亡（393 复跑 tick 111 提前掉落）；星核在玩家附近生成时玩家可能开局就被规则自动拾取（540 复跑）。状态机最终把「玩家已持星」作为各阶段的合法出口，掉落窗口内夹具清掉抢走的持有者保持「星核出现」稳定可截。
+- 局限：bot 持星、bot 被淘汰都是夹具注入，不覆盖玩家主动抢星的手感路径；掉落窗口的稳定性依赖夹具清场，不证明纯规则下掉落窗口的表现。

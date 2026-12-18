@@ -1027,6 +1027,24 @@ async function main() {
           e.includes('hints=0')), '关闭提示 turns the in-match hints off');
         console.log('PASS the 关闭提示 button really switches the in-match hints off');
       }
+      if (process.env.SNAKE_TOUCH_DEPTH_STEAL_SCREENSHOT) {
+        // Both HUD states here are rule text; only the star's holder is fixture-assigned. 对手携带
+        // proves the HUD distinguishes "someone else carries it" from "no one does"; 星核出现
+        // proves an eliminated carrier drops the star back onto the field instead of the
+        // countdown silently continuing.
+        await waitFor(() => events.slice(index).some(e => e.startsWith('SNAKE_TOUCH_DEPTH_STEAL stage=1 ') &&
+          e.includes('hint=对手携带星核 · 围猎后争夺')), 'a bot carries the star and the HUD says so');
+        await delay(250);
+        const depthStealShot = await call('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.SNAKE_TOUCH_DEPTH_STEAL_SCREENSHOT, Buffer.from(depthStealShot.data, 'base64'));
+        console.log('PASS the 对手携带星核 · 围猎后争夺 HUD is captured while a bot carries the star');
+        await waitFor(() => events.slice(index).some(e => e.startsWith('SNAKE_TOUCH_DEPTH_STEAL stage=2 ') &&
+          e.includes('hint=星核出现 · 靠近自动拾取')), 'the eliminated carrier drops the star back on the field');
+        await delay(250);
+        const depthDroppedShot = await call('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(process.env.SNAKE_TOUCH_DEPTH_DROPPED_SCREENSHOT, Buffer.from(depthDroppedShot.data, 'base64'));
+        console.log('PASS the dropped star stays on the field after its carrier was eliminated');
+      }
       if (process.env.SNAKE_TOUCH_DEPTH_STAR_SCREENSHOT) {
         // 星核守持 is a rule-driven countdown, so the frame is only worth keeping once the log says
         // the player is the live holder and the hint still has seconds left on it.

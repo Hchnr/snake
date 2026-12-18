@@ -509,7 +509,12 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
         # (房间完成), then room 2 (star core) and room 3 (boss) so the run reaches
         # 深潜完成. Only state is injected; the titles, the failure reason, the bonus
         # summary and every button still come from the production rules.
-        code = inject_once(code, '        [NonSerialized] private bool initializedInDomain;', '        private int diagnosticDepthRounds;\n        [NonSerialized] private string diagnosticDepthReport = "";\n        [NonSerialized] private bool initializedInDomain;')
+        steal = bool(os.environ.get('SNAKE_TOUCH_DEPTH_STEAL_SCREENSHOT'))
+        code = inject_once(code, '        [NonSerialized] private bool initializedInDomain;', '        private int diagnosticDepthRounds;\n        [NonSerialized] private string diagnosticDepthReport = "";\n' + ('        private int diagnosticStealStage;\n        private int diagnosticStealMark = -1;\n        [NonSerialized] private string diagnosticStealHint = "";\n' if steal else '') + '        [NonSerialized] private bool initializedInDomain;')
+        # Star-steal stages: 0 = waiting for the star to appear; 1 = a bot carries it; 2 = the
+        # carrier was eliminated and the star dropped back on the field; 3 = the player carries.
+        # Stage 1 and 2 cover the two HUD states the idle player can never reach: 对手携带星核 ·
+        # 围猎后争夺 and 星核出现 · 靠近自动拾取 after a steal.
         before = '                    if (inGame && !online) LocalPveRound.EndIfPlayerEliminated(arena, playerId);'
         hold = bool(os.environ.get('SNAKE_TOUCH_DEPTH_STAR_SCREENSHOT'))
         # Hold mode keeps rooms 2 and 3 in progress so the star-holding and boss-windup HUD can be
@@ -547,10 +552,53 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                         if (diagnosticDepthPlayer != null)
                         {
                             diagnosticDepthPlayer.alive = true;
-                            if (depthRoom == 2 && arena.State.starVisible && arena.State.starHolder != playerId)
+''' + ('''                            if (depthRoom == 2 && arena.State.starVisible)
+                            {
+                                if (diagnosticStealStage == 0 && string.IsNullOrEmpty(arena.State.starHolder))
+                                {
+                                    var diagnosticBot = arena.State.snakes.Find(s => s.id != playerId && s.alive);
+                                    if (diagnosticBot != null) { arena.State.starHolder = diagnosticBot.id; diagnosticStealStage = 1; diagnosticStealMark = arena.State.tick; }
+                                }
+                                else if (diagnosticStealStage == 0 && arena.State.starHolder == playerId)
+                                {
+                                    diagnosticStealStage = 3; // the star spawns next to the player and the rules auto-picked it up
+                                }
+                                else if (diagnosticStealStage == 0 && !string.IsNullOrEmpty(arena.State.starHolder))
+                                {
+                                    diagnosticStealStage = 1; diagnosticStealMark = arena.State.tick; // a bot already walked over and picked it up
+                                }
+                                else if (diagnosticStealStage == 1 && string.IsNullOrEmpty(arena.State.starHolder))
+                                {
+                                    diagnosticStealStage = 2; diagnosticStealMark = arena.State.tick; // the carrier died before the scheduled elimination
+                                }
+                                else if (diagnosticStealStage == 1 && arena.State.tick >= diagnosticStealMark + 40)
+                                {
+                                    var diagnosticCarrier = arena.State.snakes.Find(s => s.id == arena.State.starHolder);
+                                    if (diagnosticCarrier != null) { diagnosticCarrier.alive = false; diagnosticStealStage = 2; diagnosticStealMark = arena.State.tick; }
+                                }
+                                else if (diagnosticStealStage == 2 && arena.State.starHolder == playerId)
+                                {
+                                    diagnosticStealStage = 3; // the player grabbed the dropped star
+                                }
+                                else if (diagnosticStealStage == 2 && !string.IsNullOrEmpty(arena.State.starHolder) && arena.State.starHolder != playerId)
+                                    arena.State.starHolder = ""; // keep the dropped window still: re-drop any bot that grabs it
+                                else if (diagnosticStealStage == 2 && string.IsNullOrEmpty(arena.State.starHolder) && arena.State.tick >= diagnosticStealMark + 30)
+                                {
+                                    arena.State.starHolder = playerId; diagnosticStealStage = 3;
+                                }
+                                else if (diagnosticStealStage >= 3 && string.IsNullOrEmpty(arena.State.starHolder))
+                                    arena.State.starHolder = playerId;
+                            }
+''' if steal else '''                            if (depthRoom == 2 && arena.State.starVisible && arena.State.starHolder != playerId)
                                 arena.State.starHolder = playerId;
+''') + '''                        }
+''' + ('''                        string diagnosticStealCurrent = DepthChallenge.ObjectiveHint(depthRoom, arena.State, playerId);
+                        if (diagnosticStealCurrent != diagnosticStealHint)
+                        {
+                            diagnosticStealHint = diagnosticStealCurrent;
+                            Debug.Log("SNAKE_TOUCH_DEPTH_STEAL stage=" + diagnosticStealStage + " hint=" + diagnosticStealCurrent + " tick=" + arena.State.tick);
                         }
-                        string diagnosticDepthHolder = string.IsNullOrEmpty(arena.State.starHolder) ? "-" : arena.State.starHolder == playerId ? "me" : "other";
+''' if steal else '') + '''                        string diagnosticDepthHolder = string.IsNullOrEmpty(arena.State.starHolder) ? "-" : arena.State.starHolder == playerId ? "me" : "other";
                         string diagnosticDepthKey = depthRoom + "|" + (arena.State.starVisible ? 1 : 0) + "|" + diagnosticDepthHolder + "|" + (diagnosticBossWindup ? 1 : 0);
                         if (diagnosticDepthKey != diagnosticDepthReport)
                         {

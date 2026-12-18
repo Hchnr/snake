@@ -28,7 +28,7 @@ REQUIRED = (
     ('pauseTouch', 'PASS second finger on pause button boosts without pausing'),
     ('handoff', 'PASS remaining finger takes steering after handoff'),
 )
-FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'settings-simple.png', 'wardrobe.png', 'coach.png', 'coach-first.png', 'match-simple.png', 'depth-star.png', 'depth-boss.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png')
+FRAMES = ('home.png', 'caves.png', 'caves-dispatched.png', 'caves-idle.png', 'cave-album.png', 'more.png', 'board.png', 'board-rows.png', 'talents.png', 'before.png', 'after.png', 'shrunk.png', 'nameplate.png', 'pause.png', 'result.png', 'result-win.png', 'result-share.png', 'result-record.png', 'resized-home.png', 'resized.png', 'stalled.png', 'settings.png', 'settings-muted.png', 'settings-simple.png', 'wardrobe.png', 'coach.png', 'coach-first.png', 'match-simple.png', 'depth-star.png', 'depth-steal.png', 'depth-dropped.png', 'depth-boss.png', 'depth.png', 'depth-bonus.png', 'depth-complete.png')
 MIN_FRAME_BYTES = 5000
 
 
@@ -130,6 +130,10 @@ def run(viewport, keep, reduced=False):
         # for; the fixture keeps those rooms running until the probe has its frames.
         'SNAKE_TOUCH_DEPTH_STAR_SCREENSHOT': os.path.join(capture, 'depth-star.png'),
         'SNAKE_TOUCH_DEPTH_BOSS_SCREENSHOT': os.path.join(capture, 'depth-boss.png'),
+        # 星核被抢：bot 持星时 HUD 显示「对手携带星核 · 围猎后争夺」，持星者被淘汰后星核掉回场上。两条 HUD
+        # 状态都是规则文案，夹具只指派持有者并淘汰它。
+        'SNAKE_TOUCH_DEPTH_STEAL_SCREENSHOT': os.path.join(capture, 'depth-steal.png'),
+        'SNAKE_TOUCH_DEPTH_DROPPED_SCREENSHOT': os.path.join(capture, 'depth-dropped.png'),
         # 切后台/失焦 must stop the round. This one has no frame of its own: a backgrounded page
         # hides the arena anyway, so the evidence is the tick standing still and then resuming.
         'SNAKE_TOUCH_FOCUS_SCREENSHOT': '1',
