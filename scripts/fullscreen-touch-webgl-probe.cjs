@@ -1013,8 +1013,9 @@ async function main() {
       index = events.length; await tap(270, 475);
       await waitFor(() => hasSince(index, 'SNAKE_TOUCH_DEPTH_START room=2'), 'second depth room starts');
       if (process.env.SNAKE_TOUCH_COACH_FIRST_SCREENSHOT) {
-        // 秘境深潜 starts a real PvE round with firstRun still set and no strength preview, which is
-        // the one path where the in-match card carries its own 关闭提示 button.
+        // Synthetic state, kept for layout evidence only: the fixture unlocks 秘境深潜 by writing
+        // completedMatches without touching tutorialComplete, so firstRun is still set here. In a
+        // real run the counter and the tutorial flag move together and this card cannot appear.
         await waitFor(() => events.slice(index).some(e => e.includes('SNAKE_TOUCH_COACH visible=1 card=first ') &&
           e.includes('hints=1 first=1')), 'the depth room draws the first-run coaching card');
         await delay(250);
@@ -1087,6 +1088,68 @@ async function main() {
       const simpleMatchShot = await call('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(process.env.SNAKE_TOUCH_REDUCED_MATCH_SCREENSHOT, Buffer.from(simpleMatchShot.data, 'base64'));
       console.log('PASS the simple-effects preference reaches the in-match renderer and is captured');
+    }
+    if (process.env.SNAKE_TOUCH_FOCUS_SCREENSHOT) {
+      // 切后台/失焦时对局必须停住。The proof is the tick, not the wiring: it has to sit still for
+      // over a second of wall clock while the page is unfocused and then keep counting after it
+      // comes back, otherwise the player returns to a dead snake.
+      const focusTick = line => Number((String(line).match(/tick=(-?\d+)/) || [])[1]);
+      const focusWait = async (predicate, label) => {
+        try { await waitFor(predicate, label); }
+        catch (error) {
+          // The in-game HUD spams its own diagnostic every frame, so restate the focus events.
+          throw new Error(error.message + ' | focus events: ' + events.filter(e => e.includes('SNAKE_TOUCH_FOCUS')).slice(-6).join(' | '));
+        }
+      };
+      const setPageVisible = async visible => {
+        // Unity also tracks page visibility, and blur alone leaves the game suspended for good, so
+        // the visibility pair has to be emulated together with the focus event.
+        await call('Runtime.evaluate', { expression:
+          "Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'" + (visible ? 'visible' : 'hidden') + "'});" +
+          "Object.defineProperty(document,'hidden',{configurable:true,get:()=>" + (visible ? 'false' : 'true') + "});" +
+          "document.dispatchEvent(new Event('visibilitychange'));", returnByValue: true });
+      };
+      const setPageFocus = async focused => {
+        // Unity decides focus from document.hasFocus(), which stays false in a headless page unless
+        // the emulation is switched too - a synthetic event alone never reaches the game.
+        await call('Emulation.setFocusEmulationEnabled', { enabled: focused });
+        await setPageVisible(focused);
+        await call('Runtime.evaluate', { expression: "window.dispatchEvent(new Event('" + (focused ? 'focus' : 'blur') + "'))", returnByValue: true });
+      };
+      const roundTick = line => Number((String(line).match(/SNAKE_TOUCH_TICK (\d+)/) || [])[1]);
+      await delay(400);
+      // The simple-effects match above is still waiting for its first drag (tick 0), so a freeze
+      // check against tick 0 would prove nothing. One drag starts it and steps a few ticks.
+      index = events.length;
+      await drag('focus baseline', 270, 500, 270, 600, 192);
+      await focusWait(() => hasSince(index, 'SNAKE_TOUCH_TICK'), 'the practice round starts stepping');
+      index = events.length;
+      await setPageFocus(false);
+      await focusWait(() => hasSince(index, 'SNAKE_TOUCH_FOCUS focused=0 suspended=1'), 'the page reports losing focus');
+      const blurredLine = events.slice(index).filter(e => e.includes('SNAKE_TOUCH_FOCUS focused=0 suspended=1')).pop();
+      if (!blurredLine.includes('inGame=1'))
+        throw new Error('the focus check needs a running round, got: ' + blurredLine);
+      const blurTick = focusTick(blurredLine);
+      if (blurTick < 1)
+        throw new Error('the round was not stepping before the blur: ' + blurredLine);
+      await delay(1400);
+      index = events.length;
+      await setPageFocus(true);
+      await focusWait(() => hasSince(index, 'SNAKE_TOUCH_FOCUS focused=1 '), 'the page reports regaining focus');
+      const focusedLine = events.slice(index).filter(e => e.includes('SNAKE_TOUCH_FOCUS focused=1 ')).pop();
+      if (!focusedLine.includes('inGame=1'))
+        throw new Error('the round did not survive the focus loss: ' + focusedLine);
+      const tickWhileBlurred = focusTick(focusedLine) - blurTick;
+      if (tickWhileBlurred !== 0)
+        throw new Error('the round kept running while the page was unfocused: tick advanced by ' + tickWhileBlurred +
+          ' (' + blurredLine + ' -> ' + focusedLine + ')');
+      // 切回来时对局停在暂停态（SuspendInput 里 paused = true），玩家按「继续」才动，
+      // 而不是回来就发现蛇已经撞死。
+      if (!focusedLine.includes('suspended=1'))
+        throw new Error('the returning round resumed on its own: ' + focusedLine);
+      index = events.length;
+      await tap(pauseResumePoint[0], pauseResumePoint[1]);
+      console.log('PASS the round freezes while the page is unfocused and waits for 继续 after it returns');
     }
   }
 }

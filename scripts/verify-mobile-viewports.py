@@ -130,6 +130,9 @@ def run(viewport, keep, reduced=False):
         # for; the fixture keeps those rooms running until the probe has its frames.
         'SNAKE_TOUCH_DEPTH_STAR_SCREENSHOT': os.path.join(capture, 'depth-star.png'),
         'SNAKE_TOUCH_DEPTH_BOSS_SCREENSHOT': os.path.join(capture, 'depth-boss.png'),
+        # 切后台/失焦 must stop the round. This one has no frame of its own: a backgrounded page
+        # hides the arena anyway, so the evidence is the tick standing still and then resuming.
+        'SNAKE_TOUCH_FOCUS_SCREENSHOT': '1',
         # 画面特效：简洁 only had a settings-modal frame; this one walks the preference into a
         # match and keeps the frame the renderer actually drew with it.
         'SNAKE_TOUCH_REDUCED_MATCH_SCREENSHOT': os.path.join(capture, 'match-simple.png'),

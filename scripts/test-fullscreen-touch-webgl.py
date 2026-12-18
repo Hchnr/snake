@@ -1001,6 +1001,30 @@ with tempfile.TemporaryDirectory(prefix='snake-touch-webgl-') as directory:
                     " hud=" + (reducedEffects ? 1 : 0) + " tick=" + (state == null ? -1 : state.tick));
             }'''
         code = inject_once(code, before, after)
+    if os.environ.get('SNAKE_TOUCH_FOCUS_SCREENSHOT'):
+        # 切后台/失焦时对局必须停住，否则玩家切回来会发现蛇已经撞死。Report the tick on every
+        # focus and pause transition, so the probe can compare the tick before and after a blur
+        # instead of trusting that Suspension was wired up.
+        before = '''            appFocused = hasFocus;
+            if (!hasFocus) { caveSync.Invalidate(); feedback?.SuspendAudio(); SuspendInput(); }
+        }'''
+        after = '''            appFocused = hasFocus;
+            if (!hasFocus) { caveSync.Invalidate(); feedback?.SuspendAudio(); SuspendInput(); }
+            Debug.Log("SNAKE_TOUCH_FOCUS focused=" + (hasFocus ? 1 : 0) + " suspended=" + (SimulationSuspended ? 1 : 0) +
+                " flags=f" + (appFocused ? 1 : 0) + "p" + (appPaused ? 1 : 0) + "u" + (paused ? 1 : 0) + "v" + (platformVisible ? 1 : 0) + "a" + (adShowing ? 1 : 0) +
+                " inGame=" + (inGame ? 1 : 0) + " tick=" + (state == null ? -1 : state.tick));
+        }'''
+        code = inject_once(code, before, after)
+        before = '''            appPaused = isPaused;
+            if (isPaused) { caveSync.Invalidate(); feedback?.SuspendAudio(); SuspendInput(); }
+        }'''
+        after = '''            appPaused = isPaused;
+            if (isPaused) { caveSync.Invalidate(); feedback?.SuspendAudio(); SuspendInput(); }
+            Debug.Log("SNAKE_TOUCH_FOCUS paused=" + (isPaused ? 1 : 0) + " suspended=" + (SimulationSuspended ? 1 : 0) +
+                " flags=f" + (appFocused ? 1 : 0) + "p" + (appPaused ? 1 : 0) + "u" + (paused ? 1 : 0) + "v" + (platformVisible ? 1 : 0) + "a" + (adShowing ? 1 : 0) +
+                " inGame=" + (inGame ? 1 : 0) + " tick=" + (state == null ? -1 : state.tick));
+        }'''
+        code = inject_once(code, before, after)
     app_path.write_text(code)
     front_path = project / 'Assets/Snake/SnakeGameFront.cs'
     front = front_path.read_text()
