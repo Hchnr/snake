@@ -799,8 +799,7 @@ namespace SnakeClub
                                 if (!ranking.ok || activeRun == null || activeRun.runId != entry.runId || api.Profile == null ||
                                     api.Profile.playerId != entry.playerId || api.Date != expectedDate || ranking.date != expectedDate ||
                                     (!string.IsNullOrEmpty(ranking.rules) && ranking.rules != expectedRules)) return;
-                                string position = ranking.rank > 0 ? "今日最佳第 " + ranking.rank + " 名 / " + ranking.total + " 人" : "成绩已记录";
-                                if (ranking.rank > 1) position += ranking.gap == 0 ? " · 同分先达者领先" : " · 距上一名 " + ranking.gap + " 分";
+                                string position = ranking.rank > 0 ? BoardPositionText(ranking.rank, ranking.total, ranking.gap) : "成绩已记录";
                                 resultNote = position + "\n" + rewards + comparison;
                             });
                         }
@@ -1201,8 +1200,7 @@ namespace SnakeClub
             }
             else
             {
-                string position = board.rank > 0 ? "今日最佳第 " + board.rank + " 名 / " + board.total + " 人" : "完成挑战后参与排名";
-                if (board.rank > 1) position += board.gap == 0 ? " · 同分先达到者领先" : " · 距上一名 " + board.gap + " 分";
+                string position = board.rank > 0 ? BoardPositionText(board.rank, board.total, board.gap) : "完成挑战后参与排名";
                 Label(new Rect(115, 345, 850, 90), position, 28, new Color(.71f, .96f, .84f), TextAnchor.MiddleCenter, true);
                 // Alternating bands keep the eye on one row: rank, name and score are far apart
                 // and eight unbroken lines used to read as one block of text.
@@ -1241,6 +1239,15 @@ namespace SnakeClub
             if (busy) return;
             busy = true;
             api.Post(route, request, reply => { busy = false; frontNotice = reply.ok ? "已保存" : reply.error; after?.Invoke(reply); });
+        }
+
+        // Result page and board page used to drift (one had a typo), so both read the same
+        // wording for rank, tie-break and gap.
+        private static string BoardPositionText(int rank, int total, int gap)
+        {
+            string text = "今日最佳第 " + rank + " 名 / " + total + " 人";
+            if (rank > 1) text += gap == 0 ? " · 同分先达者领先" : " · 距上一名 " + gap + " 分";
+            return text;
         }
 
         // Empty ids mean an older payload or the offline practice profile; never treat those

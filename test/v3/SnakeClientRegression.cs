@@ -90,6 +90,7 @@ namespace SnakeClub.Tests.Editor
                 TestFrontNoticeScopedToPage();
                 TestLeaderboardRowNames();
                 TestLeaderboardSelfRow();
+                TestBoardPositionText();
                 TestCaveCountdownClamp();
                 TestSyncedProfileClearsEmptyExpedition();
                 TestOpportunitySpawnPreviewFlow();
@@ -5381,6 +5382,17 @@ namespace SnakeClub.Tests.Editor
             Require(!IsSelf("p1", ""), "an offline profile with no player id matched a real row");
             Require(!IsSelf(null, "p1"), "a null row id matched a real player");
             Debug.Log("PASS Unity leaderboard highlights only the matching non-empty player row");
+        }
+
+        private static void TestBoardPositionText()
+        {
+            var text = typeof(SnakeGameApp).GetMethod("BoardPositionText", BindingFlags.Static | BindingFlags.NonPublic);
+            Require(text != null, "the ranking has no shared position text");
+            string Text(int rank, int total, int gap) => (string)text.Invoke(null, new object[] { rank, total, gap });
+            Require(Text(1, 2, 0) == "今日最佳第 1 名 / 2 人", "rank 1 position text was wrong");
+            Require(Text(2, 2, 210) == "今日最佳第 2 名 / 2 人 · 距上一名 210 分", "gap position text was wrong");
+            Require(Text(2, 3, 0) == "今日最佳第 2 名 / 3 人 · 同分先达者领先", "tie position text was wrong or had a typo");
+            Debug.Log("PASS Unity ranking position text shares one tie-break wording");
         }
 
         private static void TestLeaderboardRowNames()
