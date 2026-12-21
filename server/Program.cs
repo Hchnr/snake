@@ -45,8 +45,16 @@ if (rateLimit > 0)
                 new FixedWindowRateLimiterOptions { PermitLimit = rateLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
     });
 }
-var allowedOrigins = (Environment.GetEnvironmentVariable("SNAKE_ALLOWED_ORIGINS") ?? "http://127.0.0.1:8082,http://localhost:8082").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-builder.Services.AddCors(options => options.AddPolicy("game", policy => policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
+string? configuredOrigins = Environment.GetEnvironmentVariable("SNAKE_ALLOWED_ORIGINS");
+var allowedOrigins = (configuredOrigins ?? (production ? "" : "http://127.0.0.1:8082,http://localhost:8082"))
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+if (production && allowedOrigins.Contains("*"))
+    throw new InvalidOperationException("SNAKE_ALLOWED_ORIGINS must list explicit origins in production.");
+builder.Services.AddCors(options => options.AddPolicy("game", policy =>
+{
+    if (allowedOrigins.Length > 0) policy.WithOrigins(allowedOrigins);
+    policy.AllowAnyHeader().AllowAnyMethod();
+}));
 string host = Environment.GetEnvironmentVariable("SNAKE_HOST") ?? "127.0.0.1";
 string port = Environment.GetEnvironmentVariable("SNAKE_PORT") ?? "2567";
 builder.WebHost.UseUrls($"http://{host}:{port}");
