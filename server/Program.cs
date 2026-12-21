@@ -68,6 +68,14 @@ if (trustedProxy != null)
     forwarded.KnownProxies.Add(trustedProxy);
     app.UseForwardedHeaders(forwarded);
 }
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Cache-Control"] = "no-store";
+    await next();
+});
 app.UseCors("game");
 if (rateLimit > 0) app.UseRateLimiter();
 GameApi.Map(app, builder.Environment.ContentRootPath);

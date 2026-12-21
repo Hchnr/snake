@@ -131,6 +131,10 @@ test('production disables development rooms and unverified PvE while preserving 
     assert.equal((await postRaw('challenge/submit', atLimit)).status, 401, 'a body at the limit should reach authentication');
     const loopbackOrigin = await fetch(`${endpoint}/health`, { headers: { Origin: 'http://localhost:8082' } });
     assert.equal(loopbackOrigin.headers.get('access-control-allow-origin'), null, 'production echoed the development loopback CORS origin');
+    assert.equal(loopbackOrigin.headers.get('x-content-type-options'), 'nosniff', 'API responses must disable MIME sniffing');
+    assert.equal(loopbackOrigin.headers.get('referrer-policy'), 'no-referrer', 'API responses must not leak referrers');
+    assert.equal(loopbackOrigin.headers.get('x-frame-options'), 'DENY', 'API responses must not be frameable');
+    assert.equal(loopbackOrigin.headers.get('cache-control'), 'no-store', 'API responses containing tokens must not be cached');
     assert.equal((await postRaw('challenge/submit', atLimit + ' ')).status, 413, 'oversized Content-Length must be rejected before binding');
     // The exact-boundary chunked fixture received 413 even though the same
     // Content-Length body was accepted; leave margin without assuming why.
