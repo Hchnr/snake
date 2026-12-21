@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using SnakeClub.Core;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.IncludeFields = true);
 bool production = GameApi.IsProductionEnvironment();
 // The hosting startup can add an unrestricted forwarded-header middleware
