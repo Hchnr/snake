@@ -152,7 +152,7 @@ python3 scripts/backup-sqlite.py /path/to/game.sqlite /secure/backups/game-2026-
 python3 scripts/backup-sqlite.py /secure/backups/game-2026-11-17.sqlite /safe/restore/game.sqlite
 ```
 
-`SNAKE_RATE_LIMIT_PER_MIN` 可设置单进程、按客户端 IP 的每分钟请求上限，`/health` 除外；默认使用直接连接 IP。生产环境位于单层反向代理后时，可以设置 `SNAKE_TRUSTED_PROXY_IP` 为直接代理的单个实际 IP，只接受该代理的 `X-Forwarded-For` 最右一项；其他对端的转发头会被忽略。代理必须覆盖该头或将真实直接来源追加到最右侧，且不得让不可信方控制代理到服务端的连接；多层代理需在可信边界先规范化。该配置不支持网段或多个代理，也不提供跨进程的全局限流。开发环境禁止设置该变量，避免影响回环专用接口的安全判断。部署时不要额外开启不受限制的框架转发头处理；必须在实际代理拓扑下验证来源地址及限流行为。
+`SNAKE_RATE_LIMIT_PER_MIN` 可设置单进程、按客户端 IP 的每分钟请求上限，`/health` 除外；默认使用直接连接 IP。生产环境位于单层反向代理后时，可以设置 `SNAKE_TRUSTED_PROXY_IP` 为直接代理的单个实际 IP，只接受该代理的 `X-Forwarded-For` 最右一项；其他对端的转发头会被忽略。代理必须覆盖该头或将真实直接来源追加到最右侧，且不得让不可信方控制代理到服务端的连接；多层代理需在可信边界先规范化。该配置不支持网段或多个代理，也不提供跨进程的全局限流。触发限流时返回 429、可读错误与 `Retry-After: 60`，开发环境禁止设置该变量，避免影响回环专用接口的安全判断。部署时不要额外开启不受限制的框架转发头处理；必须在实际代理拓扑下验证来源地址及限流行为。
 
 框架自动转发配置 `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` 会绕开上述可信来源限制，因此开发和生产环境都会拒绝启用该配置，并在打开数据存储前退出。升级部署前请检查宿主环境和启动参数；需要转发客户端地址时使用上述显式代理配置。
 

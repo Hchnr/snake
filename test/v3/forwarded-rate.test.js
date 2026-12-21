@@ -56,6 +56,9 @@ test('rate limit uses forwarded client only from the explicitly trusted proxy', 
         assert.equal(await request(server, '203.0.113.9, 198.51.100.2'), 401);
         assert.equal(await request(server, '203.0.113.10, 198.51.100.2'), 429);
       }
+      const limited = await fetch(`${server.url}/api/v3/bootstrap`, { headers: { 'X-Forwarded-For': '198.51.100.1' } });
+      assert.equal(limited.status, 429);
+      assert.equal(limited.headers.get('retry-after'), '60', 'rate-limited responses should tell clients when to retry');
       assert.equal((await fetch(`${server.url}/health`)).status, 200);
     } finally { await stop(server); }
   }

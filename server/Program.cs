@@ -38,7 +38,10 @@ if (rateLimit > 0)
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         options.OnRejected = async (context, cancellation) =>
+        {
+            context.HttpContext.Response.Headers.RetryAfter = "60";
             await context.HttpContext.Response.WriteAsJsonAsync(new { ok = false, error = "请求过于频繁，请稍后再试" }, cancellation);
+        };
         options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
             context.Request.Path == "/health" ? RateLimitPartition.GetNoLimiter("health") :
             RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ =>
