@@ -92,6 +92,24 @@ test('production refuses missing Douyin login configuration before opening stora
   }
 });
 
+test('production refuses wildcard CORS origins before opening storage', () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-production-cors-wildcard-'));
+  try {
+    const database = path.join(temp, 'state.sqlite');
+    const result = spawnSync('dotnet', [serverDll], { cwd: root, encoding: 'utf8', timeout: 15000,
+      env: { ...process.env, SNAKE_ENV: 'production', SNAKE_HOST: '127.0.0.1', SNAKE_PORT: '0',
+        SNAKE_SESSION_KEY: key, SNAKE_SQLITE_FILE: database, SNAKE_DATA_FILE: path.join(temp, 'legacy.json'),
+        SNAKE_DEV_AUTH: '0', SNAKE_DEV_ADS: '0', SNAKE_ALLOWED_ORIGINS: 'https://game.example.com, *',
+        SNAKE_DOUYIN_APPID: 'test-app-id', SNAKE_DOUYIN_SECRET: 'test-app-secret' } });
+    assert.equal(result.error, undefined, 'wildcard CORS check did not finish');
+    assert.notEqual(result.status, 0, 'wildcard CORS origin started successfully');
+    assert.match((result.stdout || '') + (result.stderr || ''), /must list explicit origins in production/);
+    assert.ok(!fs.existsSync(database), 'wildcard CORS configuration opened storage');
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test('production disables development rooms and unverified PvE while preserving daily and receipts', async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'snake-production-pve-'));
   let child;
