@@ -8,6 +8,7 @@ sealed class DouyinSessionExchange
 {
     private const string Endpoint = "https://minigame.zijieapi.com/mgplatform/api/apps/jscode2session";
     private const int MaxResponseBytes = 16 * 1024;
+    private const int MaxCredentialLength = 512;
     private readonly HttpClient http;
     private readonly TimeSpan timeout;
 
@@ -21,7 +22,7 @@ sealed class DouyinSessionExchange
     {
         if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(secret)) return new(503, "抖音登录尚未配置", null, null);
         if ((string.IsNullOrWhiteSpace(code) && string.IsNullOrWhiteSpace(anonymousCode)) ||
-            (code?.Length ?? 0) > 4096 || (anonymousCode?.Length ?? 0) > 4096)
+            (code?.Length ?? 0) > MaxCredentialLength || (anonymousCode?.Length ?? 0) > MaxCredentialLength)
             return new(400, "登录凭证无效", null, null);
         string url = Endpoint + "?appid=" + Uri.EscapeDataString(appId) + "&secret=" + Uri.EscapeDataString(secret);
         if (!string.IsNullOrEmpty(code)) url += "&code=" + Uri.EscapeDataString(code);

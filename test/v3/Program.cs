@@ -441,6 +441,11 @@ static void DouyinExchangeCases()
     Check(Reply("{\"error\":0}").Status == 401, "missing identity was accepted");
     Check(Reply("{}", System.Net.HttpStatusCode.ServiceUnavailable).Status == 503, "upstream HTTP error was not handled");
     Check(exchange.Exchange("app", "secret", "", "").GetAwaiter().GetResult().Status == 400, "empty code was sent upstream");
+    int oversizedCredentialCalls = 0;
+    var oversizedCredentialStub = new FakeHttpHandler((_, _) => { oversizedCredentialCalls++; return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("{\"error\":0,\"openid\":\"registered\"}") }); });
+    result = new DouyinSessionExchange(new HttpClient(oversizedCredentialStub)).Exchange("app", "secret", new string('x', 513), null).GetAwaiter().GetResult();
+    Check(result.Status == 400 && oversizedCredentialCalls == 0, "oversized login credential was sent upstream");
+    Check(Reply("{\"error\":0,\"openid\":\"registered\"}", code: new string('x', 512)).Status == 200, "bounded login credential was rejected");
     var slow = new FakeHttpHandler(async (_, token) => { await Task.Delay(Timeout.Infinite, token); return new HttpResponseMessage(); });
     result = new DouyinSessionExchange(new HttpClient(slow), TimeSpan.FromMilliseconds(20)).Exchange("app", "do-not-leak", "code", null).GetAwaiter().GetResult();
     Check(result.Status == 503 && !result.Error.Contains("do-not-leak"), "timeout was not safe or exposed credentials");
