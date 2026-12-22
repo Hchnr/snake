@@ -154,6 +154,7 @@ test('production disables development rooms and unverified PvE while preserving 
     assert.equal(loopbackOrigin.headers.get('x-frame-options'), 'DENY', 'API responses must not be frameable');
     assert.equal(loopbackOrigin.headers.get('cache-control'), 'no-store', 'API responses containing tokens must not be cached');
     assert.equal(loopbackOrigin.headers.get('server'), null, 'production responses must not advertise the server implementation');
+    assert.equal(loopbackOrigin.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains');
     assert.equal((await postRaw('challenge/submit', atLimit + ' ')).status, 413, 'oversized Content-Length must be rejected before binding');
     // The exact-boundary chunked fixture received 413 even though the same
     // Content-Length body was accepted; leave margin without assuming why.

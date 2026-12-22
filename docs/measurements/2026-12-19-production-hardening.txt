@@ -11,7 +11,7 @@
 
 2. 生产响应头与跨域
 - 未配置 SNAKE_ALLOWED_ORIGINS 时，回环来源 http://localhost:8082 不再获得 Access-Control-Allow-Origin，开发默认值不泄漏到生产。
-- 所有响应包含 Cache-Control: no-store、X-Content-Type-Options: nosniff、Referrer-Policy: no-referrer、X-Frame-Options: DENY。
+- 所有响应包含 Cache-Control: no-store、X-Content-Type-Options: nosniff、Referrer-Policy: no-referrer、X-Frame-Options: DENY；生产环境另含 Strict-Transport-Security: max-age=31536000; includeSubDomains。
 - 响应不包含 Server 实现标识（Kestrel AddServerHeader 关闭）。
 - 超长登录凭证（513+ 字符）在调用抖音上游前返回 400，不回显开发登录入口。
 
