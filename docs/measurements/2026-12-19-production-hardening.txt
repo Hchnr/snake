@@ -1,0 +1,29 @@
+2026-12-19 生产服务加固本地验证记录
+=====================================
+
+范围：本机生产模式启动与 HTTP 响应行为；不代表抖音真机、真实平台凭据或实际线上部署验收。
+
+1. 生产启动保护
+- 缺少 SNAKE_SQLITE_FILE / 稳定 SNAKE_SESSION_KEY：进程以非零码退出，且不创建数据库文件。
+- 仅提供上述两项但缺少抖音 AppID/AppSecret：进程拒绝启动，且不创建数据库文件。
+- SNAKE_ALLOWED_ORIGINS 含通配符（如 `https://game.example.com, *`）：进程拒绝启动并提示 must list explicit origins in production，且不创建数据库文件。
+- 提供临时 SQLite 路径、32 字符会话密钥与占位抖音凭据：服务启动成功，/health 返回 200；POST /api/v3/auth/dev 在生产模式返回 403。
+
+2. 生产响应头与跨域
+- 未配置 SNAKE_ALLOWED_ORIGINS 时，回环来源 http://localhost:8082 不再获得 Access-Control-Allow-Origin，开发默认值不泄漏到生产。
+- 所有响应包含 Cache-Control: no-store、X-Content-Type-Options: nosniff、Referrer-Policy: no-referrer、X-Frame-Options: DENY。
+- 响应不包含 Server 实现标识（Kestrel AddServerHeader 关闭）。
+- 超长登录凭证（513+ 字符）在调用抖音上游前返回 400，不回显开发登录入口。
+
+3. 限流
+- 超限返回 429、JSON 可读错误与 Retry-After: 60；/health 不受限。
+
+4. 回归命令与结果（本机 arm64 macOS / .NET 10）
+- dotnet build server/Snake.Server.csproj：0 警告 0 错误。
+- node --test test/v3/production-pve.test.js：5/5 通过。
+- node --test test/v3/forwarded-rate.test.js test/v3/sqlite.test.js：13/13 通过。
+- npm test：校验脚本全部通过；Node 46/46 通过；Python 43/43 通过（EXIT=0）。
+
+未覆盖：
+- 抖音真机登录、真实 code2Session、TTSDK 分享/深链、广告券与服务器回调验真。
+- 实际 HTTPS 域名终止、生产反向代理拓扑与限流来源地址、监控告警、异地备份与多实例运行。
